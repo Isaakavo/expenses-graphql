@@ -22,6 +22,7 @@ export class Expense extends Model {
   public subCategoryId!: ForeignKey<string>;
   public goalId!: ForeignKey<string> | null;
   public goalRole!: GoalRole | null;
+  public savingsFundId!: ForeignKey<string> | null;
   public recurrenceId!: ForeignKey<string> | null;
   public recurrenceIndex!: number | null;
   public concept!: string;
@@ -96,6 +97,16 @@ export function initExpenseModel(sequelize: Sequelize) {
         type: DataTypes.ENUM('CONTRIBUTION', 'SPENDING'),
         allowNull: true,
         field: 'goal_role',
+      },
+      savingsFundId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'savings_fund_id',
+        references: {
+          model: 'savings_funds',
+          key: 'id',
+        },
+        onDelete: 'RESTRICT',
       },
       recurrenceId: {
         type: DataTypes.UUID,

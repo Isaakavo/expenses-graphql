@@ -12,6 +12,7 @@ import {
 import { initGoalModel } from './goal.js';
 import { initGoalReimbursementModel } from './goal-reimbursement.js';
 import { initSavingsFundModel } from './savings-fund.js';
+import { initSavingsMovementModel } from './savings-movement.js';
 import { initExchangeRateModel } from './exchange-rate.js';
 import { initUserSettingsModel } from './user-settings.js';
 import { initIncomeModel } from './income.js';
@@ -33,6 +34,7 @@ export const initModels = (sequelize: Sequelize) => {
   initInvestmentRecordModel(sequelize);
   initInvestmentFeeRecordModel(sequelize);
   initSavingsFundModel(sequelize);
+  initSavingsMovementModel(sequelize);
   initGoalModel(sequelize);
   initGoalReimbursementModel(sequelize);
   initExchangeRateModel(sequelize);

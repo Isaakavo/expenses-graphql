@@ -52,7 +52,7 @@ export class SavingsFundRepository {
       }
 
       const fund = await SavingsFund.create(
-        { name, currency: await currency(), userId: this.userId },
+        { name, currency: await currency(), userId: this.userId, isDefault: true },
         { transaction }
       );
 

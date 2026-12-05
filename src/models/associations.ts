@@ -11,6 +11,7 @@ import {
 import { Goal } from './goal.js';
 import { GoalReimbursement } from './goal-reimbursement.js';
 import { SavingsFund } from './savings-fund.js';
+import { SavingsMovement } from './savings-movement.js';
 import { Income } from './income.js';
 import { Period } from './periods.js';
 import { SubCategory } from './sub-category.js';
@@ -35,6 +36,15 @@ export const associateModels = () => {
     foreignKey: 'fundId',
     as: 'fund',
   });
+  Expense.belongsTo(SavingsFund, {
+    foreignKey: 'savingsFundId',
+    as: 'savingsFund',
+  });
+  SavingsMovement.belongsTo(SavingsFund, {
+    foreignKey: 'fundId',
+    as: 'fund',
+  });
+
   Goal.belongsTo(Card, {
     foreignKey: 'defaultCardId',
     as: 'defaultCard',
@@ -44,6 +54,10 @@ export const associateModels = () => {
     foreignKey: 'goalId',
     as: 'reimbursements',
     onDelete: 'CASCADE',
+  });
+  GoalReimbursement.belongsTo(Goal, {
+    foreignKey: 'goalId',
+    as: 'goal',
   });
 
   ExpenseRecurrence.hasMany(Expense, {
