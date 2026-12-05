@@ -1,5 +1,5 @@
 import { Sequelize } from 'sequelize';
-import { FixedExpenseFrequency, RecurrenceScope } from '../../../src/generated/graphql.js';
+import { CurrencyCode, FixedExpenseFrequency, RecurrenceScope } from '../../../src/generated/graphql.js';
 import { ExpenseUpdate, RecurrenceService } from '../../../src/service/recurrence-service.js';
 import type { SeriesTemplate } from '../../../src/service/expenses-service.js';
 
@@ -100,7 +100,7 @@ describe('RecurrenceService.updateExpense', () => {
       total: 1800,
       subCategoryId: 'sub-1',
       payBefore: day('2026-06-15'),
-      foreignAmount: { amount: 33.33, currency: 'USD', fixedRate: true },
+      foreignAmount: { amount: 33.33, currency: CurrencyCode.USD, fixedRate: true },
     } as ExpenseUpdate;
     const sentTo = (planUpdate: ReturnType<typeof vi.fn<PlanCall>>, id: string) =>
       planUpdate.mock.calls.find(([target]) => target === id)?.[1];
@@ -115,8 +115,8 @@ describe('RecurrenceService.updateExpense', () => {
     });
 
     it.each([
-      ['the currency', { foreignAmount: { amount: 33.33, currency: 'EUR', fixedRate: true } }],
-      ['the fixed rate', { foreignAmount: { amount: 33.33, currency: 'USD', fixedRate: false } }],
+      ['the currency', { foreignAmount: { amount: 33.33, currency: CurrencyCode.MXN, fixedRate: true } }],
+      ['the fixed rate', { foreignAmount: { amount: 33.33, currency: CurrencyCode.USD, fixedRate: false } }],
       ['the charged amount', { total: 1900 }],
     ])('applies %s to the whole scope and drops the total', async (_, change) => {
       const { service, expensesService, recurrenceRepository } = setup(foreignSeries, FixedExpenseFrequency.MONTHLY, '100.00');
@@ -133,7 +133,7 @@ describe('RecurrenceService.updateExpense', () => {
 
     it('drops the total when THIS changes the currency', async () => {
       const { service, recurrenceRepository } = setup(foreignSeries, FixedExpenseFrequency.MONTHLY, '100.00');
-      const edit = { ...restated, foreignAmount: { amount: 33.33, currency: 'EUR', fixedRate: true } } as ExpenseUpdate;
+      const edit = { ...restated, foreignAmount: { amount: 33.33, currency: CurrencyCode.MXN, fixedRate: true } } as ExpenseUpdate;
 
       await service.updateExpense('e0', edit, RecurrenceScope.THIS);
 
