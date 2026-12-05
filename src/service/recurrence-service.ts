@@ -57,23 +57,27 @@ const withAmount = (template: SeriesTemplate, last: Expense, cents: bigint): Ser
   return { ...template, total, foreignAmount: { ...foreign, amount: toNumber(cents) } };
 };
 
-const enteredAmount = (expense: Expense, input: ExpenseUpdate) => {
-  if (input.foreignAmount) return input.foreignAmount.amount;
-  if (input.foreignAmount === null || !expense.originalCurrency) return input.total;
-  return undefined;
-};
-
-const changesSeriesAmount = (expense: Expense, input: ExpenseUpdate) => {
-  const switchesCurrency =
-    input.foreignAmount !== undefined && Boolean(input.foreignAmount) !== Boolean(expense.originalCurrency);
-  const amount = enteredAmount(expense, input);
-  return switchesCurrency || (amount != null && centsOf(amount) !== seriesAmountOf(expense));
-};
-
 const withoutAmount = (input: ExpenseUpdate): ExpenseUpdate =>
   Object.fromEntries(
     Object.entries(input).filter(([key]) => key !== 'total' && key !== 'foreignAmount')
   ) as ExpenseUpdate;
+
+const onlyRestatesAmount = (expense: Expense, input: ExpenseUpdate) => {
+  const foreign = input.foreignAmount;
+  if (foreign === null) return !expense.originalCurrency && sameCents(input.total, expense.total);
+  if (foreign === undefined) {
+    return (expense.originalCurrency && !expense.fixedRate) || sameCents(input.total, expense.total);
+  }
+  return (
+    foreign.currency === expense.originalCurrency &&
+    foreign.fixedRate === Boolean(expense.fixedRate) &&
+    sameCents(foreign.amount, expense.originalTotal) &&
+    (!foreign.fixedRate || sameCents(input.total, expense.total))
+  );
+};
+
+const sameCents = (value: string | number | undefined | null, stored: string | number | null) =>
+  value == null || (stored != null && centsOf(value) === centsOf(stored));
 
 const templateAmount = (template: SeriesTemplate) =>
   centsOf(template.foreignAmount?.amount ?? template.total);
@@ -157,9 +161,8 @@ export class RecurrenceService {
     if (!selected.recurrenceId) {
       return [await this.expensesService.updateExpense(id, input)];
     }
-    const amountChanged = changesSeriesAmount(selected, input);
     if (scope === RecurrenceScope.THIS) {
-      if (!amountChanged) {
+      if (onlyRestatesAmount(selected, input)) {
         return [await this.expensesService.updateExpense(id, input)];
       }
       const plan = await this.expensesService.planUpdate(id, input);
@@ -188,8 +191,9 @@ export class RecurrenceService {
       );
     };
 
+    const keepsSplit = recurrence.plannedTotal != null && onlyRestatesAmount(selected, input);
     const inputFor = (target: Expense): ExpenseUpdate =>
-      amountChanged || target.id === selected.id
+      !keepsSplit || target.id === selected.id
         ? { ...input, payBefore: dateFor(target) }
         : { ...withoutAmount(input), payBefore: dateFor(target) };
 
@@ -199,7 +203,7 @@ export class RecurrenceService {
 
     return this.sequelize.transaction(async (transaction) => {
       await this.lockUnchanged({ recurrence, series }, transaction);
-      if (amountChanged && recurrence.plannedTotal != null) {
+      if (recurrence.plannedTotal != null && !keepsSplit) {
         await this.recurrenceRepository.clearPlannedTotal(recurrence.id, { transaction });
       }
       return sequential(plans, (plan) => this.expensesService.applyUpdate(plan, transaction));

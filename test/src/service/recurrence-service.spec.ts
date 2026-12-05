@@ -87,6 +87,68 @@ describe('RecurrenceService.updateExpense', () => {
     expect(recurrenceRepository.clearPlannedTotal).not.toHaveBeenCalled();
   });
 
+  describe('in a foreign total series', () => {
+    const foreignSeries = seriesOf(['2026-06-15', '2026-07-15', '2026-08-15']).map((expense, index) => ({
+      ...expense,
+      total: '1800.00',
+      originalCurrency: 'USD',
+      originalTotal: index === 2 ? '33.34' : '33.33',
+      fixedRate: true,
+    }));
+    const restated = {
+      concept: 'Switch',
+      total: 1800,
+      subCategoryId: 'sub-1',
+      payBefore: day('2026-06-15'),
+      foreignAmount: { amount: 33.33, currency: 'USD', fixedRate: true },
+    } as ExpenseUpdate;
+    const sentTo = (planUpdate: ReturnType<typeof vi.fn<PlanCall>>, id: string) =>
+      planUpdate.mock.calls.find(([target]) => target === id)?.[1];
+
+    it('keeps each payment when only the concept changes', async () => {
+      const { service, expensesService, recurrenceRepository } = setup(foreignSeries, FixedExpenseFrequency.MONTHLY, '100.00');
+
+      await service.updateExpense('e0', restated, RecurrenceScope.ALL);
+
+      expect('foreignAmount' in sentTo(expensesService.planUpdate, 'e2')).toBe(false);
+      expect(recurrenceRepository.clearPlannedTotal).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the currency', { foreignAmount: { amount: 33.33, currency: 'EUR', fixedRate: true } }],
+      ['the fixed rate', { foreignAmount: { amount: 33.33, currency: 'USD', fixedRate: false } }],
+      ['the charged amount', { total: 1900 }],
+    ])('applies %s to the whole scope and drops the total', async (_, change) => {
+      const { service, expensesService, recurrenceRepository } = setup(foreignSeries, FixedExpenseFrequency.MONTHLY, '100.00');
+      const edit = { ...restated, ...change } as ExpenseUpdate;
+
+      await service.updateExpense('e0', edit, RecurrenceScope.ALL);
+
+      expect(sentTo(expensesService.planUpdate, 'e2')).toMatchObject({
+        foreignAmount: edit.foreignAmount,
+        total: edit.total,
+      });
+      expect(recurrenceRepository.clearPlannedTotal).toHaveBeenCalledWith('r1', { transaction });
+    });
+
+    it('drops the total when THIS changes the currency', async () => {
+      const { service, recurrenceRepository } = setup(foreignSeries, FixedExpenseFrequency.MONTHLY, '100.00');
+      const edit = { ...restated, foreignAmount: { amount: 33.33, currency: 'EUR', fixedRate: true } } as ExpenseUpdate;
+
+      await service.updateExpense('e0', edit, RecurrenceScope.THIS);
+
+      expect(recurrenceRepository.clearPlannedTotal).toHaveBeenCalledWith('r1', { transaction });
+    });
+  });
+
+  it('copies the same fields to a per-payment series as before', async () => {
+    const { service, expensesService } = setup();
+
+    await service.updateExpense('e2', { ...edit, total: 100 }, RecurrenceScope.FOLLOWING);
+
+    expect(expensesService.planUpdate.mock.calls.every(([, input]) => input.total === 100)).toBe(true);
+  });
+
   it('updates only the selected expense for THIS', async () => {
     const { service, expensesService } = setup();
     const conceptOnly = { ...edit, total: 100 };
