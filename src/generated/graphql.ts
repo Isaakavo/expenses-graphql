@@ -150,6 +150,7 @@ export type CreateExpenseInput = {
   goalRole?: InputMaybe<GoalRole>;
   payBefore: Scalars['Date']['input'];
   periodId?: InputMaybe<Scalars['String']['input']>;
+  savingsFundId?: InputMaybe<Scalars['ID']['input']>;
   subCategoryId: Scalars['String']['input'];
   total: Scalars['Float']['input'];
 };
@@ -166,6 +167,7 @@ export type CreateFixedExpenseInput = {
   goalRole?: InputMaybe<GoalRole>;
   numberOfRepetitions: Scalars['Int']['input'];
   payBefore: Scalars['Date']['input'];
+  savingsFundId?: InputMaybe<Scalars['ID']['input']>;
   subCategoryId: Scalars['String']['input'];
   total: Scalars['Float']['input'];
 };
@@ -228,6 +230,7 @@ export type Expense = {
   payBefore: Scalars['String']['output'];
   periodId?: Maybe<Scalars['String']['output']>;
   recurrence?: Maybe<ExpenseRecurrence>;
+  savingsFundId?: Maybe<Scalars['ID']['output']>;
   subCategory: SubCategory;
   total: Scalars['String']['output'];
   updatedAt?: Maybe<Scalars['Date']['output']>;
@@ -938,6 +941,7 @@ export type UpdateExpenseInput = {
   goalRole?: InputMaybe<GoalRole>;
   id: Scalars['ID']['input'];
   payBefore: Scalars['Date']['input'];
+  savingsFundId?: InputMaybe<Scalars['ID']['input']>;
   subCategoryId: Scalars['String']['input'];
   total: Scalars['Float']['input'];
 };
@@ -1341,6 +1345,7 @@ export type ExpenseResolvers<ContextType = Context, ParentType extends Resolvers
   payBefore?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   periodId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   recurrence?: Resolver<Maybe<ResolversTypes['ExpenseRecurrence']>, ParentType, ContextType>;
+  savingsFundId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
   subCategory?: Resolver<ResolversTypes['SubCategory'], ParentType, ContextType>;
   total?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   updatedAt?: Resolver<Maybe<ResolversTypes['Date']>, ParentType, ContextType>;

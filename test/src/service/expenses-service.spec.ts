@@ -56,6 +56,10 @@ beforeEach(() => {
     },
     incomeRepository: { getCurrencyByPeriod: vi.fn().mockResolvedValue(null) },
     recurrenceRepository: { create: vi.fn().mockResolvedValue({ id: 'recurrence-1' }) },
+    savingsService: {
+      resolveExpenseFund: vi.fn().mockResolvedValue(null),
+      isSavingsSubCategory: vi.fn().mockResolvedValue(false),
+    },
   });
 });
 

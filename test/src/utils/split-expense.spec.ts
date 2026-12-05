@@ -21,6 +21,7 @@ describe('splitExpense', () => {
       total: 600,
       goalId: 'event-1',
       goalRole: GoalRole.SPENDING,
+      savingsFundId: null,
     });
   });
 
