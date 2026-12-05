@@ -29,7 +29,10 @@ export function registerSavingsTools(server: McpServer, userId: string) {
       try {
         const savings = service();
         const funds = await savings.getFunds(includeArchived === true);
-        const summaries = await Promise.all(funds.map((fund) => savings.getSummary(fund.id)));
+        const summaries = await funds.reduce(
+          async (done, fund) => [...(await done), await savings.getSummary(fund.id)],
+          Promise.resolve([] as Awaited<ReturnType<typeof savings.getSummary>>[])
+        );
         return textResponse(
           funds.map((fund, index) => ({
             ...adaptSavingsFund(fund),
@@ -124,7 +127,9 @@ export function registerSavingsTools(server: McpServer, userId: string) {
       inputSchema: {
         fundId: z.string().describe('Savings fund ID'),
         actualBalance: z.number().min(0).describe('Balance the bank shows, in the fund currency'),
-        kind: z.enum([SavingsMovementKind.INTEREST, SavingsMovementKind.ADJUSTMENT]),
+        kind: z
+          .enum([SavingsMovementKind.INTEREST, SavingsMovementKind.ADJUSTMENT])
+          .describe('INTEREST when the bank shows more because of interest, otherwise ADJUSTMENT'),
         date: z.string().optional().describe('Date of the balance (yyyy-MM-dd), today when omitted'),
         comment: commentSchema,
       },
