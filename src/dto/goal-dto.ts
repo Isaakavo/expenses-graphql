@@ -5,6 +5,12 @@ export type SavingsFundDTO = {
   id: string;
   name: string;
   currency: CurrencyCode;
+  isDefault: boolean;
+  archived: boolean;
+  openingBalance: string | null;
+  openingDate: string | null;
+  annualRate: string | null;
+  interestSince: string | null;
 };
 
 export type GoalDTO = {

@@ -4,14 +4,25 @@ import { GoalService } from '../../../src/service/goal-service.js';
 import { ExpenseDTO } from '../../../src/dto/expense-dto.js';
 import { CurrencyCode, GoalKind } from '../../../src/generated/graphql.js';
 import { GoalRepository } from '../../../src/repository/goal-repository.js';
-import { SavingsFundRepository } from '../../../src/repository/savings-fund-repository.js';
+import { SavingsService } from '../../../src/service/savings-service.js';
+import { validationError } from '../../../src/utils/validation-error.js';
 
 const userId = 'test-user';
 let service: GoalService;
 let mockRepo: GoalRepository;
-let mockFunds: SavingsFundRepository;
+let mockSavings: SavingsService;
 
-const fund = { id: 'fund-1', name: 'Ahorros', currency: CurrencyCode.MXN };
+const fund = {
+  id: 'fund-1',
+  name: 'Ahorros',
+  currency: CurrencyCode.MXN,
+  isDefault: true,
+  archived: false,
+  openingBalance: null,
+  openingDate: null,
+  annualRate: null,
+  interestSince: null,
+};
 
 const goalDto = {
   id: 'goal-1',
@@ -60,17 +71,16 @@ beforeEach(() => {
     updateReimbursement: vi.fn(),
     deleteReimbursement: vi.fn(),
   } as unknown as GoalRepository;
-  mockFunds = {
-    getFunds: vi.fn().mockResolvedValue([fund]),
-    getFundByPk: vi.fn().mockResolvedValue(fund),
-    getOrCreateFirstFund: vi.fn().mockResolvedValue(fund),
-  } as unknown as SavingsFundRepository;
+  mockSavings = {
+    getDefaultFund: vi.fn().mockResolvedValue(fund),
+    assertAssignableFund: vi.fn().mockResolvedValue(fund),
+  } as unknown as SavingsService;
   service = new GoalService(
     userId,
     new Sequelize('sqlite::memory:', { logging: false })
   );
   service.goalRepository = mockRepo;
-  service.savingsFundRepository = mockFunds;
+  service.savingsService = mockSavings;
   Object.assign(service, {
     userSettingsService: { getDefaultCurrency: vi.fn().mockResolvedValue(CurrencyCode.USD) },
   });
@@ -226,6 +236,7 @@ describe('GoalService', () => {
     it('updates an existing goal', async () => {
       vi.mocked(mockRepo.getGoalByPk).mockResolvedValue(goalDto);
       vi.mocked(mockRepo.updateGoal).mockResolvedValue(goalDto);
+      vi.mocked(mockRepo.getGoalByPk).mockResolvedValue({ ...goalDto, fund });
       await service.updateGoal({ id: 'goal-1', ...validInput });
       expect(mockRepo.updateGoal).toHaveBeenCalledWith('goal-1', {
         name: 'Trip',
@@ -361,17 +372,9 @@ describe('GoalService', () => {
       });
     });
 
-    it('creates the default fund on first use in the default currency', async () => {
+    it('takes the default fund from the savings service', async () => {
       await expect(service.getDefaultFund()).resolves.toEqual(fund);
-      const [name, currency] = vi.mocked(mockFunds.getOrCreateFirstFund).mock.calls[0];
-      expect(name).toBe('Ahorros');
-      await expect(currency()).resolves.toBe(CurrencyCode.USD);
-    });
-
-    it('lists funds without creating one', async () => {
-      vi.mocked(mockFunds.getFunds).mockResolvedValue([]);
-      await expect(service.getSavingsFunds()).resolves.toEqual([]);
-      expect(mockFunds.getOrCreateFirstFund).not.toHaveBeenCalled();
+      expect(mockSavings.getDefaultFund).toHaveBeenCalledTimes(1);
     });
 
     it('only accepts a default card on events', async () => {
@@ -427,19 +430,31 @@ describe('GoalService', () => {
       );
     });
 
-    it('rejects a fund on a savings goal and an unknown fund on an event', async () => {
-      await expectCode(
-        service.createGoal({ ...validInput, fundId: 'fund-1' }),
-        'VALIDATION_ERROR',
-        'fundId'
+    it('keeps a savings goal in a fund and rejects an unassignable fund', async () => {
+      vi.mocked(mockRepo.createGoal).mockResolvedValue(goalDto);
+      await service.createGoal({ ...validInput, fundId: 'fund-1' });
+      expect(mockRepo.createGoal).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: GoalKind.SAVINGS, fundId: 'fund-1' })
       );
-      vi.mocked(mockFunds.getFundByPk).mockResolvedValue(null);
+
+      vi.mocked(mockSavings.assertAssignableFund).mockRejectedValue(
+        validationError('The savings fund is archived', 'fundId')
+      );
       await expectCode(
         service.createGoal({ ...eventInput, fundId: 'other' }),
         'VALIDATION_ERROR',
         'fundId'
       );
-      expect(mockRepo.createGoal).not.toHaveBeenCalled();
+      expect(mockRepo.createGoal).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a savings goal without fund by default', async () => {
+      vi.mocked(mockRepo.createGoal).mockResolvedValue(goalDto);
+      await service.createGoal(validInput);
+      expect(mockRepo.createGoal).toHaveBeenCalledWith(
+        expect.objectContaining({ fundId: null })
+      );
+      expect(mockSavings.getDefaultFund).not.toHaveBeenCalled();
     });
 
     it('rejects a default card of another user', async () => {
