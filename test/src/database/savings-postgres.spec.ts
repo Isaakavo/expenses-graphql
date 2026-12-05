@@ -115,7 +115,7 @@ describe.skipIf(!url)('savings ledger on Postgres', () => {
     await expense({ total: 500, payBefore: '2026-12-08', goalId: vacation.id, goalRole: 'CONTRIBUTION' });
     await expense({ total: 200, payBefore: '2026-12-09', goalId: vacation.id, goalRole: 'SPENDING' });
     await expense({ total: 700, payBefore: '2026-12-09', goalId: looseGoal.id, goalRole: 'CONTRIBUTION' });
-    await expense({ total: 400, payBefore: '2026-12-11', goalId: event.id, goalRole: 'SPENDING' });
+    await expense({ total: 400, payBefore: '2026-12-11', goalId: event.id, goalRole: 'CONTRIBUTION' });
     await GoalReimbursement.create({ userId, goalId: event.id, amount: 150, receivedOn: '2026-12-12' });
     await expense({ total: 100, payBefore: '2026-12-31', savingsFundId: fund.id });
     await expense({ userId: otherUserId, total: 5000, payBefore: '2026-12-06', savingsFundId: fund.id });
@@ -214,6 +214,41 @@ describe.skipIf(!url)('savings ledger on Postgres', () => {
 
     expect(movements.map((movement) => movement.amount)).toEqual([10000n, 20200n]);
     expect((await SavingsFund.findByPk(fund.id)).interestSince).toBe('2026-12-01');
+  });
+
+  it('posts back interest when an unstarted fund gets its opening and rate together', async () => {
+    const service = serviceFor();
+    const fund = await SavingsFund.create({ userId, name: 'Ahorros', currency: MXN, isDefault: true });
+    today = '2027-01-10';
+
+    await service.updateFund({ id: fund.id, openingBalance: 10000, openingDate: '2026-11-05', annualRate: 12 });
+    const { movements } = await service.getLedger(fund.id);
+
+    expect(movements.map((movement) => movement.amount)).toEqual([10000n, 10100n]);
+  });
+
+  it('recomputes posted interest when the opening balance is corrected', async () => {
+    const service = serviceFor();
+    const fund = await newFund(service, { openingBalance: 10000, openingDate: '2026-11-05', annualRate: 12 });
+    today = '2027-01-10';
+    await service.getLedger(fund.id);
+
+    await service.updateFund({ id: fund.id, openingBalance: 1000, openingDate: '2026-11-05' });
+    const { movements } = await service.getLedger(fund.id);
+
+    expect(movements.map((movement) => movement.amount)).toEqual([1000n, 1010n]);
+  });
+
+  it('keeps an archived fund untouched when a transfer leg is deleted', async () => {
+    const service = serviceFor();
+    const pesos = await newFund(service);
+    const spare = await newFund(service, { name: 'Extra', openingBalance: 0 });
+    const [out] = await service.transfer({ fromFundId: pesos.id, toFundId: spare.id, amount: 100, date: '2026-12-10' });
+    await service.transfer({ fromFundId: spare.id, toFundId: pesos.id, amount: 100, date: '2026-12-11' });
+    await service.archiveFund(spare.id);
+
+    await expectCode(service.deleteMovement(out.id), 'VALIDATION_ERROR', 'id');
+    expect(await SavingsMovement.count({ where: { transferId: out.transferId } })).toBe(2);
   });
 
   it('moves money between funds with the rate the user got', async () => {

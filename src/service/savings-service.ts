@@ -2,6 +2,7 @@ import { GraphQLError } from 'graphql';
 import { Sequelize, Transaction } from 'sequelize';
 import {
   CurrencyCode,
+  GoalKind,
   GoalRole,
   SavingsDirection,
   SavingsMovementKind,
@@ -325,7 +326,7 @@ export class SavingsService {
     );
 
     const fromExpense = (row: FundExpenseRow): SavingsMovementDTO => {
-      const spending = row.goalRole === GoalRole.SPENDING;
+      const spending = row.goalRole === GoalRole.SPENDING || row.goalKind === GoalKind.REIMBURSABLE;
       const source = (() => {
         if (row.goalId == null) return SavingsMovementSource.SAVINGS_EXPENSE;
         return spending ? SavingsMovementSource.GOAL_SPENDING : SavingsMovementSource.GOAL_CONTRIBUTION;
@@ -517,10 +518,12 @@ export class SavingsService {
         'openingDate'
       );
     }
+    const followsOpening =
+      fund.openingDate == null || fund.interestSince === monthStart(fund.openingDate);
     return {
       openingBalance: toDecimal(toCents(input.openingBalance, 'openingBalance', { allowZero: true })),
       openingDate,
-      ...(fund.openingDate == null && { interestSince: monthStart(openingDate) }),
+      ...(followsOpening && { interestSince: monthStart(openingDate) }),
     };
   }
 
@@ -544,14 +547,26 @@ export class SavingsService {
     if (input.isDefault === true && fund.archived) {
       throw validationError('An archived fund cannot be the default', 'isDefault');
     }
+    const opening = await this.openingPatch(fund, input);
+    const reopened = opening.openingDate != null;
     const patch: SavingsFundWrite = {
       ...(input.name != null && { name: normalizeName(input.name) }),
-      ...(await this.openingPatch(fund, input)),
       ...(await this.ratePatch(fund, input)),
+      ...opening,
+      ...(reopened && { interestSince: opening.interestSince ?? fund.interestSince }),
     };
 
     const updated =
       Object.keys(patch).length > 0 ? await this.fundRepository.updateFund(fund.id, patch) : fund;
+    if (reopened && isStarted(fund)) {
+      await this.ledgerRepository.withFundLock(fund.id, (transaction) =>
+        this.ledgerRepository.deleteAutoInterest(
+          fund.id,
+          fund.interestSince ?? monthStart(fund.openingDate),
+          { transaction }
+        )
+      );
+    }
     return input.isDefault === true && !fund.isDefault
       ? this.fundRepository.makeDefault(fund.id)
       : updated;
@@ -670,6 +685,12 @@ export class SavingsService {
     if (!movement) {
       throw savingsMovementNotFound();
     }
+    const legs = movement.transferId
+      ? await this.ledgerRepository.getCounterparts([movement.transferId])
+      : [movement];
+    await Promise.all(
+      [...new Set(legs.map((leg) => leg.fundId))].map((fundId) => this.assertAssignableFund(fundId, 'id'))
+    );
     return this.ledgerRepository.deleteMovement(movement);
   }
 
