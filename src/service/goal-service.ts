@@ -142,6 +142,20 @@ export class GoalService {
     }
   }
 
+  private async fundPatch(
+    goal: GoalDTO,
+    input: GoalServiceInput
+  ): Promise<{ fundId?: string | null }> {
+    const clearsSavingsFund =
+      goal.kind === GoalKind.SAVINGS && 'fundId' in input && input.fundId === null;
+    if (clearsSavingsFund) {
+      return { fundId: null };
+    }
+    return input.fundId != null
+      ? { fundId: await this.resolveFundId(goal.kind, input.fundId) }
+      : {};
+  }
+
   private async assertDefaultCard(kind: GoalKind, cardId?: string | null) {
     if (cardId == null) {
       return;
@@ -275,9 +289,7 @@ export class GoalService {
 
     return this.goalRepository.updateGoal(input.id, {
       ...data,
-      ...(input.fundId != null && {
-        fundId: await this.resolveFundId(goal.kind, input.fundId),
-      }),
+      ...(await this.fundPatch(goal, input)),
       ...('defaultCardId' in input && {
         defaultCardId: input.defaultCardId ?? null,
       }),

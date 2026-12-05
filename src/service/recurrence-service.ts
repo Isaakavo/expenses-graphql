@@ -97,6 +97,7 @@ const templateOf = (expense: Expense): SeriesTemplate => ({
   subCategoryId: expense.subCategoryId,
   goalId: expense.goalId,
   goalRole: expense.goalRole as GoalRole | null,
+  savingsFundId: expense.savingsFundId ?? null,
   foreignAmount: expense.originalCurrency
     ? {
       amount: Number(expense.originalTotal),

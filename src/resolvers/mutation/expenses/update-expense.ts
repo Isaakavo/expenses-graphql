@@ -13,6 +13,7 @@ export const toExpenseUpdate = (input: UpdateExpenseInput): ExpenseUpdate => ({
   // Omitted keeps the link, null unlinks
   ...('goalId' in input && { goalId: input.goalId }),
   ...('goalRole' in input && { goalRole: input.goalRole }),
+  ...('savingsFundId' in input && { savingsFundId: input.savingsFundId }),
   ...('foreignAmount' in input && { foreignAmount: input.foreignAmount }),
 });
 
