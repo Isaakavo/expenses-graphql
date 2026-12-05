@@ -201,7 +201,7 @@ export class SavingsLedgerRepository {
   async earliestMovementDate(fundId: string): Promise<string | null> {
     const first = await SavingsMovement.findOne({
       attributes: ['occurredOn'],
-      where: { userId: this.userId, fundId, dismissedAt: null },
+      where: { userId: this.userId, fundId, dismissedAt: null, auto: false },
       order: [['occurredOn', 'ASC']],
     });
     return first?.occurredOn ?? null;
