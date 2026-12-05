@@ -177,7 +177,7 @@ export class SavingsLedgerRepository {
 
   async deleteAutoInterest(
     fundId: string,
-    fromMonth: string,
+    { from, before }: { from: string; before: string },
     options: { transaction?: Transaction } = {}
   ): Promise<void> {
     await SavingsMovement.destroy({
@@ -186,7 +186,7 @@ export class SavingsLedgerRepository {
         fundId,
         auto: true,
         dismissedAt: null,
-        periodMonth: { [Op.gte]: fromMonth },
+        periodMonth: { [Op.or]: [{ [Op.gte]: from }, { [Op.lt]: before }] },
       },
       transaction: options.transaction,
     });
