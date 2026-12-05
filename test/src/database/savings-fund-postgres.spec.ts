@@ -27,17 +27,17 @@ describe.skipIf(!url)('savings fund on Postgres', () => {
     await admin?.close();
   });
 
-  it('creates a single first fund under concurrent requests', async () => {
+  it('creates a single default fund under concurrent requests', async () => {
     const repo = new SavingsFundRepository(userId, db);
     const currency = () =>
       new Promise<CurrencyCode>((resolve) => setTimeout(() => resolve(CurrencyCode.MXN), 50));
 
     const funds = await Promise.all(
-      Array.from({ length: 5 }, () => repo.getOrCreateFirstFund('Ahorros', currency))
+      Array.from({ length: 5 }, () => repo.getOrCreateDefaultFund('Ahorros', currency))
     );
 
     expect(new Set(funds.map((fund) => fund.id)).size).toBe(1);
     expect(await SavingsFund.count({ where: { userId } })).toBe(1);
-    expect(funds[0]).toMatchObject({ name: 'Ahorros', currency: CurrencyCode.MXN });
+    expect(funds[0]).toMatchObject({ name: 'Ahorros', currency: CurrencyCode.MXN, isDefault: true });
   });
 });

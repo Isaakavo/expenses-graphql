@@ -231,6 +231,137 @@ type SavingsFund {
   id: ID!
   name: String!
   currency: CurrencyCode!
+  isDefault: Boolean!
+  archived: Boolean!
+  openingBalance: String
+  # yyyy-MM-dd; null until the opening balance is set
+  openingDate: String
+  # Percentage, e.g. 10.5 for 10.5%
+  annualRate: Float
+  # Null until the opening balance is set
+  summary: SavingsFundSummary
+}
+
+type SavingsFundSummary {
+  balance: String!
+  # Net of the movements dated after today
+  scheduled: String!
+  # Movements left out of the balance because their exchange rate is unavailable
+  pendingRateCount: Int!
+}
+
+enum SavingsDirection {
+  IN
+  OUT
+}
+
+enum SavingsMovementKind {
+  DEPOSIT
+  WITHDRAWAL
+  INTEREST
+  ADJUSTMENT
+}
+
+enum SavingsMovementSource {
+  SAVINGS_EXPENSE
+  GOAL_CONTRIBUTION
+  GOAL_SPENDING
+  REIMBURSEMENT
+  DEPOSIT
+  WITHDRAWAL
+  INTEREST
+  ADJUSTMENT
+  TRANSFER
+}
+
+type SavingsMovement {
+  # Expense or reimbursement id for derived movements
+  id: ID!
+  fundId: ID!
+  source: SavingsMovementSource!
+  direction: SavingsDirection!
+  # In the fund currency; null when the exchange rate is unavailable
+  amount: String
+  # yyyy-MM-dd
+  date: String!
+  concept: String
+  comment: String
+  expenseId: ID
+  goalId: ID
+  goalName: String
+  transferId: ID
+  counterpartFundId: ID
+  # Destination units per 1 unit of the source fund currency
+  exchangeRate: Float
+  auto: Boolean!
+  # Dated after today, left out of the balance
+  scheduled: Boolean!
+  # Only DEPOSIT, WITHDRAWAL, INTEREST, ADJUSTMENT and TRANSFER can be edited or deleted here
+  editable: Boolean!
+}
+
+type SavingsLedger {
+  fund: SavingsFund!
+  movements: [SavingsMovement!]!
+}
+
+input CreateSavingsFundInput {
+  name: String!
+  currency: CurrencyCode!
+  openingBalance: Float!
+  openingDate: String!
+  annualRate: Float
+  isDefault: Boolean
+}
+
+input UpdateSavingsFundInput {
+  id: ID!
+  name: String
+  # Omitted => unchanged, null => no interest
+  annualRate: Float
+  isDefault: Boolean
+  # Sent together
+  openingBalance: Float
+  openingDate: String
+}
+
+input AddSavingsMovementInput {
+  fundId: ID!
+  kind: SavingsMovementKind!
+  # Required for ADJUSTMENT, implied by the other kinds
+  direction: SavingsDirection
+  amount: Float!
+  date: String!
+  comment: String
+}
+
+input UpdateSavingsMovementInput {
+  id: ID!
+  amount: Float!
+  date: String!
+  comment: String
+  # ADJUSTMENT only
+  direction: SavingsDirection
+}
+
+input TransferSavingsInput {
+  fromFundId: ID!
+  toFundId: ID!
+  amount: Float!
+  # Omitted => amount converted with the rate of the date
+  toAmount: Float
+  date: String!
+  comment: String
+}
+
+input ReconcileSavingsFundInput {
+  fundId: ID!
+  actualBalance: Float!
+  # Omitted => today
+  date: String
+  # INTEREST or ADJUSTMENT
+  kind: SavingsMovementKind!
+  comment: String
 }
 
 type GoalReimbursement {
@@ -556,7 +687,8 @@ type Query {
   categoryList: [Categories!]
   goals: [Goal!]!
   goal(id: ID!): Goal
-  savingsFunds: [SavingsFund!]!
+  savingsFunds(includeArchived: Boolean): [SavingsFund!]!
+  savingsLedger(fundId: ID!): SavingsLedger!
   categorySettings: CategorySettings
   categoryAllocation(input: CategoryAllocationInput!): CategoryAllocation
   cardList: [Card]
@@ -596,6 +728,17 @@ type Mutation {
   addGoalReimbursement(input: AddGoalReimbursementInput!): GoalReimbursement!
   updateGoalReimbursement(input: UpdateGoalReimbursementInput!): GoalReimbursement!
   deleteGoalReimbursement(id: ID!): Boolean!
+  createSavingsFund(input: CreateSavingsFundInput!): SavingsFund!
+  updateSavingsFund(input: UpdateSavingsFundInput!): SavingsFund!
+  archiveSavingsFund(id: ID!): SavingsFund!
+  unarchiveSavingsFund(id: ID!): SavingsFund!
+  deleteSavingsFund(id: ID!): Boolean!
+  addSavingsMovement(input: AddSavingsMovementInput!): SavingsMovement!
+  updateSavingsMovement(input: UpdateSavingsMovementInput!): SavingsMovement!
+  deleteSavingsMovement(id: ID!): Boolean!
+  transferSavings(input: TransferSavingsInput!): [SavingsMovement!]!
+  # Null when the balance already matches
+  reconcileSavingsFund(input: ReconcileSavingsFundInput!): SavingsMovement
   createCategorySetting(input: CreateCategorySettingInput!): CategorySetting!
   updateCategorySetting(input: UpdateCategorySettingInput!): CategorySettings!
   deleteCategorySetting(categoryId: ID!): CategorySetting!
