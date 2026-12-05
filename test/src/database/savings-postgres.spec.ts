@@ -237,6 +237,10 @@ describe.skipIf(!url)('savings ledger on Postgres', () => {
     const { movements } = await service.getLedger(fund.id);
 
     expect(movements.map((movement) => movement.amount)).toEqual([1000n, 1010n]);
+
+    await service.updateFund({ id: fund.id, openingBalance: 1000, openingDate: '2026-12-01' });
+    const moved = await service.getLedger(fund.id);
+    expect(moved.movements.map((movement) => [movement.date, movement.amount])).toEqual([['2027-01-01', 1000n]]);
   });
 
   it('keeps an archived fund untouched when a transfer leg is deleted', async () => {
