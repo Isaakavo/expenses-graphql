@@ -151,6 +151,8 @@ module.exports = {
            ADD CONSTRAINT savings_movements_amount_check CHECK (amount > 0),
            ADD CONSTRAINT savings_movements_transfer_check
              CHECK ((kind = 'TRANSFER') = (transfer_id IS NOT NULL)),
+           ADD CONSTRAINT savings_movements_exchange_rate_check
+             CHECK (exchange_rate IS NULL OR (kind = 'TRANSFER' AND exchange_rate > 0)),
            ADD CONSTRAINT savings_movements_auto_check
              CHECK (NOT auto OR (kind = 'INTEREST' AND period_month IS NOT NULL)),
            ADD CONSTRAINT savings_movements_dismissed_check

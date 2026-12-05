@@ -32,6 +32,7 @@ describe('savings ledger', () => {
 
   it('walks months across years', () => {
     expect(nextMonth('2026-12-01')).toBe('2027-01-01');
+    expect(nextMonth('2026-01-31')).toBe('2026-02-01');
     expect(lastDayOf('2028-02-01')).toBe('2028-02-29');
     expect(closedMonthsSince('2026-11-05', '2027-01-31')).toEqual(['2026-11-01', '2026-12-01']);
     expect(closedMonthsSince('2026-12-05', '2027-01-01')).toEqual(['2026-12-01']);
