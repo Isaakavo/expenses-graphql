@@ -580,7 +580,7 @@ input UpdateExpenseInput {
   # Omitted => link untouched. Both null => unlink. Both set => relink.
   goalId: ID
   goalRole: GoalRole
-  # SAVINGS expenses without a goal: omitted => the default fund, null => no fund
+  # Omitted => unchanged (the default fund when it becomes a SAVINGS expense without a goal), null => no fund
   savingsFundId: ID
   # Omitted => untouched. Null => becomes a domestic expense (total from this input)
   foreignAmount: ForeignAmountInput
