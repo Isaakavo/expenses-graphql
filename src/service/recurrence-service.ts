@@ -70,6 +70,11 @@ const changesSeriesAmount = (expense: Expense, input: ExpenseUpdate) => {
   return switchesCurrency || (amount != null && centsOf(amount) !== seriesAmountOf(expense));
 };
 
+const withoutAmount = (input: ExpenseUpdate): ExpenseUpdate =>
+  Object.fromEntries(
+    Object.entries(input).filter(([key]) => key !== 'total' && key !== 'foreignAmount')
+  ) as ExpenseUpdate;
+
 const templateAmount = (template: SeriesTemplate) =>
   centsOf(template.foreignAmount?.amount ?? template.total);
 
@@ -149,8 +154,19 @@ export class RecurrenceService {
     scope: RecurrenceScope
   ): Promise<ExpenseDTO[]> {
     const selected = await this.requireExpense(id);
-    if (scope === RecurrenceScope.THIS || !selected.recurrenceId) {
+    if (!selected.recurrenceId) {
       return [await this.expensesService.updateExpense(id, input)];
+    }
+    const amountChanged = changesSeriesAmount(selected, input);
+    if (scope === RecurrenceScope.THIS) {
+      if (!amountChanged) {
+        return [await this.expensesService.updateExpense(id, input)];
+      }
+      const plan = await this.expensesService.planUpdate(id, input);
+      return this.sequelize.transaction(async (transaction) => {
+        await this.recurrenceRepository.clearPlannedTotal(selected.recurrenceId, { transaction });
+        return [await this.expensesService.applyUpdate(plan, transaction)];
+      });
     }
 
     const recurrence = await this.recurrenceRepository.findById(selected.recurrenceId);
@@ -172,10 +188,14 @@ export class RecurrenceService {
       );
     };
 
+    const inputFor = (target: Expense): ExpenseUpdate =>
+      amountChanged || target.id === selected.id
+        ? { ...input, payBefore: dateFor(target) }
+        : { ...withoutAmount(input), payBefore: dateFor(target) };
+
     const plans = await sequential(inScope(series, selected, scope), (target) =>
-      this.expensesService.planUpdate(target.id, { ...input, payBefore: dateFor(target) })
+      this.expensesService.planUpdate(target.id, inputFor(target))
     );
-    const amountChanged = changesSeriesAmount(selected, input);
 
     return this.sequelize.transaction(async (transaction) => {
       await this.lockUnchanged({ recurrence, series }, transaction);

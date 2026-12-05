@@ -89,11 +89,44 @@ describe('RecurrenceService.updateExpense', () => {
 
   it('updates only the selected expense for THIS', async () => {
     const { service, expensesService } = setup();
+    const conceptOnly = { ...edit, total: 100 };
 
-    await service.updateExpense('e2', edit, RecurrenceScope.THIS);
+    await service.updateExpense('e2', conceptOnly, RecurrenceScope.THIS);
 
     expect(expensesService.updateExpense).toHaveBeenCalledTimes(1);
-    expect(expensesService.updateExpense).toHaveBeenCalledWith('e2', edit);
+    expect(expensesService.updateExpense).toHaveBeenCalledWith('e2', conceptOnly);
+  });
+
+  it('turns a total series into a per-occurrence one when THIS changes the amount', async () => {
+    const { service, recurrenceRepository, expensesService } = setup(monthly, FixedExpenseFrequency.MONTHLY, '500.00');
+
+    await service.updateExpense('e3', edit, RecurrenceScope.THIS);
+
+    expect(recurrenceRepository.clearPlannedTotal).toHaveBeenCalledWith('r1', { transaction });
+    expect(expensesService.planUpdate).toHaveBeenCalledWith('e3', edit);
+    expect(expensesService.applyUpdate).toHaveBeenCalledTimes(1);
+    expect(expensesService.applyUpdate.mock.calls[0][1]).toBe(transaction);
+  });
+
+  it('keeps each split amount when a scoped edit does not change the amount', async () => {
+    const split = seriesOf(['2026-06-15', '2026-07-15', '2026-08-15']).map((expense, index) => ({
+      ...expense,
+      total: index === 2 ? '333.34' : '333.33',
+    }));
+    const { service, recurrenceRepository, expensesService } = setup(split, FixedExpenseFrequency.MONTHLY, '1000.00');
+
+    await service.updateExpense(
+      'e0',
+      { concept: 'Switch', total: 333.33, subCategoryId: 'sub-1', payBefore: day('2026-06-15') },
+      RecurrenceScope.ALL
+    );
+
+    const sent = Object.fromEntries(expensesService.planUpdate.mock.calls.map(([id, input]) => [id, input]));
+    expect(sent.e0.total).toBe(333.33);
+    expect('total' in sent.e1).toBe(false);
+    expect('total' in sent.e2).toBe(false);
+    expect(sent.e2.concept).toBe('Switch');
+    expect(recurrenceRepository.clearPlannedTotal).not.toHaveBeenCalled();
   });
 
   it('shifts this and following dates by the frequency for FOLLOWING', async () => {
