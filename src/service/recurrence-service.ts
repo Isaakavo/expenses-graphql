@@ -18,6 +18,9 @@ import {
   seriesDates,
 } from '../utils/recurrence-utils.js';
 import { conflictError } from '../utils/conflict-error.js';
+import { splitSeriesTemplate } from '../utils/split-installments.js';
+import { AMOUNT_SCALE, formatDecimal, parseDecimal } from '../utils/decimal.js';
+import { formatCurrency } from '../adapters/income-adapter.js';
 import { validationError } from '../utils/validation-error.js';
 import {
   assertRepetitions,
@@ -34,6 +37,50 @@ export type RecurrenceUpdate = {
   frequency?: FixedExpenseFrequency | null;
   count?: number | null;
 };
+
+const centsOf = (value: string | number) => parseDecimal(value, AMOUNT_SCALE);
+
+const toNumber = (cents: bigint) => Number(formatDecimal(cents, AMOUNT_SCALE));
+
+const seriesAmountOf = (expense: Expense) =>
+  centsOf(expense.originalCurrency ? expense.originalTotal : expense.total);
+
+const withAmount = (template: SeriesTemplate, last: Expense, cents: bigint): SeriesTemplate => {
+  const foreign = template.foreignAmount;
+  if (!foreign) {
+    return { ...template, total: toNumber(cents) };
+  }
+  const original = centsOf(last.originalTotal);
+  const total = foreign.fixedRate
+    ? toNumber((2n * cents * centsOf(last.total) + original) / (2n * original))
+    : template.total;
+  return { ...template, total, foreignAmount: { ...foreign, amount: toNumber(cents) } };
+};
+
+const withoutAmount = (input: ExpenseUpdate): ExpenseUpdate =>
+  Object.fromEntries(
+    Object.entries(input).filter(([key]) => key !== 'total' && key !== 'foreignAmount')
+  ) as ExpenseUpdate;
+
+const onlyRestatesAmount = (expense: Expense, input: ExpenseUpdate) => {
+  const foreign = input.foreignAmount;
+  if (foreign === null) return !expense.originalCurrency && sameCents(input.total, expense.total);
+  if (foreign === undefined) {
+    return (expense.originalCurrency && !expense.fixedRate) || sameCents(input.total, expense.total);
+  }
+  return (
+    foreign.currency === expense.originalCurrency &&
+    foreign.fixedRate === Boolean(expense.fixedRate) &&
+    sameCents(foreign.amount, expense.originalTotal) &&
+    (!foreign.fixedRate || sameCents(input.total, expense.total))
+  );
+};
+
+const sameCents = (value: string | number | undefined | null, stored: string | number | null) =>
+  value == null || (stored != null && centsOf(value) === centsOf(stored));
+
+const templateAmount = (template: SeriesTemplate) =>
+  centsOf(template.foreignAmount?.amount ?? template.total);
 
 const versionOf = ({ recurrence, series }: { recurrence: ExpenseRecurrence; series: Expense[] }) =>
   [
@@ -94,7 +141,13 @@ export class RecurrenceService {
     return expenseIds.map((expenseId) => {
       const row = byExpense.get(expenseId);
       return row
-        ? { id: row.recurrenceId, frequency: row.frequency, position: row.position, count: row.count }
+        ? {
+          id: row.recurrenceId,
+          frequency: row.frequency,
+          position: row.position,
+          count: row.count,
+          plannedTotal: row.plannedTotal == null ? null : formatCurrency(Number(row.plannedTotal)),
+        }
         : null;
     });
   }
@@ -105,8 +158,18 @@ export class RecurrenceService {
     scope: RecurrenceScope
   ): Promise<ExpenseDTO[]> {
     const selected = await this.requireExpense(id);
-    if (scope === RecurrenceScope.THIS || !selected.recurrenceId) {
+    if (!selected.recurrenceId) {
       return [await this.expensesService.updateExpense(id, input)];
+    }
+    if (scope === RecurrenceScope.THIS) {
+      if (onlyRestatesAmount(selected, input)) {
+        return [await this.expensesService.updateExpense(id, input)];
+      }
+      const plan = await this.expensesService.planUpdate(id, input);
+      return this.sequelize.transaction(async (transaction) => {
+        await this.recurrenceRepository.clearPlannedTotal(selected.recurrenceId, { transaction });
+        return [await this.expensesService.applyUpdate(plan, transaction)];
+      });
     }
 
     const recurrence = await this.recurrenceRepository.findById(selected.recurrenceId);
@@ -128,12 +191,21 @@ export class RecurrenceService {
       );
     };
 
+    const keepsSplit = recurrence.plannedTotal != null && onlyRestatesAmount(selected, input);
+    const inputFor = (target: Expense): ExpenseUpdate =>
+      !keepsSplit || target.id === selected.id
+        ? { ...input, payBefore: dateFor(target) }
+        : { ...withoutAmount(input), payBefore: dateFor(target) };
+
     const plans = await sequential(inScope(series, selected, scope), (target) =>
-      this.expensesService.planUpdate(target.id, { ...input, payBefore: dateFor(target) })
+      this.expensesService.planUpdate(target.id, inputFor(target))
     );
 
     return this.sequelize.transaction(async (transaction) => {
       await this.lockUnchanged({ recurrence, series }, transaction);
+      if (recurrence.plannedTotal != null && !keepsSplit) {
+        await this.recurrenceRepository.clearPlannedTotal(recurrence.id, { transaction });
+      }
       return sequential(plans, (plan) => this.expensesService.applyUpdate(plan, transaction));
     });
   }
@@ -188,9 +260,16 @@ export class RecurrenceService {
     );
     const lastDate = [...past.map((expense) => expense.payBefore), ...redated]
       .reduce((latest, date) => (date > latest ? date : latest));
-    const moves = await this.planMoves(keptUpcoming, redated);
+    const { templates: futureTemplates, resplit } = this.futureTemplates(
+      recurrence,
+      count != null,
+      past,
+      last,
+      targetCount - past.length
+    );
+    const moves = await this.planMoves(keptUpcoming, redated, resplit ? futureTemplates : null);
     const planned = await this.expensesService.planSeries(
-      templateOf(last),
+      futureTemplates.slice(keptUpcoming.length),
       seriesDates(lastDate, nextFrequency, targetCount - kept.length, 1)
     );
 
@@ -198,8 +277,8 @@ export class RecurrenceService {
       await this.lockUnchanged({ recurrence, series }, transaction);
       if (frequencyChanged) {
         await this.recurrenceRepository.updateFrequency(id, nextFrequency, { transaction });
-        await sequential(moves, (plan) => this.expensesService.applyUpdate(plan, transaction));
       }
+      await sequential(moves, (plan) => this.expensesService.applyUpdate(plan, transaction));
       if (removed.length > 0) {
         await this.expenseRepository.deleteExpenses(
           removed.map((expense) => expense.id),
@@ -208,7 +287,6 @@ export class RecurrenceService {
       }
       if (planned.length > 0) {
         await this.expensesService.createSeriesExpenses(
-          templateOf(last),
           planned,
           { recurrenceId: id, firstIndex: last.recurrenceIndex + 1 },
           transaction
@@ -219,12 +297,46 @@ export class RecurrenceService {
     return this.getSeries(id);
   }
 
-  private async planMoves(expenses: Expense[], dates: Date[]): Promise<UpdatePlan[]> {
+  private futureTemplates(
+    recurrence: ExpenseRecurrence,
+    countChanged: boolean,
+    past: Expense[],
+    last: Expense,
+    futureCount: number
+  ): { templates: SeriesTemplate[]; resplit: boolean } {
+    const template = templateOf(last);
+    if (recurrence.plannedTotal == null || !countChanged) {
+      return { templates: Array.from({ length: futureCount }, () => template), resplit: false };
+    }
+    const paid = past.reduce((acc, expense) => acc + seriesAmountOf(expense), 0n);
+    const remaining = centsOf(recurrence.plannedTotal) - paid;
+    if (remaining < BigInt(futureCount)) {
+      throw validationError('count leaves less than one cent per remaining occurrence', 'count');
+    }
+    return {
+      templates: splitSeriesTemplate(withAmount(template, last, remaining), futureCount),
+      resplit: true,
+    };
+  }
+
+  private async planMoves(
+    expenses: Expense[],
+    dates: Date[],
+    amounts: SeriesTemplate[] | null
+  ): Promise<UpdatePlan[]> {
     const moves = expenses
-      .map((expense, i) => ({ expense, payBefore: dates[i] }))
-      .filter(({ expense, payBefore }) => isoDay(expense.payBefore) !== isoDay(payBefore));
-    return sequential(moves, ({ expense, payBefore }) =>
-      this.expensesService.planUpdate(expense.id, { payBefore })
+      .map((expense, i) => {
+        const template = amounts?.[i];
+        const repriced = template != null && templateAmount(template) !== seriesAmountOf(expense);
+        return { expense, payBefore: dates[i], template: repriced ? template : null };
+      })
+      .filter(({ expense, payBefore, template }) =>
+        template != null || isoDay(expense.payBefore) !== isoDay(payBefore));
+    return sequential(moves, ({ expense, payBefore, template }) =>
+      this.expensesService.planUpdate(expense.id, {
+        payBefore,
+        ...(template && { total: template.total, foreignAmount: template.foreignAmount }),
+      })
     );
   }
 
