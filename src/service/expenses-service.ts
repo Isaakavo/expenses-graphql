@@ -576,6 +576,10 @@ export class ExpensesService {
   ): Promise<{ savingsFundId?: string | null }> {
     const goalId = input.goalId !== undefined ? input.goalId : current.goalId;
     const subCategoryId = input.subCategoryId ?? current.subCategoryId;
+    const sameLink = goalId === current.goalId && subCategoryId === current.subCategoryId;
+    if (sameLink && (input.savingsFundId ?? null) === (current.savingsFundId ?? null)) {
+      return {};
+    }
     if (input.savingsFundId !== undefined) {
       return {
         savingsFundId: await this.savingsService.resolveExpenseFund({
@@ -585,7 +589,7 @@ export class ExpensesService {
         }),
       };
     }
-    if (goalId === current.goalId && subCategoryId === current.subCategoryId) {
+    if (sameLink) {
       return {};
     }
     const eligible =
@@ -759,6 +763,10 @@ export class ExpensesService {
     templates: SeriesTemplate[],
     dates: Date[]
   ): Promise<PlannedExpense[]> {
+    const fundIds = new Set(templates.map((template) => template.savingsFundId).filter((id) => id != null));
+    await Promise.all(
+      [...fundIds].map((fundId) => this.savingsService.assertAssignableFund(fundId, 'savingsFundId'))
+    );
     const conversions = await this.convertSeries(templates, dates);
     return dates.map((payBefore, i) => ({
       payBefore,

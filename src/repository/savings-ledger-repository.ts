@@ -1,7 +1,7 @@
 import { GraphQLError } from 'graphql';
 import { Op, QueryTypes, Sequelize, Transaction } from 'sequelize';
 import { logger } from '../logger.js';
-import { CurrencyCode, GoalRole } from '../generated/graphql.js';
+import { CurrencyCode, GoalKind, GoalRole } from '../generated/graphql.js';
 import {
   Expense,
   Goal,
@@ -30,6 +30,7 @@ export type FundExpenseRow = {
   goalId: string | null;
   goalName: string | null;
   goalRole: GoalRole | null;
+  goalKind: GoalKind | null;
   createdAt: Date;
 };
 
@@ -60,13 +61,13 @@ export type MovementWrite = {
 export type MovementUpdate = Pick<MovementWrite, 'amount' | 'occurredOn' | 'comment'> &
   Partial<Pick<MovementWrite, 'direction'>>;
 
-type GoalAttributes = { goal: Pick<Goal, 'id' | 'name' | 'currency'> | null };
+type GoalAttributes = { goal: Pick<Goal, 'id' | 'name' | 'currency' | 'kind'> | null };
 
 const fundGoalInclude = (fundId: string) => ({
   model: Goal,
   as: 'goal',
   required: true,
-  attributes: ['id', 'name', 'currency'],
+  attributes: ['id', 'name', 'currency', 'kind'],
   where: { fundId },
 });
 
@@ -111,6 +112,7 @@ export class SavingsLedgerRepository {
         goalId: goal?.id ?? null,
         goalName: goal?.name ?? null,
         goalRole: (expense.goalRole as GoalRole | null) ?? null,
+        goalKind: goal?.kind ?? null,
         createdAt: expense.createdAt,
       };
     });
@@ -171,6 +173,23 @@ export class SavingsLedgerRepository {
       transaction: options.transaction,
     });
     return rows.map((row) => row.periodMonth);
+  }
+
+  async deleteAutoInterest(
+    fundId: string,
+    fromMonth: string,
+    options: { transaction?: Transaction } = {}
+  ): Promise<void> {
+    await SavingsMovement.destroy({
+      where: {
+        userId: this.userId,
+        fundId,
+        auto: true,
+        dismissedAt: null,
+        periodMonth: { [Op.gte]: fromMonth },
+      },
+      transaction: options.transaction,
+    });
   }
 
   async getMovementByPk(id: string): Promise<SavingsMovement | null> {
