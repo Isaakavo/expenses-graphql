@@ -11,6 +11,7 @@ import { RecurrenceRepository } from '../repository/recurrence-repository.js';
 import { isoDay, sequential, seriesDates } from '../utils/recurrence-utils.js';
 import { ExpenseRepository } from '../repository/expense-repository.js';
 import { GoalService } from './goal-service.js';
+import { SavingsService } from './savings-service.js';
 import { IncomeRepository } from '../repository/income-repository.js';
 import { UserSettingsService } from './user-settings-service.js';
 import { logger } from '../logger.js';
@@ -52,6 +53,7 @@ export type ExpenseInput = {
   subCategoryId: string;
   goalId?: string | null;
   goalRole?: GoalRole | null;
+  savingsFundId?: string | null;
   foreignAmount?: ForeignAmountParams | null;
 };
 
@@ -65,6 +67,7 @@ export type FixedExpenseInput = {
   subCategoryId: string;
   goalId?: string | null;
   goalRole?: GoalRole | null;
+  savingsFundId?: string | null;
   numberOfRepetitions: number;
   frequency: FixedExpenseFrequency;
   foreignAmount?: ForeignAmountParams | null;
@@ -148,6 +151,7 @@ export class ExpensesService {
   private expenseRepository: ExpenseRepository;
   private periodRepository: PeriodRepository;
   private goalService: GoalService;
+  private savingsService: SavingsService;
   private incomeRepository: IncomeRepository;
   private userSettingsService: UserSettingsService;
   private recurrenceRepository: RecurrenceRepository;
@@ -159,6 +163,7 @@ export class ExpensesService {
     this.expenseRepository = new ExpenseRepository(userId, sequelize);
     this.periodRepository = new PeriodRepository(userId, sequelize);
     this.goalService = new GoalService(userId, sequelize);
+    this.savingsService = new SavingsService(userId, sequelize);
     this.incomeRepository = new IncomeRepository(userId, sequelize);
     this.userSettingsService = new UserSettingsService(userId, sequelize);
     this.recurrenceRepository = new RecurrenceRepository(userId, sequelize);
@@ -434,9 +439,15 @@ export class ExpensesService {
       throw new Error(`Concept lenght must be lower than ${conceptLengthMax}`);
     }
 
+    const savingsFundId = await this.savingsService.resolveExpenseFund({
+      goalId: input.goalId ?? null,
+      subCategoryId: input.subCategoryId,
+      savingsFundId: input.savingsFundId,
+    });
     const converted = await this.convertNew(input);
     return {
       ...fields,
+      savingsFundId,
       ...(converted && { total: converted.total, ...converted.columns }),
     };
   }
@@ -541,11 +552,11 @@ export class ExpensesService {
     }
 
     const { foreignAmount, ...sentFields } = input;
-    const fields = { ...sentFields };
     const current = await this.expenseRepository.getExpenseState(id);
     if (!current) {
       throw new Error('Expense id not found');
     }
+    const fields = { ...sentFields, ...(await this.planSavingsFund(current, input)) };
     const { patch: foreignPatch, keepStoredTotal } = await this.planForeignUpdate(
       current,
       input.payBefore,
@@ -557,6 +568,38 @@ export class ExpensesService {
       delete fields.total;
     }
     return { id, current, fields, payBefore: input.payBefore, foreignPatch };
+  }
+
+  private async planSavingsFund(
+    current: Expense,
+    input: Partial<ExpenseInput>
+  ): Promise<{ savingsFundId?: string | null }> {
+    const goalId = input.goalId !== undefined ? input.goalId : current.goalId;
+    const subCategoryId = input.subCategoryId ?? current.subCategoryId;
+    const sameLink = goalId === current.goalId && subCategoryId === current.subCategoryId;
+    if (sameLink && (input.savingsFundId ?? null) === (current.savingsFundId ?? null)) {
+      return {};
+    }
+    if (input.savingsFundId !== undefined) {
+      return {
+        savingsFundId: await this.savingsService.resolveExpenseFund({
+          goalId,
+          subCategoryId,
+          savingsFundId: input.savingsFundId,
+        }),
+      };
+    }
+    if (sameLink) {
+      return {};
+    }
+    const eligible =
+      goalId == null && (await this.savingsService.isSavingsSubCategory(subCategoryId));
+    if (!eligible) {
+      return { savingsFundId: null };
+    }
+    return {
+      savingsFundId: current.savingsFundId ?? (await this.savingsService.getDefaultFund()).id,
+    };
   }
 
   async applyUpdate(
@@ -675,11 +718,17 @@ export class ExpensesService {
     assertCommentLength(input.comment);
     assertRepetitions(input.numberOfRepetitions, 'numberOfRepetitions');
     await this.assertGoalLink(input);
+    const savingsFundId = await this.savingsService.resolveExpenseFund({
+      goalId: input.goalId ?? null,
+      subCategoryId: input.subCategoryId,
+      savingsFundId: input.savingsFundId,
+    });
 
     const splitsTotal = input.amountMode === SeriesAmountMode.TOTAL;
+    const template = { ...input, savingsFundId };
     const templates = splitsTotal
-      ? splitSeriesTemplate(input, input.numberOfRepetitions)
-      : Array.from({ length: input.numberOfRepetitions }, () => input);
+      ? splitSeriesTemplate(template, input.numberOfRepetitions)
+      : Array.from({ length: input.numberOfRepetitions }, () => template);
     const planned = await this.planSeries(
       templates,
       seriesDates(input.payBefore, input.frequency, input.numberOfRepetitions)
@@ -714,6 +763,10 @@ export class ExpensesService {
     templates: SeriesTemplate[],
     dates: Date[]
   ): Promise<PlannedExpense[]> {
+    const fundIds = new Set(templates.map((template) => template.savingsFundId).filter((id) => id != null));
+    await Promise.all(
+      [...fundIds].map((fundId) => this.savingsService.assertAssignableFund(fundId, 'savingsFundId'))
+    );
     const conversions = await this.convertSeries(templates, dates);
     return dates.map((payBefore, i) => ({
       payBefore,
@@ -745,6 +798,7 @@ export class ExpensesService {
           comments: template.comment,
           goalId: template.goalId ?? null,
           goalRole: template.goalRole ?? null,
+          savingsFundId: template.savingsFundId ?? null,
           payBefore,
           recurrenceId,
           recurrenceIndex: firstIndex + i,

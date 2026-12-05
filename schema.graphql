@@ -200,6 +200,7 @@ type Expense {
   subCategory: SubCategory!
   goalId: ID
   goalRole: GoalRole
+  savingsFundId: ID
   # Amount in the goal currency; null when not goal-linked or the rate is unavailable
   goalAmount: String
   # Null => domestic expense. total is already converted to the period currency
@@ -403,6 +404,7 @@ input UpdateGoalInput {
   id: ID!
   name: String!
   targetAmount: Float
+  # Savings goals: omitted => unchanged, null => in no fund. Reimbursable goals: null => unchanged
   fundId: ID
   defaultCardId: ID
   # Omitted or null => unchanged
@@ -538,6 +540,8 @@ input CreateExpenseInput {
   subCategoryId: String!
   goalId: ID
   goalRole: GoalRole
+  # SAVINGS expenses without a goal: omitted => the default fund, null => no fund
+  savingsFundId: ID
   # Unless fixedRate, the backend recomputes total from the amount and the rate of payBefore
   foreignAmount: ForeignAmountInput
 }
@@ -559,6 +563,8 @@ input CreateFixedExpenseInput {
   frequency: FixedExpenseFrequency!
   goalId: ID
   goalRole: GoalRole
+  # SAVINGS expenses without a goal: omitted => the default fund, null => no fund
+  savingsFundId: ID
   foreignAmount: ForeignAmountInput
   amountMode: SeriesAmountMode = PER_OCCURRENCE
 }
@@ -574,6 +580,8 @@ input UpdateExpenseInput {
   # Omitted => link untouched. Both null => unlink. Both set => relink.
   goalId: ID
   goalRole: GoalRole
+  # Omitted => unchanged (the default fund when it becomes a SAVINGS expense without a goal), null => no fund
+  savingsFundId: ID
   # Omitted => untouched. Null => becomes a domestic expense (total from this input)
   foreignAmount: ForeignAmountInput
 }

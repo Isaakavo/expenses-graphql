@@ -52,6 +52,7 @@ export const splitExpense = (
       ...part(share, totals.share),
       goalId,
       goalRole: GoalRole.SPENDING,
+      savingsFundId: null,
     },
   };
 };

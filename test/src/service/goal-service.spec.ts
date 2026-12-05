@@ -457,6 +457,23 @@ describe('GoalService', () => {
       expect(mockSavings.getDefaultFund).not.toHaveBeenCalled();
     });
 
+    it('clears the fund of a savings goal with null but keeps the fund of an event', async () => {
+      vi.mocked(mockRepo.getGoalByPk).mockResolvedValue({ ...goalDto, fund });
+      await service.updateGoal({ id: 'goal-1', ...validInput, fundId: null });
+      expect(mockRepo.updateGoal).toHaveBeenLastCalledWith(
+        'goal-1',
+        expect.objectContaining({ fundId: null })
+      );
+
+      vi.mocked(mockRepo.getGoalByPk).mockResolvedValue(event);
+      await service.updateGoal({ id: 'event-1', ...eventInput, fundId: null });
+      expect(vi.mocked(mockRepo.updateGoal).mock.lastCall[1]).not.toHaveProperty('fundId');
+
+      vi.mocked(mockRepo.getGoalByPk).mockResolvedValue({ ...goalDto, fund });
+      await service.updateGoal({ id: 'goal-1', ...validInput });
+      expect(vi.mocked(mockRepo.updateGoal).mock.lastCall[1]).not.toHaveProperty('fundId');
+    });
+
     it('rejects a default card of another user', async () => {
       vi.mocked(mockRepo.cardExists).mockResolvedValue(false);
       await expectCode(
