@@ -44,7 +44,7 @@ export const summarize = (
 export const monthStart = (date: string): string => `${date.slice(0, 7)}-01`;
 
 export const nextMonth = (month: string): string => {
-  const date = new Date(`${month}T00:00:00Z`);
+  const date = new Date(`${monthStart(month)}T00:00:00Z`);
   date.setUTCMonth(date.getUTCMonth() + 1);
   return date.toISOString().slice(0, 10);
 };
