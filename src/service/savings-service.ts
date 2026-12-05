@@ -562,7 +562,10 @@ export class SavingsService {
       await this.ledgerRepository.withFundLock(fund.id, (transaction) =>
         this.ledgerRepository.deleteAutoInterest(
           fund.id,
-          fund.interestSince ?? monthStart(fund.openingDate),
+          {
+            from: fund.interestSince ?? monthStart(fund.openingDate),
+            before: monthStart(opening.openingDate),
+          },
           { transaction }
         )
       );
