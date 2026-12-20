@@ -260,6 +260,11 @@ export class SavingsService {
     return fund;
   }
 
+  async openFundOrDefault(id: string): Promise<string> {
+    const fund = await this.fundRepository.getFundByPk(id);
+    return fund != null && !fund.archived ? fund.id : (await this.getDefaultFund()).id;
+  }
+
   private async getStartedFund(id: string, argumentName = 'fundId'): Promise<StartedFund> {
     const fund = await this.assertAssignableFund(id, argumentName);
     if (!isStarted(fund)) {

@@ -30,6 +30,7 @@ export type ExpenseDTO = {
   subCategoryId?: string;
   goalId?: string | null;
   goalRole?: GoalRole | null;
+  savingsFundId?: string | null;
   concept: string;
   total: number;
   currency: CurrencyCode;

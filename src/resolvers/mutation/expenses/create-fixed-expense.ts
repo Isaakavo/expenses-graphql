@@ -17,6 +17,7 @@ export const createFixedExpense: MutationResolvers['createFixedExpense'] =
       subCategoryId: input.subCategoryId,
       goalId: input.goalId,
       goalRole: input.goalRole,
+      ...('savingsFundId' in input && { savingsFundId: input.savingsFundId }),
       foreignAmount: input.foreignAmount,
       numberOfRepetitions: input.numberOfRepetitions,
       frequency: input.frequency,

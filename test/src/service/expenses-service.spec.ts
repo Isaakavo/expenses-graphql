@@ -56,6 +56,10 @@ beforeEach(() => {
     },
     incomeRepository: { getCurrencyByPeriod: vi.fn().mockResolvedValue(null) },
     recurrenceRepository: { create: vi.fn().mockResolvedValue({ id: 'recurrence-1' }) },
+    savingsService: {
+      resolveExpenseFund: vi.fn().mockResolvedValue(null),
+      isSavingsSubCategory: vi.fn().mockResolvedValue(false),
+    },
   });
 });
 
@@ -731,5 +735,135 @@ describe('input limits', () => {
     await expect(
       service.createFixedExpenses({ ...baseFixedInput, numberOfRepetitions: 61 })
     ).rejects.toMatchObject(validationOf('numberOfRepetitions'));
+  });
+});
+
+describe('savings fund on update', () => {
+  const current = {
+    goalId: null,
+    subCategoryId: 'savings-sub',
+    savingsFundId: 'fund-1',
+  };
+  const savings = () =>
+    (service as unknown as { savingsService: Record<string, ReturnType<typeof vi.fn>> }).savingsService;
+  const plan = (expense: Partial<typeof current>, input: Record<string, unknown>) =>
+    service['planSavingsFund']({ ...current, ...expense } as never, input);
+
+  beforeEach(() => {
+    Object.assign(savings(), {
+      resolveExpenseFund: vi.fn().mockImplementation(({ savingsFundId }) => savingsFundId),
+      isSavingsSubCategory: vi.fn().mockImplementation(async (id) => id === 'savings-sub'),
+      getDefaultFund: vi.fn().mockResolvedValue({ id: 'default-fund' }),
+    });
+  });
+
+  it('keeps the fund when nothing about the link changes', async () => {
+    await expect(plan({}, {})).resolves.toEqual({});
+    await expect(plan({}, { savingsFundId: 'fund-1' })).resolves.toEqual({});
+    expect(savings().resolveExpenseFund).not.toHaveBeenCalled();
+  });
+
+  it('clears the fund when a goal is linked', async () => {
+    await expect(plan({}, { goalId: 'goal-1' })).resolves.toEqual({ savingsFundId: null });
+  });
+
+  it('clears the fund when the expense leaves SAVINGS', async () => {
+    await expect(plan({}, { subCategoryId: 'rent-sub' })).resolves.toEqual({ savingsFundId: null });
+  });
+
+  it('uses the default fund when an expense becomes SAVINGS', async () => {
+    await expect(plan({ subCategoryId: 'rent-sub', savingsFundId: null }, { subCategoryId: 'savings-sub' })).resolves.toEqual(
+      { savingsFundId: 'default-fund' }
+    );
+  });
+
+  it('uses the default fund when the goal is unlinked', async () => {
+    await expect(plan({ goalId: 'goal-1', savingsFundId: null }, { goalId: null })).resolves.toEqual({
+      savingsFundId: 'default-fund',
+    });
+  });
+
+  it('applies an explicit fund or null', async () => {
+    await expect(plan({}, { savingsFundId: 'fund-2' })).resolves.toEqual({ savingsFundId: 'fund-2' });
+    await expect(plan({}, { savingsFundId: null })).resolves.toEqual({ savingsFundId: null });
+  });
+});
+
+describe('savings fund on a series', () => {
+  it('rejects a template whose fund is archived', async () => {
+    const assertAssignableFund = vi.fn().mockRejectedValue(new Error('The savings fund is archived'));
+    Object.assign(service, { savingsService: { assertAssignableFund } });
+
+    await expect(
+      service.planSeries([{ savingsFundId: 'archived-fund' } as never], [new Date('2026-04-01T00:00:00Z')])
+    ).rejects.toThrow('The savings fund is archived');
+    expect(assertAssignableFund).toHaveBeenCalledWith('archived-fund', 'savingsFundId');
+  });
+});
+
+describe('savings fund on create', () => {
+  const input = {
+    concept: 'Ahorro',
+    total: 100,
+    periodId: 'period-1',
+    payBefore: new Date('2026-04-02T00:00:00Z'),
+    categoryId: 'cat-1',
+    subCategoryId: 'savings-sub',
+  };
+  let createExpense: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    createExpense = vi.fn().mockImplementation((write: object) => ({ id: crypto.randomUUID(), ...write, userId }));
+    Object.assign(service, {
+      expenseRepository: { createExpense },
+      periodRepository: { getPeriodBy: vi.fn().mockResolvedValue(basePeriod), createPeriod: vi.fn() },
+      incomeRepository: { getCurrencyByPeriod: vi.fn().mockResolvedValue(CurrencyCode.MXN) },
+      goalService: { assertGoalLinkable: vi.fn().mockResolvedValue({ id: 'goal-1', kind: GoalKind.REIMBURSABLE }) },
+      savingsService: {
+        resolveExpenseFund: vi.fn().mockImplementation(async ({ goalId }) => (goalId == null ? 'fund-1' : null)),
+        isSavingsSubCategory: vi.fn().mockResolvedValue(true),
+        assertAssignableFund: vi.fn().mockImplementation(async (id: string) => ({ id })),
+      },
+    });
+  });
+
+  it('stores the resolved fund on a single expense', async () => {
+    await service.createExpense(input);
+
+    expect(createExpense.mock.calls[0][0]).toMatchObject({ savingsFundId: 'fund-1' });
+  });
+
+  it('stores the resolved fund on every occurrence of a series', async () => {
+    await service.createFixedExpenses({ ...baseFixedInput, subCategoryId: 'savings-sub' });
+    await service.createFixedExpenses({
+      ...baseFixedInput,
+      subCategoryId: 'savings-sub',
+      total: 300,
+      amountMode: SeriesAmountMode.TOTAL,
+    });
+
+    expect(createExpense.mock.calls.map(([write]) => write.savingsFundId)).toEqual(Array(6).fill('fund-1'));
+  });
+
+  it('stores the fund on the own share of a split and none on the goal share', async () => {
+    await service.createSplitExpense(input, { goalId: 'goal-1', amount: 60 });
+
+    expect(createExpense.mock.calls.map(([write]) => write.savingsFundId ?? null)).toEqual(['fund-1', null]);
+  });
+
+  it('moves new occurrences of an archived fund to the default fund', async () => {
+    const openFundOrDefault = vi.fn().mockImplementation(async (id: string) =>
+      id === 'archived-fund' ? 'default-fund' : id
+    );
+    Object.assign(service, { savingsService: { openFundOrDefault } });
+    const planSeries = vi.spyOn(service, 'planSeries').mockResolvedValue([]);
+    const dates = [new Date('2026-05-01T00:00:00Z'), new Date('2026-06-01T00:00:00Z')];
+
+    await service.planSeriesExtension(
+      [{ savingsFundId: 'archived-fund' }, { savingsFundId: null }] as never,
+      dates
+    );
+
+    expect(planSeries).toHaveBeenCalledWith([{ savingsFundId: 'default-fund' }, { savingsFundId: null }], dates);
   });
 });

@@ -61,6 +61,11 @@ export function registerExpenseTools(server: McpServer, userId: string) {
         subCategoryId: z.string().describe('Sub-category ID'),
         cardId: z.string().optional().describe('Card ID used for payment'),
         comment: z.string().optional().describe('Optional comment'),
+        savingsFundId: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('SAVINGS expenses only: fund that receives the money. Omitted => the default fund, null => no fund'),
         foreignAmount: foreignAmountSchema
           .optional()
           .describe(
@@ -93,6 +98,7 @@ export function registerExpenseTools(server: McpServer, userId: string) {
           comments: input.comment,
           payBefore: new Date(input.payBefore),
           foreignAmount: input.foreignAmount,
+          savingsFundId: input.savingsFundId,
         };
         if (input.reimbursable) {
           const created = await service.createSplitExpense(expense, input.reimbursable);
@@ -121,6 +127,11 @@ export function registerExpenseTools(server: McpServer, userId: string) {
           .nullable()
           .optional()
           .describe('Omitted keeps the foreign amount, null makes the expense domestic'),
+        savingsFundId: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('SAVINGS expenses only: omitted keeps the fund, null removes it from any fund'),
       },
     },
     async (input) => {
@@ -134,6 +145,7 @@ export function registerExpenseTools(server: McpServer, userId: string) {
           cardId: input.cardId,
           comments: input.comment,
           foreignAmount: input.foreignAmount,
+          savingsFundId: input.savingsFundId,
         });
         return textResponse(adaptExpensesDTOInput(expense));
       } catch (error) {

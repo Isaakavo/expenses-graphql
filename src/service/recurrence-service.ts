@@ -97,6 +97,7 @@ const templateOf = (expense: Expense): SeriesTemplate => ({
   subCategoryId: expense.subCategoryId,
   goalId: expense.goalId,
   goalRole: expense.goalRole as GoalRole | null,
+  savingsFundId: expense.savingsFundId ?? null,
   foreignAmount: expense.originalCurrency
     ? {
       amount: Number(expense.originalTotal),
@@ -268,7 +269,7 @@ export class RecurrenceService {
       targetCount - past.length
     );
     const moves = await this.planMoves(keptUpcoming, redated, resplit ? futureTemplates : null);
-    const planned = await this.expensesService.planSeries(
+    const planned = await this.expensesService.planSeriesExtension(
       futureTemplates.slice(keptUpcoming.length),
       seriesDates(lastDate, nextFrequency, targetCount - kept.length, 1)
     );
