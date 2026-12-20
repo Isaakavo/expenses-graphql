@@ -1,0 +1,70 @@
+# AGENTS.md — expenses-graphql
+
+Instructions for AI coding agents (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and others). This is the
+single source: `CLAUDE.md` imports it and `.gemini/settings.json` points Gemini CLI at it, so edit only this file.
+It holds the rules for every change; the details live in `docs/`, read on demand.
+
+Schema-first GraphQL API (Apollo Server, TypeScript ESM, Sequelize on PostgreSQL 16) deployed on Fly.io. Its only
+client is the Kotlin Multiplatform app in `Isaakavo/expenses-multiplatform`.
+
+## Read before you start
+
+| Before you… | Read |
+|---|---|
+| Change the schema, an error code, a response format, auth or the release order | the app's [`docs/INTEGRATION.md`](https://github.com/Isaakavo/expenses-multiplatform/blob/main/docs/INTEGRATION.md) |
+| Look for where something lives, or touch models, loaders or resolvers | [`docs/architecture.md`](docs/architecture.md) |
+| Add a query, mutation, adapter, MCP tool or error | [`docs/conventions.md`](docs/conventions.md) |
+| Create a migration, touch a model or run anything against a database | [`docs/database.md`](docs/database.md) |
+| Write tests, or deploy | [`docs/testing-and-deploy.md`](docs/testing-and-deploy.md) |
+| Work on a larger feature with a design note | [`docs/specs/`](docs/specs/) |
+
+## Checks (same as CI)
+
+`.github/workflows/ci.yml` runs these on every PR to `master`; run them before asking for review:
+
+```bash
+pnpm build          # codegen + tsc
+pnpm lint           # must report 0 problems
+pnpm vitest run     # Postgres specs run only with CURRENCY_MIGRATION_TEST_URL set
+```
+
+Local setup: `docker compose up db -d`, `cp .env.example .env`, `pnpm install`,
+`pnpm migrate`, `pnpm dev` (port 4000).
+
+## Hard rules
+
+Reviewers report each of these as blocking.
+
+- **No `any`**, in `src/` or tests. Use real types, `unknown` plus narrowing, generics, `Pick`/`Partial` of existing
+  DTOs, or `vi.mocked(...)`. No `eslint-disable` to get around it.
+- **No slop comments.** Clear names and small functions instead. Comment only a non-obvious why (a quirk, a
+  workaround, an ordering constraint, an external limit), in one line. Never restate the code, narrate steps,
+  describe the change ("now", "fixed", "added") or write a JSDoc that repeats the signature.
+- **Lint passes** with 0 problems.
+- **No `console.log`**: use `logger` from `src/logger.ts`.
+- **ESM imports end in `.js`**, also for `.ts` files.
+- **No `for` loops or `Array.from()`**: use `.map()`, `.reduce()`, `.filter()`, spread.
+- **`sequelize.sync()` runs only outside production.** Keep the `NODE_ENV !== 'production'` guard in
+  `src/database/sync-database.ts` and never call `sync()` anywhere else; production changes its schema only through
+  `migrations/`.
+- **Layers**: thin resolvers → services → repositories → adapters. Every repository query is scoped by `userId`.
+
+## Never break
+
+- `schema.graphql` (repository root) is the source of truth; run `pnpm codegen` after changing it and never edit
+  `src/generated/`.
+- Money leaves the API as `formatCurrency()` strings (`$1,234.56`) and percentages multiplied by 100; the app
+  parses both.
+- Error codes in `extensions.code` (`VALIDATION_ERROR` + `argumentName`, `GOAL_NOT_FOUND`, …) are read by the app.
+  Rename one only together with an app PR.
+- Production schema changes only through `migrations/`. Legacy tables keep old types (`expenses.user_id` is
+  `varchar`), so test migrations against fixtures with production types.
+- `pnpm mcp` reads and writes data and runs `sequelize.sync()` unless `NODE_ENV=production`: never point it at the
+  production database without that variable.
+- Merging to `master` does not deploy; the **Fly Deploy** workflow is manual. Deploy the backend before releasing
+  an app version that needs it.
+
+## PRs
+
+- One topic per PR, title and description in English. Changes the app needs go in a separate PR in
+  `expenses-multiplatform`, linked from this one.

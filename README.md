@@ -2,6 +2,9 @@
 
 A GraphQL API for personal finance management built with TypeScript, Apollo Server, and PostgreSQL via Sequelize ORM. Handles income, expenses, investments, cards, categories, and financial period tracking.
 
+AI coding agents: read [AGENTS.md](AGENTS.md); details are in [docs/](docs/). How the app and this API connect is in the app's
+[docs/INTEGRATION.md](https://github.com/Isaakavo/expenses-multiplatform/blob/main/docs/INTEGRATION.md).
+
 ## Prerequisites
 
 - Node.js 24.22.0 (see `.nvmrc`)
@@ -15,7 +18,7 @@ A GraphQL API for personal finance management built with TypeScript, Apollo Serv
 pnpm install
 
 # Configure environment variables (see Environment section below)
-cp .env.example .env  # or create .env manually
+cp .env.example .env
 
 # Run database migrations
 pnpm migrate
@@ -47,13 +50,8 @@ pnpm dev
 
 ### Development (`.env`)
 
-```
-DB_HOST=localhost
-DB_PORT=5432
-DB_USER=<your_user>
-DB_PASSWORD=<your_password>
-DB_NAME=<your_database>
-```
+Copy `.env.example` to `.env`; its database values match `docker compose up db`. Every variable is described in
+[docs/database.md](docs/database.md).
 
 ### Production
 
