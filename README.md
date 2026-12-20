@@ -2,6 +2,9 @@
 
 A GraphQL API for personal finance management built with TypeScript, Apollo Server, and PostgreSQL via Sequelize ORM. Handles income, expenses, investments, cards, categories, and financial period tracking.
 
+AI coding agents: read [AGENTS.md](AGENTS.md). How the app and this API connect is in the app's
+[docs/INTEGRATION.md](https://github.com/Isaakavo/expenses-multiplatform/blob/main/docs/INTEGRATION.md).
+
 ## Prerequisites
 
 - Node.js 24.22.0 (see `.nvmrc`)

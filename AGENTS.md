@@ -1,6 +1,23 @@
 # Agent Context — expenses-graphql
 
-This file provides deep context for AI agents working with the expenses-graphql backend. For high-level project overview and commands, see the root `CLAUDE.md`.
+Instructions for AI coding agents (Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and others) working on
+the expenses-graphql backend. This is the single source: `CLAUDE.md` imports it and `.gemini/settings.json` points
+Gemini CLI at it, so edit only this file. `README.md` has the human-oriented overview.
+
+The only client is the Kotlin Multiplatform app in `Isaakavo/expenses-multiplatform`. How the two connect
+(auth, schema sync, money and percentage formats, error codes, deploy order) is documented in its
+[`docs/INTEGRATION.md`](https://github.com/Isaakavo/expenses-multiplatform/blob/main/docs/INTEGRATION.md).
+Read it before changing the schema, an error code or a response format.
+
+## Checks (same as CI)
+
+`.github/workflows/ci.yml` runs these on every PR to `master`; run them before asking for review:
+
+```bash
+pnpm build          # codegen + tsc
+pnpm lint           # must report 0 problems
+pnpm vitest run     # unit tests; Postgres specs need CURRENCY_MIGRATION_TEST_URL (see Testing)
+```
 
 ## Quick Start
 
@@ -27,9 +44,9 @@ open http://localhost:4000/graphql
 
 | Layer           | Technology                                    |
 |-----------------|-----------------------------------------------|
-| Runtime         | Node 24.22.0 (ESM, `.js` extensions required) |
+| Runtime         | Node from `.nvmrc` (ESM, `.js` extensions required) |
 | Language        | TypeScript 5.3+                               |
-| API             | Apollo Server 4, GraphQL 16                   |
+| API             | Apollo Server 5, GraphQL 16, DataLoader       |
 | ORM             | Sequelize 6 (PostgreSQL 16)                   |
 | Auth            | JWT via `x-session-key` header, JWKS          |
 | Validation      | Zod (MCP tools)                               |
@@ -42,8 +59,8 @@ open http://localhost:4000/graphql
 ## Architecture
 
 ```
-Request → Apollo Server (context: user, sequelizeClient, axiosClient)
-       → Resolver (thin, delegates to service)
+Request → Apollo Server (context: user, sequelizeClient, axiosClient, loaders)
+       → Resolver (thin, delegates to service; field resolvers in resolvers/types use loaders)
        → Service (business logic, validation)
        → Repository (Sequelize queries, returns DTOs via adapters)
        → Adapter (transforms raw Sequelize → DTO or GraphQL types)
@@ -51,7 +68,7 @@ Request → Apollo Server (context: user, sequelizeClient, axiosClient)
 
 ### Key Principle: Schema-First GraphQL
 
-`schema.graphql` is the source of truth. After modifying it, run `pnpm codegen` to regenerate `src/generated/graphql.ts`. Never edit generated files directly.
+`schema.graphql` (repository root) is the source of truth. After modifying it, run `pnpm codegen` to regenerate `src/generated/graphql.ts`. Never edit generated files directly.
 
 ## Database
 
@@ -86,11 +103,20 @@ Production uses `DATABASE_URL` (Fly.io).
 Income ──┐
          ├── Period (biweekly pay periods)
 Expense ─┘
-  ├── SubCategory → Category (hierarchical)
+  ├── SubCategory → Category (hierarchical, global or per user)
   ├── Card (payment method)
+  ├── Goal (optional link; savings goal or reimbursable event)
+  ├── SavingsFund (optional, SAVINGS expenses)
+  ├── ExpenseRecurrence (series of linked occurrences)
   └── IncomeCategoryAllocation (budget tracking)
 
+Goal ── GoalReimbursement (repayments of a reimbursable event)
+     ├── SavingsFund
+     └── Card (default card of an event)
+SavingsFund ── SavingsMovement (ledger: deposits, withdrawals, transfers)
 CategorySettings (percentage allocation per category)
+UserSettings (default currency)
+ExchangeRate (global Banxico FIX cache, MXN per USD)
 InvestmentRecord / InvestmentFeeRecord (UDI investments)
 ```
 
@@ -113,10 +139,23 @@ InvestmentRecord / InvestmentFeeRecord (UDI investments)
    - Extract `userId` and `sequelizeClient` from context
    - Delegate to service
 7. **Register**: Export from `src/resolvers/query/index.ts`, add to `queries.ts` with `withErrorHandling`
+8. **Tests**: Add a spec under `test/src/` mirroring the `src/` path
 
 ### Adding a New Mutation
 
 Same layered approach. Mutations live in `src/resolvers/mutation/<feature>/`. Register in `src/resolvers/mutation.ts`.
+
+### Errors the App Relies On
+
+Throw `GraphQLError`s with an `extensions.code`; the app branches on these codes, so do not rename them without an
+app PR (see the integration doc):
+
+- `validationError(message, argumentName)` (`utils/validation-error.ts`) → `VALIDATION_ERROR` + `argumentName`,
+  which the app maps to a form field.
+- `conflictError(message)` (`utils/conflict-error.ts`) → `CONFLICT` (409).
+- Domain codes such as `GOAL_NOT_FOUND`, `REIMBURSABLE_GOAL_IN_USE`, `EXCHANGE_RATE_UNAVAILABLE`,
+  `SAVINGS_FUND_NOT_FOUND`.
+- Auth: `EXPIRED_JWT` (HTTP 401, the app refreshes the token and retries) and `INVALID_JWT` (HTTP 403).
 
 ### Adding an MCP Tool
 
@@ -162,7 +201,6 @@ The category adapter attaches subcategories as `category.subCategories[]`, so to
 ```
 src/
 ├── index.ts                    # Apollo Server setup, Context interface
-├── schema.graphql              # GraphQL schema (source of truth)
 ├── logger.ts                   # Winston logger instance
 ├── generated/graphql.ts        # Auto-generated — DO NOT EDIT
 ├── scalars/date.ts             # Custom Date scalar
@@ -171,10 +209,12 @@ src/
 │   └── verify-jwt.ts           # JWKS verification
 ├── database/
 │   ├── client.ts               # Sequelize instance
-│   └── sync-database.ts        # Table sync on startup
+│   └── sync-database.ts        # Init models + associations; sequelize.sync() outside production only
+├── loaders/index.ts            # Per-request DataLoaders (goal expenses/amounts/reimbursements, recurrences, savings)
 ├── models/                     # Sequelize model definitions
 │   ├── associations.ts         # All model relationships
-│   ├── expense.ts, income.ts, card.ts, category.ts, sub-category.ts, user-settings.ts, exchange-rate.ts, ...
+│   ├── expense.ts, income.ts, card.ts, category.ts, sub-category.ts, goal.ts, goal-reimbursement.ts,
+│   │   expense-recurrence.ts, savings-fund.ts, savings-movement.ts, user-settings.ts, exchange-rate.ts, ...
 │   └── index.ts                # Re-exports
 ├── dto/                        # TypeScript types for data transfer
 │   ├── expense-dto.ts          # ExpenseDTO, GroupedExpensesDTO, etc.
@@ -192,12 +232,17 @@ src/
 │   └── ...
 ├── service/                    # Business logic
 │   ├── expenses-service.ts     # Expense CRUD + grouped queries
+│   ├── goal-service.ts         # Goals, reimbursable events, reimbursements
+│   ├── recurrence-service.ts   # Recurring series (create, edit/delete from an occurrence)
+│   ├── savings-service.ts      # Savings funds and ledger movements
 │   ├── user-settings-service.ts # Default currency (USD when no row)
 │   ├── exchange-rate-service.ts # Banxico FIX cache: lazy gap fill, stale fallback, throttle, backfill
 │   └── ...
 ├── resolvers/
+│   ├── index.ts                # Query, Mutation and type resolvers (Goal, Expense, SavingsFund)
 │   ├── queries.ts              # All query resolver registrations
 │   ├── mutation.ts             # All mutation resolver registrations
+│   ├── types/                  # Field resolvers backed by loaders
 │   ├── query/                  # One file per query, organized by feature
 │   │   ├── expense/            # all-expenses, expense-by-id, expenses-by-category, ...
 │   │   ├── income/             # incomes-list, income-by-id, incomes-grouped
@@ -208,7 +253,9 @@ src/
 │   │   ├── period/             # periods-list, period
 │   │   ├── settings/           # user-settings
 │   │   ├── exchange-rate/      # latest-exchange-rate, exchange-rates
-│   │   └── login/              # login resolver
+│   │   ├── goal/               # goals-list, goal-by-id
+│   │   ├── savings/            # savings-funds, savings-ledger
+│   │   └── login/              # login resolver (checks the JWT only)
 │   └── mutation/               # One file per mutation, organized by feature
 ├── mcp/                        # Model Context Protocol server
 │   ├── index.ts                # Entry point (requires MCP_USER_ID)
@@ -233,11 +280,18 @@ src/
     ├── date-utils.ts           # Fortnight calculation, date helpers
     ├── decimal.ts              # BigInt fixed-point parse/round-half-up/convert for foreign amounts and rates
     ├── validation-error.ts     # validationError(message, argumentName) -> VALIDATION_ERROR GraphQLError
+    ├── conflict-error.ts       # conflictError(message) -> CONFLICT GraphQLError
+    ├── split-expense.ts, split-installments.ts # Exact cent splits (split expenses, series totals)
+    ├── recurrence-utils.ts     # Series dates
+    ├── savings-ledger.ts       # Fund balance math
     ├── calculate-total.ts      # Sum utilities
     ├── case-converter.ts       # Snake_case ↔ camelCase (for raw SQL results)
     ├── expenses-utils.ts       # Expense-specific helpers
     └── sequilize-utils.ts      # Sequelize query helpers
 ```
+
+Outside `src/`: `schema.graphql` (source of truth), `migrations/` (`.cjs`), `seeders/`, `config/`, `test/`
+(mirrors `src/`) and `docs/specs/` (design notes).
 
 ## Code Style Rules
 
@@ -257,18 +311,26 @@ src/
 
 ```bash
 pnpm test              # Watch mode
-pnpm test -- --run     # Single run
+pnpm vitest run        # Single run (what CI runs)
 ```
 
 - Vitest with global imports (`describe`, `it`, `expect` available without import)
 - Path alias `@/` maps to `src/`
-- Test files: `*.test.ts` (currently no test files exist in `src/`)
+- Specs live in `test/src/`, mirroring `src/` (`*.spec.ts`)
+- `test/src/database/*-migration.spec.ts` and `*-postgres.spec.ts` run against a real Postgres and are skipped unless
+  `CURRENCY_MIGRATION_TEST_URL` is set (CI sets it with a `postgres:16` service). Every new migration gets one.
+- Migration fixtures must mirror the production column types: legacy tables predate the migrations and
+  `expenses.user_id` is `varchar(255)` in production while newer tables use `uuid`.
 
 ## Deployment
 
-- **Production**: Fly.io via `pnpm deploy:prod` (builds, then `fly deploy`)
+- **Production**: Fly.io, deployed manually with the **Fly Deploy** workflow (`workflow_dispatch`, `master` only).
+  Merging to `master` does not deploy.
+- Migrations run as the Fly `release_command` before the new version starts. Production never runs
+  `sequelize.sync()`; the schema there changes only through `migrations/`.
+- Deploy the backend before releasing an app version that uses its new fields.
 - **Docker dev**: `docker compose up` spins up both PostgreSQL and the API
-- **Dockerfile.dev**: Node 24.22.0-slim, pnpm 10.23.0, exposes port 4000
+- **Dockerfile.dev**: Node slim image with pnpm, exposes port 4000
 
 ## Common Gotchas
 
@@ -276,10 +338,11 @@ pnpm test -- --run     # Single run
 2. **Category scoping** — Categories can be global (`userId: null`) or user-specific. Always include `[Op.or]: [{ userId: null }, { userId: this.userId }]` in category queries.
 3. **SubCategory access from ExpenseDTO** — The category adapter nests the subcategory inside `category.subCategories[0]`, not as a top-level field.
 4. **Date handling** — Dates are stored as PostgreSQL timestamps. Use `date-fns`/`date-fns-tz` for formatting. The `formatInTimeZone(date, 'UTC', pattern)` pattern is used throughout.
-5. **Currency formatting** — Always use `formatCurrency()` from `income-adapter.ts`. It formats as USD (`$1,234.56`).
-6. **ESM modules** — Import paths must end in `.js` even for `.ts` files. This is a TypeScript + ESM requirement.
-7. **Sequelize associations** — Use `as: 'sub_category'` (snake_case) for the SubCategory association on Expense. The model aliases are defined in `models/associations.ts`.
-8. **MCP server** — Runs as a separate process (`pnpm mcp`), not inside Apollo Server. Requires `MCP_USER_ID` env var to scope all queries to a specific user.
+5. **Currency formatting** — Always use `formatCurrency()` from `income-adapter.ts`. It formats every currency with the en-US pattern (`$1,234.56`), and the app parses that string, so keep the format.
+6. **Percentages** — Stored as fractions (0..1) and returned multiplied by 100.
+7. **ESM modules** — Import paths must end in `.js` even for `.ts` files. This is a TypeScript + ESM requirement.
+8. **Sequelize associations** — Use `as: 'sub_category'` (snake_case) for the SubCategory association on Expense (defined in `models/expense.ts`); the other aliases are in `models/associations.ts`.
+9. **MCP server** — Runs as a separate process (`pnpm mcp`), not inside Apollo Server. Requires `MCP_USER_ID` env var to scope all queries to a specific user.
 
 ## GraphQL Schema Highlights
 
@@ -288,12 +351,21 @@ pnpm test -- --run     # Single run
 - `expensesByCategory(input: FilterInput!)` — Expenses grouped by category/subcategory
 - `incomesWithExpenses(input: FilterInput!)` — Income + grouped expenses for a period
 - `categoryAllocation(input: CategoryAllocationInput!)` — Budget allocation vs actual spending
+- `goals` / `goal(id)` — Savings goals and reimbursable events with their expenses
+- `savingsFunds` / `savingsLedger(fundId)` — Savings funds and their movements
+- `recurringSeries(id)` — A recurring series and its occurrences
+- `userSettings`, `latestExchangeRate`, `exchangeRates` — Default currency and Banxico FIX rates
 
 ### Key Mutations
 - `createExpense/updateExpense/deleteExpense` — Expense CRUD
 - `createIncome/updateIncome/deleteIncomeById` — Income CRUD
 - `createCard/updateCard/deleteCard` — Payment card management
 - `createCategorySetting/updateCategorySetting` — Budget percentage settings
+- `createFixedExpense/createSplitExpense` — Recurring series and split expenses
+- `updateRecurringExpense/deleteRecurringExpense/updateRecurrence` — Series edits from an occurrence
+- `createGoal/updateGoal/closeGoal/deleteGoal`, `add/update/deleteGoalReimbursement` — Goals and events
+- `create/update/archive/deleteSavingsFund`, `add/update/deleteSavingsMovement`, `transferSavings` — Savings ledger
+- `updateUserSettings` — Default currency
 - `createInvestmentRecord` — UDI investment tracking
 
 ### FilterInput (most common query input)
