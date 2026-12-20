@@ -1,0 +1,27 @@
+# Testing and deployment
+
+## Testing
+
+```bash
+pnpm test              # Watch mode
+pnpm vitest run        # Single run (what CI runs)
+```
+
+- Vitest with global imports (`describe`, `it`, `expect` available without import)
+- Path alias `@/` maps to `src/`
+- Specs live in `test/src/`, mirroring `src/` (`*.spec.ts`)
+- `test/src/database/*-migration.spec.ts` and `*-postgres.spec.ts` run against a real Postgres and are skipped unless
+  `CURRENCY_MIGRATION_TEST_URL` is set (CI sets it with a `postgres:16` service). Every new migration gets one.
+- Migration fixtures must mirror the production column types: legacy tables predate the migrations and
+  `expenses.user_id` is `varchar(255)` in production while newer tables use `uuid`.
+
+## Deployment
+
+- **Production**: Fly.io, deployed manually with the **Fly Deploy** workflow (`workflow_dispatch`, `master` only).
+  Merging to `master` does not deploy.
+- Migrations run as the Fly `release_command` before the new version starts. Production never runs
+  `sequelize.sync()`; the schema there changes only through `migrations/`.
+- Deploy the backend before releasing an app version that uses its new fields.
+- The server listens on port 3000 in production (Fly `internal_port`) and 4000 elsewhere.
+- **Docker dev**: `docker compose up` spins up both PostgreSQL and the API
+- **Dockerfile.dev**: Node slim image with pnpm, exposes port 4000
