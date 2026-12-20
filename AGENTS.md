@@ -44,6 +44,9 @@ Reviewers report each of these as blocking.
 - **No `console.log`**: use `logger` from `src/logger.ts`.
 - **ESM imports end in `.js`**, also for `.ts` files.
 - **No `for` loops or `Array.from()`**: use `.map()`, `.reduce()`, `.filter()`, spread.
+- **`sequelize.sync()` runs only outside production.** Keep the `NODE_ENV !== 'production'` guard in
+  `src/database/sync-database.ts` and never call `sync()` anywhere else; production changes its schema only through
+  `migrations/`.
 - **Layers**: thin resolvers → services → repositories → adapters. Every repository query is scoped by `userId`.
 
 ## Never break
