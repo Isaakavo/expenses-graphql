@@ -195,9 +195,10 @@ export class SavingsLedgerRepository {
     });
   }
 
-  async getMovementByPk(id: string): Promise<SavingsMovement | null> {
+  async getMovementByPk(id: string, options: { transaction?: Transaction } = {}): Promise<SavingsMovement | null> {
     return SavingsMovement.findOne({
       where: { id, userId: this.userId, dismissedAt: null },
+      transaction: options.transaction,
     });
   }
 
@@ -226,17 +227,23 @@ export class SavingsLedgerRepository {
 
   async createTransfer(
     out: Omit<MovementWrite, 'kind' | 'direction'>,
-    into: Omit<MovementWrite, 'kind' | 'direction'>
+    into: Omit<MovementWrite, 'kind' | 'direction'>,
+    options: { transaction?: Transaction } = {}
   ): Promise<SavingsMovement[]> {
-    return this.sequelize.transaction(async (transaction: Transaction) => [
-      await this.createMovement({ ...out, kind: 'TRANSFER', direction: 'OUT' }, { transaction }),
-      await this.createMovement({ ...into, kind: 'TRANSFER', direction: 'IN' }, { transaction }),
-    ]);
+    return [
+      await this.createMovement({ ...out, kind: 'TRANSFER', direction: 'OUT' }, options),
+      await this.createMovement({ ...into, kind: 'TRANSFER', direction: 'IN' }, options),
+    ];
   }
 
-  async updateMovement(id: string, input: MovementUpdate): Promise<SavingsMovement> {
+  async updateMovement(
+    id: string,
+    input: MovementUpdate,
+    options: { transaction?: Transaction } = {}
+  ): Promise<SavingsMovement> {
     const [affected] = await SavingsMovement.update(input, {
       where: { id, userId: this.userId, dismissedAt: null },
+      transaction: options.transaction,
     });
     if (affected === 0) {
       throw savingsMovementNotFound();
@@ -244,20 +251,21 @@ export class SavingsLedgerRepository {
 
     logger.info(`Updated savings movement id ${id} for user ${this.userId}`);
 
-    return this.getMovementByPk(id);
+    return this.getMovementByPk(id, options);
   }
 
-  async deleteMovement(movement: SavingsMovement): Promise<boolean> {
+  async deleteMovement(movement: SavingsMovement, options: { transaction?: Transaction } = {}): Promise<boolean> {
     if (movement.auto) {
       await SavingsMovement.update(
         { dismissedAt: new Date() },
-        { where: { id: movement.id, userId: this.userId } }
+        { where: { id: movement.id, userId: this.userId }, transaction: options.transaction }
       );
     } else {
       await SavingsMovement.destroy({
         where: movement.transferId
           ? { transferId: movement.transferId, userId: this.userId }
           : { id: movement.id, userId: this.userId },
+        transaction: options.transaction,
       });
     }
 
@@ -266,15 +274,21 @@ export class SavingsLedgerRepository {
   }
 
   async withFundLock<T>(
-    fundId: string,
+    fundIds: string | string[],
     work: (transaction: Transaction) => Promise<T>
   ): Promise<T> {
     return this.sequelize.transaction(async (transaction: Transaction) => {
-      await this.sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:key))', {
-        replacements: { key: `savings-fund:${fundId}` },
-        type: QueryTypes.SELECT,
-        transaction,
-      });
+      await [...new Set([fundIds].flat())].sort().reduce(
+        (chain, fundId) =>
+          chain.then(async () => {
+            await this.sequelize.query('SELECT pg_advisory_xact_lock(hashtext(:key))', {
+              replacements: { key: `savings-fund:${fundId}` },
+              type: QueryTypes.SELECT,
+              transaction,
+            });
+          }),
+        Promise.resolve()
+      );
       return work(transaction);
     });
   }

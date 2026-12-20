@@ -42,6 +42,7 @@ import {
   closedMonthsSince,
   LedgerLine,
   monthStart,
+  nextMonth,
   summarize,
 } from '../utils/savings-ledger.js';
 import { validationError } from '../utils/validation-error.js';
@@ -208,6 +209,9 @@ const asLine = (movement: SavingsMovementDTO): LedgerLine => ({
   direction: movement.direction,
   amount: movement.amount,
 });
+
+const restateFrom = (movement: SavingsMovement, dates: string[]): string =>
+  movement.auto && movement.periodMonth != null ? nextMonth(movement.periodMonth) : monthStart([...dates].sort()[0]);
 
 export class SavingsService {
   fundRepository: SavingsFundRepository;
@@ -402,23 +406,26 @@ export class SavingsService {
     ].sort(byDate);
   }
 
-  private async accrue(fund: SavingsFundDTO): Promise<void> {
-    if (!isStarted(fund) || fund.annualRate == null || Number(fund.annualRate) === 0) {
-      return;
-    }
-    const openingMonth = monthStart(fund.openingDate);
-    const from =
-      fund.interestSince != null && fund.interestSince > openingMonth ? fund.interestSince : openingMonth;
-    const pending = async (transaction?: Transaction) => {
+  private async accrue(snapshot: SavingsFundDTO): Promise<void> {
+    const accrues = (fund: SavingsFundDTO | null): fund is SavingsFundDTO =>
+      fund != null && isStarted(fund) && fund.annualRate != null && Number(fund.annualRate) !== 0;
+    const pending = async (fund: SavingsFundDTO, transaction?: Transaction) => {
+      const openingMonth = monthStart(fund.openingDate);
+      const from =
+        fund.interestSince != null && fund.interestSince > openingMonth ? fund.interestSince : openingMonth;
       const accrued = new Set(await this.ledgerRepository.getAccruedMonths(fund.id, { transaction }));
       return closedMonthsSince(from, this.todayIso()).filter((month) => !accrued.has(month));
     };
-    if ((await pending()).length === 0) {
+    if (!accrues(snapshot) || (await pending(snapshot)).length === 0) {
       return;
     }
 
-    await this.ledgerRepository.withFundLock(fund.id, async (transaction) => {
-      const months = await pending(transaction);
+    await this.ledgerRepository.withFundLock(snapshot.id, async (transaction) => {
+      const fund = await this.fundRepository.getFundByPk(snapshot.id, { transaction });
+      if (!accrues(fund)) {
+        return;
+      }
+      const months = await pending(fund, transaction);
       if (months.length === 0) {
         return;
       }
@@ -541,17 +548,24 @@ export class SavingsService {
     return sameRate(annualRate, fund.annualRate) ? {} : { annualRate };
   }
 
-  private async restateInterest(fundIds: string[], dates: string[]): Promise<void> {
-    const from = monthStart([...dates].sort()[0]);
-    await Promise.all(
-      [...new Set(fundIds)].map(async (fundId) => {
-        const fund = await this.fundRepository.getFundByPk(fundId);
-        const since = fund?.interestSince != null && fund.interestSince > from ? fund.interestSince : from;
-        await this.ledgerRepository.withFundLock(fundId, (transaction) =>
-          this.ledgerRepository.deleteAutoInterest(fundId, { from: since, uneditedOnly: true }, { transaction })
-        );
-      })
-    );
+  private async restatingInterest<T>(
+    fundIds: string[],
+    from: string,
+    write: (transaction: Transaction) => Promise<T>
+  ): Promise<T> {
+    return this.ledgerRepository.withFundLock(fundIds, async (transaction) => {
+      const result = await write(transaction);
+      await [...new Set(fundIds)].reduce(
+        (chain, fundId) =>
+          chain.then(async () => {
+            const fund = await this.fundRepository.getFundByPk(fundId, { transaction });
+            const since = fund?.interestSince != null && fund.interestSince > from ? fund.interestSince : from;
+            await this.ledgerRepository.deleteAutoInterest(fundId, { from: since, uneditedOnly: true }, { transaction });
+          }),
+        Promise.resolve()
+      );
+      return result;
+    });
   }
 
   private async ratePatch(fund: SavingsFundDTO, input: UpdateFundInput): Promise<SavingsFundWrite> {
@@ -670,15 +684,16 @@ export class SavingsService {
     const fund = await this.getStartedFund(input.fundId);
     const date = assertIsoDate(input.date, 'date');
     this.assertOnOrAfterOpening(fund, date);
-    const movement = await this.ledgerRepository.createMovement({
-      fundId: fund.id,
-      kind: input.kind,
-      direction: directionOf(input.kind, input.direction),
-      amount: toDecimal(toCents(input.amount, 'amount')),
-      occurredOn: date,
-      comment: normalizeComment(input.comment),
-    });
-    await this.restateInterest([fund.id], [date]);
+    const kind = input.kind;
+    const direction = directionOf(kind, input.direction);
+    const amount = toDecimal(toCents(input.amount, 'amount'));
+    const comment = normalizeComment(input.comment);
+    const movement = await this.restatingInterest([fund.id], monthStart(date), (transaction) =>
+      this.ledgerRepository.createMovement(
+        { fundId: fund.id, kind, direction, amount, occurredOn: date, comment },
+        { transaction }
+      )
+    );
     return this.toMovementDTO(movement);
   }
 
@@ -696,15 +711,17 @@ export class SavingsService {
     if (input.direction != null && current.kind !== SavingsMovementKind.ADJUSTMENT) {
       throw validationError('Only adjustments can change direction', 'direction');
     }
-    const updated = await this.ledgerRepository.updateMovement(current.id, {
+    const changes = {
       amount: toDecimal(toCents(input.amount, 'amount')),
       occurredOn: date,
       comment: normalizeComment(input.comment),
       ...(input.direction != null && { direction: input.direction }),
-    });
-    if (!current.auto) {
-      await this.restateInterest([fund.id], [date, current.occurredOn]);
-    }
+    };
+    const updated = await this.restatingInterest(
+      [fund.id],
+      restateFrom(current, [date, current.occurredOn]),
+      (transaction) => this.ledgerRepository.updateMovement(current.id, changes, { transaction })
+    );
     return this.toMovementDTO(updated);
   }
 
@@ -719,11 +736,11 @@ export class SavingsService {
     await Promise.all(
       [...new Set(legs.map((leg) => leg.fundId))].map((fundId) => this.assertAssignableFund(fundId, 'id'))
     );
-    const deleted = await this.ledgerRepository.deleteMovement(movement);
-    if (!movement.auto) {
-      await this.restateInterest(legs.map((leg) => leg.fundId), [movement.occurredOn]);
-    }
-    return deleted;
+    return this.restatingInterest(
+      legs.map((leg) => leg.fundId),
+      restateFrom(movement, [movement.occurredOn]),
+      (transaction) => this.ledgerRepository.deleteMovement(movement, { transaction })
+    );
   }
 
   private async transferTarget(
@@ -765,11 +782,13 @@ export class SavingsService {
     const comment = normalizeComment(input.comment);
     const exchangeRate = formatDecimal(deriveRate(toAmount, amount), RATE_SCALE);
 
-    const movements = await this.ledgerRepository.createTransfer(
-      { fundId: from.id, amount: toDecimal(amount), occurredOn: date, comment, transferId, exchangeRate },
-      { fundId: to.id, amount: toDecimal(toAmount), occurredOn: date, comment, transferId, exchangeRate }
+    const movements = await this.restatingInterest([from.id, to.id], monthStart(date), (transaction) =>
+      this.ledgerRepository.createTransfer(
+        { fundId: from.id, amount: toDecimal(amount), occurredOn: date, comment, transferId, exchangeRate },
+        { fundId: to.id, amount: toDecimal(toAmount), occurredOn: date, comment, transferId, exchangeRate },
+        { transaction }
+      )
     );
-    await this.restateInterest([from.id, to.id], [date]);
     return Promise.all(movements.map((movement) => this.toMovementDTO(movement)));
   }
 

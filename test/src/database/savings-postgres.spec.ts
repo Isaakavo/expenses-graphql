@@ -254,7 +254,7 @@ describe.skipIf(!url)('savings ledger on Postgres', () => {
     await service.updateFund({ id: fund.id, openingBalance: 10000, openingDate: '2026-11-05', annualRate: 24 });
     const { movements } = await service.getLedger(fund.id);
 
-    expect(movements.map((movement) => movement.amount)).toEqual([15000n, 10100n]);
+    expect(movements.map((movement) => movement.amount)).toEqual([15000n, 10150n]);
     expect((await SavingsFund.findByPk(fund.id)).interestSince).toBe('2027-01-01');
   });
 
@@ -281,6 +281,11 @@ describe.skipIf(!url)('savings ledger on Postgres', () => {
     today = '2027-02-10';
     const posted = (await service.getLedger(fund.id)).movements;
     await service.updateMovement({ id: posted[0].id, amount: 150, date: posted[0].date });
+    expect((await service.getLedger(fund.id)).movements.map((movement) => movement.amount)).toEqual([
+      15000n,
+      10150n,
+      10252n,
+    ]);
 
     const deposit = await service.addMovement({
       fundId: fund.id,
