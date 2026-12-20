@@ -243,6 +243,70 @@ describe.skipIf(!url)('savings ledger on Postgres', () => {
     expect(moved.movements.map((movement) => [movement.date, movement.amount])).toEqual([['2027-01-01', 1000n]]);
   });
 
+  it('keeps edited interest when the fund is saved with the same opening', async () => {
+    const service = serviceFor();
+    const fund = await newFund(service, { openingBalance: 10000, openingDate: '2026-11-05', annualRate: 12 });
+    today = '2027-01-10';
+    const [december] = (await service.getLedger(fund.id)).movements;
+    await service.updateMovement({ id: december.id, amount: 150, date: december.date });
+
+    await service.updateFund({ id: fund.id, name: 'Banco', openingBalance: 10000, openingDate: '2026-11-05', annualRate: 12 });
+    await service.updateFund({ id: fund.id, openingBalance: 10000, openingDate: '2026-11-05', annualRate: 24 });
+    const { movements } = await service.getLedger(fund.id);
+
+    expect(movements.map((movement) => movement.amount)).toEqual([15000n, 10100n]);
+    expect((await SavingsFund.findByPk(fund.id)).interestSince).toBe('2027-01-01');
+  });
+
+  it('reposts every month when the opening is corrected after a rate change', async () => {
+    const service = serviceFor();
+    const fund = await newFund(service, { openingBalance: 10000, openingDate: '2026-11-05', annualRate: 12 });
+    today = '2026-12-15';
+    await service.updateFund({ id: fund.id, annualRate: 24 });
+    today = '2027-01-02';
+    await service.getLedger(fund.id);
+
+    await service.updateFund({ id: fund.id, openingBalance: 1000, openingDate: '2026-11-05' });
+    const { movements } = await service.getLedger(fund.id);
+
+    expect(movements.map((movement) => [movement.date, movement.amount])).toEqual([
+      ['2026-12-01', 2000n],
+      ['2027-01-01', 2040n],
+    ]);
+  });
+
+  it('restates unedited interest after a backdated movement', async () => {
+    const service = serviceFor();
+    const fund = await newFund(service, { openingBalance: 10000, openingDate: '2026-11-05', annualRate: 12 });
+    today = '2027-02-10';
+    const posted = (await service.getLedger(fund.id)).movements;
+    await service.updateMovement({ id: posted[0].id, amount: 150, date: posted[0].date });
+
+    const deposit = await service.addMovement({
+      fundId: fund.id,
+      kind: SavingsMovementKind.DEPOSIT,
+      amount: 10000,
+      date: '2026-12-20',
+    });
+    expect((await service.getLedger(fund.id)).movements.filter((movement) => movement.auto).map((movement) => movement.amount)).toEqual([
+      15000n,
+      20150n,
+      20352n,
+    ]);
+
+    await service.updateMovement({ id: deposit.id, amount: 5000, date: '2026-11-10' });
+    const { movements } = await service.getLedger(fund.id);
+    expect(movements.filter((movement) => movement.auto).map((movement) => movement.amount)).toEqual([
+      15000n,
+      15150n,
+      15302n,
+    ]);
+
+    await service.deleteMovement(deposit.id);
+    const restored = await service.getLedger(fund.id);
+    expect(restored.movements.map((movement) => movement.amount)).toEqual([15000n, 10150n, 10252n]);
+  });
+
   it('keeps an archived fund untouched when a transfer leg is deleted', async () => {
     const service = serviceFor();
     const pesos = await newFund(service);
@@ -373,5 +437,7 @@ describe.skipIf(!url)('savings ledger on Postgres', () => {
     const empty = await newFund(service, { name: 'Vacío', openingBalance: 0 });
     await expect(service.deleteFund(empty.id)).resolves.toBe(true);
     await expect(service.getFunds(true)).resolves.toHaveLength(3);
+    await expect(service.unarchiveFund(spare.id)).resolves.toMatchObject({ archived: false });
+    await expect(service.getFunds()).resolves.toHaveLength(3);
   });
 });

@@ -132,9 +132,14 @@ export class SavingsFundRepository {
     });
   }
 
-  async updateFund(id: string, input: SavingsFundWrite): Promise<SavingsFundDTO> {
+  async updateFund(
+    id: string,
+    input: SavingsFundWrite,
+    options: { transaction?: Transaction } = {}
+  ): Promise<SavingsFundDTO> {
     const [affected] = await SavingsFund.update(input, {
       where: { id, userId: this.userId },
+      transaction: options.transaction,
     });
     if (affected === 0) {
       throw savingsFundNotFound();
@@ -142,7 +147,7 @@ export class SavingsFundRepository {
 
     logger.info(`Updated savings fund id ${id} for user ${this.userId}`);
 
-    return this.getFundByPk(id);
+    return this.getFundByPk(id, options);
   }
 
   async makeDefault(id: string): Promise<SavingsFundDTO> {

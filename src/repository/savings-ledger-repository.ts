@@ -177,7 +177,7 @@ export class SavingsLedgerRepository {
 
   async deleteAutoInterest(
     fundId: string,
-    { from, before }: { from: string; before: string },
+    { from, uneditedOnly = false }: { from?: string; uneditedOnly?: boolean } = {},
     options: { transaction?: Transaction } = {}
   ): Promise<void> {
     await SavingsMovement.destroy({
@@ -186,7 +186,10 @@ export class SavingsLedgerRepository {
         fundId,
         auto: true,
         dismissedAt: null,
-        periodMonth: { [Op.or]: [{ [Op.gte]: from }, { [Op.lt]: before }] },
+        ...(from != null && { periodMonth: { [Op.gte]: from } }),
+        ...(uneditedOnly && {
+          [Op.and]: [Sequelize.where(Sequelize.col('updated_at'), Op.eq, Sequelize.col('created_at'))],
+        }),
       },
       transaction: options.transaction,
     });
