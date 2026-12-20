@@ -6,6 +6,7 @@ import { registerCardTools } from './tools/card-tools.js';
 import { registerPeriodTools } from './tools/period-tools.js';
 import { registerExchangeRateTools } from './tools/exchange-rate-tools.js';
 import { registerGoalTools } from './tools/goal-tools.js';
+import { registerSavingsTools } from './tools/savings-tools.js';
 
 export function createMcpServer(userId: string): McpServer {
   const server = new McpServer({
@@ -19,6 +20,7 @@ export function createMcpServer(userId: string): McpServer {
   registerCardTools(server, userId);
   registerPeriodTools(server, userId);
   registerGoalTools(server, userId);
+  registerSavingsTools(server, userId);
   registerExchangeRateTools(server);
 
   return server;

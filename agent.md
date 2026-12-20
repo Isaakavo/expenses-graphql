@@ -220,7 +220,8 @@ src/
 │   │   ├── card-tools.ts
 │   │   ├── period-tools.ts
 │   │   ├── exchange-rate-tools.ts # get-exchange-rate
-│   │   └── goal-tools.ts       # list-goals, add-goal-reimbursement
+│   │   ├── goal-tools.ts       # list-goals, add-goal-reimbursement
+│   │   └── savings-tools.ts    # funds, ledger, movements, transfers, reconcile
 │   └── utils.ts                # textResponse, errorResponse helpers
 ├── clients/
 │   └── banxico/
