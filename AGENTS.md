@@ -92,7 +92,7 @@ Production uses `DATABASE_URL` (Fly.io).
 
 ### Sequelize Configuration
 
-- `config/config.json` — Sequelize CLI config (migrations, seeds)
+- `config/config.cjs` (wired by `.sequelizerc`) — Sequelize CLI config (migrations, seeds)
 - `src/database/client.ts` — Runtime client (reads from `.env`)
 - Migrations are in `migrations/` (CommonJS `.cjs` files)
 - Model associations defined in `src/models/associations.ts`
@@ -155,7 +155,8 @@ app PR (see the integration doc):
 - `conflictError(message)` (`utils/conflict-error.ts`) → `CONFLICT` (409).
 - Domain codes such as `GOAL_NOT_FOUND`, `REIMBURSABLE_GOAL_IN_USE`, `EXCHANGE_RATE_UNAVAILABLE`,
   `SAVINGS_FUND_NOT_FOUND`.
-- Auth: `EXPIRED_JWT` (HTTP 401, the app refreshes the token and retries) and `INVALID_JWT` (HTTP 403).
+- Auth: `EXPIRED_JWT` (HTTP 401, the app refreshes the token and retries) and `INVALID_JWT` (HTTP 403, a verified
+  token without `username`). Any other bad or missing token fails while building the context and returns HTTP 500.
 
 ### Adding an MCP Tool
 
@@ -329,6 +330,7 @@ pnpm vitest run        # Single run (what CI runs)
 - Migrations run as the Fly `release_command` before the new version starts. Production never runs
   `sequelize.sync()`; the schema there changes only through `migrations/`.
 - Deploy the backend before releasing an app version that uses its new fields.
+- The server listens on port 3000 in production (Fly `internal_port`) and 4000 elsewhere.
 - **Docker dev**: `docker compose up` spins up both PostgreSQL and the API
 - **Dockerfile.dev**: Node slim image with pnpm, exposes port 4000
 
@@ -342,7 +344,8 @@ pnpm vitest run        # Single run (what CI runs)
 6. **Percentages** — Stored as fractions (0..1) and returned multiplied by 100.
 7. **ESM modules** — Import paths must end in `.js` even for `.ts` files. This is a TypeScript + ESM requirement.
 8. **Sequelize associations** — Use `as: 'sub_category'` (snake_case) for the SubCategory association on Expense (defined in `models/expense.ts`); the other aliases are in `models/associations.ts`.
-9. **MCP server** — Runs as a separate process (`pnpm mcp`), not inside Apollo Server. Requires `MCP_USER_ID` env var to scope all queries to a specific user.
+9. **MCP server** — Runs as a separate process (`pnpm mcp`), not inside Apollo Server. Requires `MCP_USER_ID` env var to scope all queries to a specific user. It reads and writes data, and outside
+   `NODE_ENV=production` it runs `sequelize.sync()` at start: never point it at the production database without that variable.
 
 ## GraphQL Schema Highlights
 
