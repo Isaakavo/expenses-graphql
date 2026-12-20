@@ -3,7 +3,7 @@ export const RATE_SCALE = 10;
 
 const pow10 = (exponent: number) => 10n ** BigInt(exponent);
 
-const divideRounded = (numerator: bigint, denominator: bigint) =>
+export const divideRounded = (numerator: bigint, denominator: bigint) =>
   (2n * numerator + denominator) / (2n * denominator);
 
 const rescale = (value: bigint, from: number, to: number) =>

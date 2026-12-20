@@ -1,9 +1,7 @@
 import { Sequelize } from 'sequelize';
 import { GraphQLError } from 'graphql';
-import { isValid, parseISO } from 'date-fns';
 import {
   GoalInput,
-  GoalLinkedExpenseRow,
   GoalReimbursementInput,
   GoalRepository,
 } from '../repository/goal-repository.js';
@@ -15,14 +13,10 @@ import {
 } from '../dto/goal-dto.js';
 import { ExpenseDTO } from '../dto/expense-dto.js';
 import { CurrencyCode, GoalKind } from '../generated/graphql.js';
-import { logger } from '../logger.js';
-import {
-  AMOUNT_SCALE,
-  convertAmount,
-  formatDecimal,
-  parseDecimal,
-  RATE_SCALE,
-} from '../utils/decimal.js';
+import { AMOUNT_SCALE, formatDecimal, parseDecimal } from '../utils/decimal.js';
+import { assertIsoDate, isoDay } from '../utils/iso-date.js';
+import { validationError } from '../utils/validation-error.js';
+import { convertAmounts } from './currency-conversion.js';
 import { formatCurrency } from '../adapters/income-adapter.js';
 import {
   ExchangeRateService,
@@ -34,7 +28,6 @@ const MAX_NAME_LENGTH = 100;
 const MAX_TARGET_AMOUNT = 9999999999.99;
 const MAX_COMMENT_LENGTH = 255;
 const DEFAULT_FUND_NAME = 'Ahorros';
-const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 export type GoalServiceInput = {
   name: string;
@@ -53,32 +46,10 @@ export type GoalReimbursementServiceInput = {
   comment?: string | null;
 };
 
-const validationError = (message: string, argumentName: string) =>
-  new GraphQLError(message, {
-    extensions: { code: 'VALIDATION_ERROR', argumentName },
-  });
-
 const goalNotFound = () =>
   new GraphQLError('Goal not found', {
     extensions: { code: 'GOAL_NOT_FOUND' },
   });
-
-// Dates are plain yyyy-MM-dd strings, no timezone conversion. Rejects 2026-02-30
-const isValidIsoDate = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  DATE_REGEX.test(value) &&
-  isValid(parseISO(value)) &&
-  new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
-
-const assertIsoDate = (value: unknown, argumentName: string): string => {
-  if (!isValidIsoDate(value)) {
-    throw validationError(
-      `${argumentName} must be a valid date in yyyy-MM-dd format`,
-      argumentName
-    );
-  }
-  return value;
-};
 
 const isValidAmount = (amount: number) =>
   Number.isFinite(amount) && amount > 0 && amount <= MAX_TARGET_AMOUNT;
@@ -238,59 +209,22 @@ export class GoalService {
     expenseIds: readonly string[]
   ): Promise<(string | null)[]> {
     const rows = await this.goalRepository.getGoalLinkedExpenseRows(expenseIds);
-    const dayOf = (row: GoalLinkedExpenseRow) =>
-      row.payBefore.toISOString().slice(0, 10);
-    const needsRate = (row: GoalLinkedExpenseRow) =>
-      row.currency !== row.goalCurrency &&
-      row.originalCurrency !== row.goalCurrency;
-    const rateKey = (row: GoalLinkedExpenseRow) =>
-      `${row.currency}:${row.goalCurrency}:${dayOf(row)}`;
-
-    const distinct = new Map(
-      rows.filter(needsRate).map((row) => [rateKey(row), row])
+    const amounts = await convertAmounts(
+      this.exchangeRates,
+      rows.map((row) => ({
+        key: row.id,
+        amount: row.total,
+        currency: row.currency,
+        originalAmount: row.originalTotal,
+        originalCurrency: row.originalCurrency,
+        date: isoDay(row.payBefore),
+        target: row.goalCurrency,
+      }))
     );
-    const rates = new Map(
-      await Promise.all(
-        [...distinct].map(async ([key, row]) => {
-          try {
-            const { rate } = await this.exchangeRates.getConversionRate(
-              row.currency,
-              row.goalCurrency,
-              dayOf(row)
-            );
-            return [key, parseDecimal(rate, RATE_SCALE)] as const;
-          } catch (error) {
-            logger.warn(
-              `Goal amount rate unavailable for ${key}: ${error.message}`
-            );
-            return [key, null] as const;
-          }
-        })
-      )
-    );
+    const format = (cents: bigint | null | undefined) =>
+      cents == null ? null : formatCurrency(Number(formatDecimal(cents, AMOUNT_SCALE)));
 
-    const amountOf = (row: GoalLinkedExpenseRow): string | null => {
-      if (row.currency === row.goalCurrency) {
-        return formatCurrency(Number(row.total));
-      }
-      if (row.originalCurrency === row.goalCurrency) {
-        return formatCurrency(Number(row.originalTotal));
-      }
-      const rate = rates.get(rateKey(row));
-      return rate == null
-        ? null
-        : formatCurrency(
-          Number(
-            formatDecimal(
-              convertAmount(parseDecimal(row.total, AMOUNT_SCALE), rate),
-              AMOUNT_SCALE
-            )
-          )
-        );
-    };
-
-    const byId = new Map(rows.map((row) => [row.id, amountOf(row)]));
-    return expenseIds.map((id) => byId.get(id) ?? null);
+    return expenseIds.map((id) => format(amounts.get(id)));
   }
 
   async getGoals(): Promise<GoalDTO[]> {

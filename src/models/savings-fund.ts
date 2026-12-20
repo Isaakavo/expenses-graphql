@@ -6,6 +6,12 @@ export class SavingsFund extends Model {
   public userId!: string;
   public name!: string;
   public currency!: CurrencyCode;
+  public isDefault!: boolean;
+  public archivedAt!: Date | null;
+  public openingBalance!: string | null;
+  public openingDate!: string | null;
+  public annualRate!: string | null;
+  public interestSince!: string | null;
   public createdAt!: Date;
   public updatedAt!: Date;
 }
@@ -30,6 +36,37 @@ export const initSavingsFundModel = (sequelize: Sequelize) => {
       currency: {
         type: DataTypes.CHAR(3),
         allowNull: false,
+      },
+      isDefault: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+        field: 'is_default',
+      },
+      archivedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        field: 'archived_at',
+      },
+      openingBalance: {
+        type: DataTypes.DECIMAL(12, 2),
+        allowNull: true,
+        field: 'opening_balance',
+      },
+      openingDate: {
+        type: DataTypes.DATEONLY,
+        allowNull: true,
+        field: 'opening_date',
+      },
+      annualRate: {
+        type: DataTypes.DECIMAL(7, 6),
+        allowNull: true,
+        field: 'annual_rate',
+      },
+      interestSince: {
+        type: DataTypes.DATEONLY,
+        allowNull: true,
+        field: 'interest_since',
       },
     },
     {
