@@ -18,7 +18,7 @@ AI coding agents: read [AGENTS.md](AGENTS.md); details are in [docs/](docs/). Ho
 pnpm install
 
 # Configure environment variables (see Environment section below)
-cp .env.example .env  # or create .env manually
+cp .env.example .env
 
 # Run database migrations
 pnpm migrate
@@ -50,13 +50,8 @@ pnpm dev
 
 ### Development (`.env`)
 
-```
-DB_HOST=localhost
-DB_PORT=5432
-DB_USER=<your_user>
-DB_PASSWORD=<your_password>
-DB_NAME=<your_database>
-```
+Copy `.env.example` to `.env`; its database values match `docker compose up db`. Every variable is described in
+[docs/database.md](docs/database.md).
 
 ### Production
 

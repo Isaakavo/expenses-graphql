@@ -9,14 +9,16 @@ Docker Compose provides PostgreSQL 16:
 Host: 127.0.0.1 | Port: 5432 | User: root | Password: admin | DB: expenses
 ```
 
-Environment variables in `.env` (create it by hand, there is no `.env.example`):
-```
-DB_HOST=127.0.0.1
-DB_PORT=5432
-DB_USER=root
-DB_PASSWORD=admin
-DB_NAME=expenses
-```
+Copy `.env.example` to `.env` (`cp .env.example .env`); its `DB_*` values match the Docker Compose database. The
+other variables are optional:
+
+| Variable | Used for |
+|---|---|
+| `NODE_ENV` | `production` turns off `sequelize.sync()`; anything else runs it at start |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | Local Postgres connection (`src/database/client.ts`, `config/config.cjs`) |
+| `BMX_TOKEN` | Banxico API token for exchange rates and UDI values |
+| `MCP_USER_ID` | User the MCP server (`pnpm mcp`) acts as |
+| `CURRENCY_MIGRATION_TEST_URL` | Postgres URL that enables the migration and Postgres specs |
 
 Production uses `DATABASE_URL` (Fly.io).
 
