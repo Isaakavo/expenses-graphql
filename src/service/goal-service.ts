@@ -5,7 +5,6 @@ import {
   GoalReimbursementInput,
   GoalRepository,
 } from '../repository/goal-repository.js';
-import { SavingsFundRepository } from '../repository/savings-fund-repository.js';
 import {
   GoalDTO,
   GoalReimbursementDTO,
@@ -23,11 +22,11 @@ import {
   exchangeRateService,
 } from './exchange-rate-service.js';
 import { UserSettingsService } from './user-settings-service.js';
+import { SavingsService } from './savings-service.js';
 
 const MAX_NAME_LENGTH = 100;
 const MAX_TARGET_AMOUNT = 9999999999.99;
 const MAX_COMMENT_LENGTH = 255;
-const DEFAULT_FUND_NAME = 'Ahorros';
 
 export type GoalServiceInput = {
   name: string;
@@ -56,7 +55,7 @@ const isValidAmount = (amount: number) =>
 
 export class GoalService {
   goalRepository: GoalRepository;
-  savingsFundRepository: SavingsFundRepository;
+  savingsService: SavingsService;
   userSettingsService: UserSettingsService;
   exchangeRates: ExchangeRateService = exchangeRateService;
   userId: string;
@@ -65,7 +64,7 @@ export class GoalService {
     this.userId = userId;
     this.userSettingsService = new UserSettingsService(userId, sequelize);
     this.goalRepository = new GoalRepository(userId, sequelize);
-    this.savingsFundRepository = new SavingsFundRepository(userId, sequelize);
+    this.savingsService = new SavingsService(userId, sequelize);
   }
 
   private validateEndDate(startDate: string, endDate?: string | null) {
@@ -132,23 +131,14 @@ export class GoalService {
     kind: GoalKind,
     fundId?: string | null
   ): Promise<string | null> {
+    if (fundId != null) {
+      return (await this.savingsService.assertAssignableFund(fundId, 'fundId')).id;
+    }
     switch (kind) {
     case GoalKind.SAVINGS:
-      if (fundId != null) {
-        throw validationError(
-          'Only reimbursable goals belong to a savings fund',
-          'fundId'
-        );
-      }
       return null;
     case GoalKind.REIMBURSABLE:
-      if (fundId == null) {
-        return (await this.getDefaultFund()).id;
-      }
-      if (!(await this.savingsFundRepository.getFundByPk(fundId))) {
-        throw validationError('Savings fund not found', 'fundId');
-      }
-      return fundId;
+      return (await this.getDefaultFund()).id;
     }
   }
 
@@ -337,14 +327,7 @@ export class GoalService {
   }
 
   async getDefaultFund(): Promise<SavingsFundDTO> {
-    return this.savingsFundRepository.getOrCreateFirstFund(
-      DEFAULT_FUND_NAME,
-      () => this.userSettingsService.getDefaultCurrency()
-    );
-  }
-
-  async getSavingsFunds(): Promise<SavingsFundDTO[]> {
-    return this.savingsFundRepository.getFunds();
+    return this.savingsService.getDefaultFund();
   }
 
   async getReimbursementsGroupedByGoalIds(

@@ -1,4 +1,4 @@
-import { Goal, GoalReimbursement } from '../generated/graphql.js';
+import { Goal, GoalReimbursement, SavingsFund } from '../generated/graphql.js';
 import {
   GoalDTO,
   GoalReimbursementDTO,
@@ -11,6 +11,27 @@ export const adaptSavingsFundDTO = (fund): SavingsFundDTO => ({
   id: fund.id,
   name: fund.name,
   currency: fund.currency,
+  isDefault: Boolean(fund.isDefault),
+  archived: fund.archivedAt != null,
+  openingBalance: fund.openingBalance ?? null,
+  openingDate: fund.openingDate ?? null,
+  annualRate: fund.annualRate ?? null,
+  interestSince: fund.interestSince ?? null,
+});
+
+const PERCENT = 100;
+
+export const adaptSavingsFund = (fund: SavingsFundDTO): SavingsFund => ({
+  id: fund.id,
+  name: fund.name,
+  currency: fund.currency,
+  isDefault: fund.isDefault,
+  archived: fund.archived,
+  openingBalance:
+    fund.openingBalance == null ? null : formatCurrency(Number(fund.openingBalance)),
+  openingDate: fund.openingDate,
+  annualRate:
+    fund.annualRate == null ? null : Number((Number(fund.annualRate) * PERCENT).toFixed(4)),
 });
 
 // Sequelize Goal row -> GoalDTO
@@ -56,7 +77,7 @@ export const adaptGoal = (goal: GoalDTO): Goal => {
     currency: goal.currency,
     startDate: goal.startDate,
     endDate: goal.endDate,
-    fund: goal.fund,
+    fund: goal.fund ? adaptSavingsFund(goal.fund) : null,
     defaultCard: goal.defaultCard,
     expenses: [],
     reimbursements: [],

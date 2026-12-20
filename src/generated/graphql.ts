@@ -26,6 +26,15 @@ export type AddGoalReimbursementInput = {
   receivedOn: Scalars['String']['input'];
 };
 
+export type AddSavingsMovementInput = {
+  amount: Scalars['Float']['input'];
+  comment?: InputMaybe<Scalars['String']['input']>;
+  date: Scalars['String']['input'];
+  direction?: InputMaybe<SavingsDirection>;
+  fundId: Scalars['ID']['input'];
+  kind: SavingsMovementKind;
+};
+
 export type AllExpensesByDateRangeInput = {
   endDate?: InputMaybe<EndDate>;
   initialDate?: InputMaybe<InitialDate>;
@@ -177,6 +186,15 @@ export type CreateIncomeInput = {
   currency?: InputMaybe<CurrencyCode>;
   paymentDate: Scalars['Date']['input'];
   total: Scalars['Float']['input'];
+};
+
+export type CreateSavingsFundInput = {
+  annualRate?: InputMaybe<Scalars['Float']['input']>;
+  currency: CurrencyCode;
+  isDefault?: InputMaybe<Scalars['Boolean']['input']>;
+  name: Scalars['String']['input'];
+  openingBalance: Scalars['Float']['input'];
+  openingDate: Scalars['String']['input'];
 };
 
 export enum CurrencyCode {
@@ -396,6 +414,8 @@ export type LoginResponse = {
 export type Mutation = {
   __typename?: 'Mutation';
   addGoalReimbursement: GoalReimbursement;
+  addSavingsMovement: SavingsMovement;
+  archiveSavingsFund: SavingsFund;
   closeGoal: Goal;
   createCard?: Maybe<Card>;
   createCategorySetting: CategorySetting;
@@ -404,6 +424,7 @@ export type Mutation = {
   createGoal: Goal;
   createIncome: Income;
   createInvestmentRecord: InvestmentRecord;
+  createSavingsFund: SavingsFund;
   createSplitExpense: Array<Expense>;
   deleteCard: Scalars['Boolean']['output'];
   deleteCategorySetting: CategorySetting;
@@ -412,6 +433,11 @@ export type Mutation = {
   deleteGoalReimbursement: Scalars['Boolean']['output'];
   deleteIncomeById: Scalars['Boolean']['output'];
   deleteRecurringExpense: Scalars['Int']['output'];
+  deleteSavingsFund: Scalars['Boolean']['output'];
+  deleteSavingsMovement: Scalars['Boolean']['output'];
+  reconcileSavingsFund?: Maybe<SavingsMovement>;
+  transferSavings: Array<SavingsMovement>;
+  unarchiveSavingsFund: SavingsFund;
   updateCard: Card;
   updateCategoryAllocation: CategorySetting;
   updateCategorySetting: CategorySettings;
@@ -421,12 +447,24 @@ export type Mutation = {
   updateIncome?: Maybe<Income>;
   updateRecurrence: RecurringSeries;
   updateRecurringExpense: Array<Expense>;
+  updateSavingsFund: SavingsFund;
+  updateSavingsMovement: SavingsMovement;
   updateUserSettings: UserSettings;
 };
 
 
 export type MutationAddGoalReimbursementArgs = {
   input: AddGoalReimbursementInput;
+};
+
+
+export type MutationAddSavingsMovementArgs = {
+  input: AddSavingsMovementInput;
+};
+
+
+export type MutationArchiveSavingsFundArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -470,6 +508,11 @@ export type MutationCreateInvestmentRecordArgs = {
 };
 
 
+export type MutationCreateSavingsFundArgs = {
+  input: CreateSavingsFundInput;
+};
+
+
 export type MutationCreateSplitExpenseArgs = {
   input: CreateExpenseInput;
   reimbursable: ReimbursableShareInput;
@@ -509,6 +552,31 @@ export type MutationDeleteIncomeByIdArgs = {
 export type MutationDeleteRecurringExpenseArgs = {
   id: Scalars['ID']['input'];
   scope: RecurrenceScope;
+};
+
+
+export type MutationDeleteSavingsFundArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationDeleteSavingsMovementArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationReconcileSavingsFundArgs = {
+  input: ReconcileSavingsFundInput;
+};
+
+
+export type MutationTransferSavingsArgs = {
+  input: TransferSavingsInput;
+};
+
+
+export type MutationUnarchiveSavingsFundArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -558,6 +626,16 @@ export type MutationUpdateRecurringExpenseArgs = {
 };
 
 
+export type MutationUpdateSavingsFundArgs = {
+  input: UpdateSavingsFundInput;
+};
+
+
+export type MutationUpdateSavingsMovementArgs = {
+  input: UpdateSavingsMovementInput;
+};
+
+
 export type MutationUpdateUserSettingsArgs = {
   input: UpdateUserSettingsInput;
 };
@@ -603,6 +681,7 @@ export type Query = {
   periodsList?: Maybe<Array<Period>>;
   recurringSeries?: Maybe<RecurringSeries>;
   savingsFunds: Array<SavingsFund>;
+  savingsLedger: SavingsLedger;
   udiValue: UdiValue;
   userSettings: UserSettings;
 };
@@ -666,6 +745,24 @@ export type QueryRecurringSeriesArgs = {
   id: Scalars['ID']['input'];
 };
 
+
+export type QuerySavingsFundsArgs = {
+  includeArchived?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
+export type QuerySavingsLedgerArgs = {
+  fundId: Scalars['ID']['input'];
+};
+
+export type ReconcileSavingsFundInput = {
+  actualBalance: Scalars['Float']['input'];
+  comment?: InputMaybe<Scalars['String']['input']>;
+  date?: InputMaybe<Scalars['String']['input']>;
+  fundId: Scalars['ID']['input'];
+  kind: SavingsMovementKind;
+};
+
 export enum RecurrenceScope {
   ALL = 'ALL',
   FOLLOWING = 'FOLLOWING',
@@ -684,12 +781,76 @@ export type ReimbursableShareInput = {
   goalId: Scalars['ID']['input'];
 };
 
+export enum SavingsDirection {
+  IN = 'IN',
+  OUT = 'OUT'
+}
+
 export type SavingsFund = {
   __typename?: 'SavingsFund';
+  annualRate?: Maybe<Scalars['Float']['output']>;
+  archived: Scalars['Boolean']['output'];
   currency: CurrencyCode;
   id: Scalars['ID']['output'];
+  isDefault: Scalars['Boolean']['output'];
   name: Scalars['String']['output'];
+  openingBalance?: Maybe<Scalars['String']['output']>;
+  openingDate?: Maybe<Scalars['String']['output']>;
+  summary?: Maybe<SavingsFundSummary>;
 };
+
+export type SavingsFundSummary = {
+  __typename?: 'SavingsFundSummary';
+  balance: Scalars['String']['output'];
+  pendingRateCount: Scalars['Int']['output'];
+  scheduled: Scalars['String']['output'];
+};
+
+export type SavingsLedger = {
+  __typename?: 'SavingsLedger';
+  fund: SavingsFund;
+  movements: Array<SavingsMovement>;
+};
+
+export type SavingsMovement = {
+  __typename?: 'SavingsMovement';
+  amount?: Maybe<Scalars['String']['output']>;
+  auto: Scalars['Boolean']['output'];
+  comment?: Maybe<Scalars['String']['output']>;
+  concept?: Maybe<Scalars['String']['output']>;
+  counterpartFundId?: Maybe<Scalars['ID']['output']>;
+  date: Scalars['String']['output'];
+  direction: SavingsDirection;
+  editable: Scalars['Boolean']['output'];
+  exchangeRate?: Maybe<Scalars['Float']['output']>;
+  expenseId?: Maybe<Scalars['ID']['output']>;
+  fundId: Scalars['ID']['output'];
+  goalId?: Maybe<Scalars['ID']['output']>;
+  goalName?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  scheduled: Scalars['Boolean']['output'];
+  source: SavingsMovementSource;
+  transferId?: Maybe<Scalars['ID']['output']>;
+};
+
+export enum SavingsMovementKind {
+  ADJUSTMENT = 'ADJUSTMENT',
+  DEPOSIT = 'DEPOSIT',
+  INTEREST = 'INTEREST',
+  WITHDRAWAL = 'WITHDRAWAL'
+}
+
+export enum SavingsMovementSource {
+  ADJUSTMENT = 'ADJUSTMENT',
+  DEPOSIT = 'DEPOSIT',
+  GOAL_CONTRIBUTION = 'GOAL_CONTRIBUTION',
+  GOAL_SPENDING = 'GOAL_SPENDING',
+  INTEREST = 'INTEREST',
+  REIMBURSEMENT = 'REIMBURSEMENT',
+  SAVINGS_EXPENSE = 'SAVINGS_EXPENSE',
+  TRANSFER = 'TRANSFER',
+  WITHDRAWAL = 'WITHDRAWAL'
+}
 
 export enum SeriesAmountMode {
   PER_OCCURRENCE = 'PER_OCCURRENCE',
@@ -731,6 +892,15 @@ export type TotalByMonth = Total & {
   month: Scalars['String']['output'];
   total: Scalars['Float']['output'];
   year: Scalars['String']['output'];
+};
+
+export type TransferSavingsInput = {
+  amount: Scalars['Float']['input'];
+  comment?: InputMaybe<Scalars['String']['input']>;
+  date: Scalars['String']['input'];
+  fromFundId: Scalars['ID']['input'];
+  toAmount?: InputMaybe<Scalars['Float']['input']>;
+  toFundId: Scalars['ID']['input'];
 };
 
 export type UdiValue = {
@@ -801,6 +971,23 @@ export type UpdateIncomeInput = {
 export type UpdateRecurrenceInput = {
   count?: InputMaybe<Scalars['Int']['input']>;
   frequency?: InputMaybe<FixedExpenseFrequency>;
+  id: Scalars['ID']['input'];
+};
+
+export type UpdateSavingsFundInput = {
+  annualRate?: InputMaybe<Scalars['Float']['input']>;
+  id: Scalars['ID']['input'];
+  isDefault?: InputMaybe<Scalars['Boolean']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  openingBalance?: InputMaybe<Scalars['Float']['input']>;
+  openingDate?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type UpdateSavingsMovementInput = {
+  amount: Scalars['Float']['input'];
+  comment?: InputMaybe<Scalars['String']['input']>;
+  date: Scalars['String']['input'];
+  direction?: InputMaybe<SavingsDirection>;
   id: Scalars['ID']['input'];
 };
 
@@ -908,6 +1095,7 @@ export type ResolversInterfaceTypes<_RefType extends Record<string, unknown>> = 
 export type ResolversTypes = ResolversObject<{
   AUTH_STATUS: Auth_Status;
   AddGoalReimbursementInput: AddGoalReimbursementInput;
+  AddSavingsMovementInput: AddSavingsMovementInput;
   AllExpensesByDateRangeInput: AllExpensesByDateRangeInput;
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
   Card: ResolverTypeWrapper<Card>;
@@ -926,6 +1114,7 @@ export type ResolversTypes = ResolversObject<{
   CreateFixedExpenseInput: CreateFixedExpenseInput;
   CreateGoalInput: CreateGoalInput;
   CreateIncomeInput: CreateIncomeInput;
+  CreateSavingsFundInput: CreateSavingsFundInput;
   CurrencyCode: CurrencyCode;
   Date: ResolverTypeWrapper<Scalars['Date']['output']>;
   ExchangeRate: ResolverTypeWrapper<ExchangeRate>;
@@ -959,10 +1148,17 @@ export type ResolversTypes = ResolversObject<{
   PaymentDate: ResolverTypeWrapper<PaymentDate>;
   Period: ResolverTypeWrapper<Period>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  ReconcileSavingsFundInput: ReconcileSavingsFundInput;
   RecurrenceScope: RecurrenceScope;
   RecurringSeries: ResolverTypeWrapper<RecurringSeries>;
   ReimbursableShareInput: ReimbursableShareInput;
+  SavingsDirection: SavingsDirection;
   SavingsFund: ResolverTypeWrapper<SavingsFund>;
+  SavingsFundSummary: ResolverTypeWrapper<SavingsFundSummary>;
+  SavingsLedger: ResolverTypeWrapper<SavingsLedger>;
+  SavingsMovement: ResolverTypeWrapper<SavingsMovement>;
+  SavingsMovementKind: SavingsMovementKind;
+  SavingsMovementSource: SavingsMovementSource;
   SeriesAmountMode: SeriesAmountMode;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
   SubCategory: ResolverTypeWrapper<SubCategory>;
@@ -970,6 +1166,7 @@ export type ResolversTypes = ResolversObject<{
   TotalByCardId: ResolverTypeWrapper<TotalByCardId>;
   TotalByFortnight: ResolverTypeWrapper<TotalByFortnight>;
   TotalByMonth: ResolverTypeWrapper<TotalByMonth>;
+  TransferSavingsInput: TransferSavingsInput;
   UdiValue: ResolverTypeWrapper<UdiValue>;
   UpdateCardInput: UpdateCardInput;
   UpdateCategoryAllocationInput: UpdateCategoryAllocationInput;
@@ -979,6 +1176,8 @@ export type ResolversTypes = ResolversObject<{
   UpdateGoalReimbursementInput: UpdateGoalReimbursementInput;
   UpdateIncomeInput: UpdateIncomeInput;
   UpdateRecurrenceInput: UpdateRecurrenceInput;
+  UpdateSavingsFundInput: UpdateSavingsFundInput;
+  UpdateSavingsMovementInput: UpdateSavingsMovementInput;
   UpdateUserSettingsInput: UpdateUserSettingsInput;
   UserSettings: ResolverTypeWrapper<UserSettings>;
   endDate: EndDate;
@@ -988,6 +1187,7 @@ export type ResolversTypes = ResolversObject<{
 /** Mapping between all available schema types and the resolvers parents */
 export type ResolversParentTypes = ResolversObject<{
   AddGoalReimbursementInput: AddGoalReimbursementInput;
+  AddSavingsMovementInput: AddSavingsMovementInput;
   AllExpensesByDateRangeInput: AllExpensesByDateRangeInput;
   Boolean: Scalars['Boolean']['output'];
   Card: Card;
@@ -1005,6 +1205,7 @@ export type ResolversParentTypes = ResolversObject<{
   CreateFixedExpenseInput: CreateFixedExpenseInput;
   CreateGoalInput: CreateGoalInput;
   CreateIncomeInput: CreateIncomeInput;
+  CreateSavingsFundInput: CreateSavingsFundInput;
   Date: Scalars['Date']['output'];
   ExchangeRate: ExchangeRate;
   Expense: Expense;
@@ -1033,15 +1234,20 @@ export type ResolversParentTypes = ResolversObject<{
   PaymentDate: PaymentDate;
   Period: Period;
   Query: Record<PropertyKey, never>;
+  ReconcileSavingsFundInput: ReconcileSavingsFundInput;
   RecurringSeries: RecurringSeries;
   ReimbursableShareInput: ReimbursableShareInput;
   SavingsFund: SavingsFund;
+  SavingsFundSummary: SavingsFundSummary;
+  SavingsLedger: SavingsLedger;
+  SavingsMovement: SavingsMovement;
   String: Scalars['String']['output'];
   SubCategory: SubCategory;
   Total: ResolversInterfaceTypes<ResolversParentTypes>['Total'];
   TotalByCardId: TotalByCardId;
   TotalByFortnight: TotalByFortnight;
   TotalByMonth: TotalByMonth;
+  TransferSavingsInput: TransferSavingsInput;
   UdiValue: UdiValue;
   UpdateCardInput: UpdateCardInput;
   UpdateCategoryAllocationInput: UpdateCategoryAllocationInput;
@@ -1051,6 +1257,8 @@ export type ResolversParentTypes = ResolversObject<{
   UpdateGoalReimbursementInput: UpdateGoalReimbursementInput;
   UpdateIncomeInput: UpdateIncomeInput;
   UpdateRecurrenceInput: UpdateRecurrenceInput;
+  UpdateSavingsFundInput: UpdateSavingsFundInput;
+  UpdateSavingsMovementInput: UpdateSavingsMovementInput;
   UpdateUserSettingsInput: UpdateUserSettingsInput;
   UserSettings: UserSettings;
   endDate: EndDate;
@@ -1261,6 +1469,8 @@ export type LoginResponseResolvers<ContextType = Context, ParentType extends Res
 
 export type MutationResolvers<ContextType = Context, ParentType extends ResolversParentTypes['Mutation'] = ResolversParentTypes['Mutation']> = ResolversObject<{
   addGoalReimbursement?: Resolver<ResolversTypes['GoalReimbursement'], ParentType, ContextType, RequireFields<MutationAddGoalReimbursementArgs, 'input'>>;
+  addSavingsMovement?: Resolver<ResolversTypes['SavingsMovement'], ParentType, ContextType, RequireFields<MutationAddSavingsMovementArgs, 'input'>>;
+  archiveSavingsFund?: Resolver<ResolversTypes['SavingsFund'], ParentType, ContextType, RequireFields<MutationArchiveSavingsFundArgs, 'id'>>;
   closeGoal?: Resolver<ResolversTypes['Goal'], ParentType, ContextType, RequireFields<MutationCloseGoalArgs, 'input'>>;
   createCard?: Resolver<Maybe<ResolversTypes['Card']>, ParentType, ContextType, Partial<MutationCreateCardArgs>>;
   createCategorySetting?: Resolver<ResolversTypes['CategorySetting'], ParentType, ContextType, RequireFields<MutationCreateCategorySettingArgs, 'input'>>;
@@ -1269,6 +1479,7 @@ export type MutationResolvers<ContextType = Context, ParentType extends Resolver
   createGoal?: Resolver<ResolversTypes['Goal'], ParentType, ContextType, RequireFields<MutationCreateGoalArgs, 'input'>>;
   createIncome?: Resolver<ResolversTypes['Income'], ParentType, ContextType, RequireFields<MutationCreateIncomeArgs, 'input'>>;
   createInvestmentRecord?: Resolver<ResolversTypes['InvestmentRecord'], ParentType, ContextType, Partial<MutationCreateInvestmentRecordArgs>>;
+  createSavingsFund?: Resolver<ResolversTypes['SavingsFund'], ParentType, ContextType, RequireFields<MutationCreateSavingsFundArgs, 'input'>>;
   createSplitExpense?: Resolver<Array<ResolversTypes['Expense']>, ParentType, ContextType, RequireFields<MutationCreateSplitExpenseArgs, 'input' | 'reimbursable'>>;
   deleteCard?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteCardArgs, 'id'>>;
   deleteCategorySetting?: Resolver<ResolversTypes['CategorySetting'], ParentType, ContextType, RequireFields<MutationDeleteCategorySettingArgs, 'categoryId'>>;
@@ -1277,6 +1488,11 @@ export type MutationResolvers<ContextType = Context, ParentType extends Resolver
   deleteGoalReimbursement?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteGoalReimbursementArgs, 'id'>>;
   deleteIncomeById?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteIncomeByIdArgs, 'id'>>;
   deleteRecurringExpense?: Resolver<ResolversTypes['Int'], ParentType, ContextType, RequireFields<MutationDeleteRecurringExpenseArgs, 'id' | 'scope'>>;
+  deleteSavingsFund?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteSavingsFundArgs, 'id'>>;
+  deleteSavingsMovement?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteSavingsMovementArgs, 'id'>>;
+  reconcileSavingsFund?: Resolver<Maybe<ResolversTypes['SavingsMovement']>, ParentType, ContextType, RequireFields<MutationReconcileSavingsFundArgs, 'input'>>;
+  transferSavings?: Resolver<Array<ResolversTypes['SavingsMovement']>, ParentType, ContextType, RequireFields<MutationTransferSavingsArgs, 'input'>>;
+  unarchiveSavingsFund?: Resolver<ResolversTypes['SavingsFund'], ParentType, ContextType, RequireFields<MutationUnarchiveSavingsFundArgs, 'id'>>;
   updateCard?: Resolver<ResolversTypes['Card'], ParentType, ContextType, Partial<MutationUpdateCardArgs>>;
   updateCategoryAllocation?: Resolver<ResolversTypes['CategorySetting'], ParentType, ContextType, Partial<MutationUpdateCategoryAllocationArgs>>;
   updateCategorySetting?: Resolver<ResolversTypes['CategorySettings'], ParentType, ContextType, RequireFields<MutationUpdateCategorySettingArgs, 'input'>>;
@@ -1286,6 +1502,8 @@ export type MutationResolvers<ContextType = Context, ParentType extends Resolver
   updateIncome?: Resolver<Maybe<ResolversTypes['Income']>, ParentType, ContextType, Partial<MutationUpdateIncomeArgs>>;
   updateRecurrence?: Resolver<ResolversTypes['RecurringSeries'], ParentType, ContextType, RequireFields<MutationUpdateRecurrenceArgs, 'input'>>;
   updateRecurringExpense?: Resolver<Array<ResolversTypes['Expense']>, ParentType, ContextType, RequireFields<MutationUpdateRecurringExpenseArgs, 'input' | 'scope'>>;
+  updateSavingsFund?: Resolver<ResolversTypes['SavingsFund'], ParentType, ContextType, RequireFields<MutationUpdateSavingsFundArgs, 'input'>>;
+  updateSavingsMovement?: Resolver<ResolversTypes['SavingsMovement'], ParentType, ContextType, RequireFields<MutationUpdateSavingsMovementArgs, 'input'>>;
   updateUserSettings?: Resolver<ResolversTypes['UserSettings'], ParentType, ContextType, RequireFields<MutationUpdateUserSettingsArgs, 'input'>>;
 }>;
 
@@ -1326,7 +1544,8 @@ export type QueryResolvers<ContextType = Context, ParentType extends ResolversPa
   period?: Resolver<Maybe<ResolversTypes['Period']>, ParentType, ContextType, RequireFields<QueryPeriodArgs, 'input'>>;
   periodsList?: Resolver<Maybe<Array<ResolversTypes['Period']>>, ParentType, ContextType>;
   recurringSeries?: Resolver<Maybe<ResolversTypes['RecurringSeries']>, ParentType, ContextType, RequireFields<QueryRecurringSeriesArgs, 'id'>>;
-  savingsFunds?: Resolver<Array<ResolversTypes['SavingsFund']>, ParentType, ContextType>;
+  savingsFunds?: Resolver<Array<ResolversTypes['SavingsFund']>, ParentType, ContextType, Partial<QuerySavingsFundsArgs>>;
+  savingsLedger?: Resolver<ResolversTypes['SavingsLedger'], ParentType, ContextType, RequireFields<QuerySavingsLedgerArgs, 'fundId'>>;
   udiValue?: Resolver<ResolversTypes['UdiValue'], ParentType, ContextType>;
   userSettings?: Resolver<ResolversTypes['UserSettings'], ParentType, ContextType>;
 }>;
@@ -1338,9 +1557,46 @@ export type RecurringSeriesResolvers<ContextType = Context, ParentType extends R
 }>;
 
 export type SavingsFundResolvers<ContextType = Context, ParentType extends ResolversParentTypes['SavingsFund'] = ResolversParentTypes['SavingsFund']> = ResolversObject<{
+  annualRate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  archived?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   currency?: Resolver<ResolversTypes['CurrencyCode'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  isDefault?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  openingBalance?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  openingDate?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  summary?: Resolver<Maybe<ResolversTypes['SavingsFundSummary']>, ParentType, ContextType>;
+}>;
+
+export type SavingsFundSummaryResolvers<ContextType = Context, ParentType extends ResolversParentTypes['SavingsFundSummary'] = ResolversParentTypes['SavingsFundSummary']> = ResolversObject<{
+  balance?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  pendingRateCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  scheduled?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type SavingsLedgerResolvers<ContextType = Context, ParentType extends ResolversParentTypes['SavingsLedger'] = ResolversParentTypes['SavingsLedger']> = ResolversObject<{
+  fund?: Resolver<ResolversTypes['SavingsFund'], ParentType, ContextType>;
+  movements?: Resolver<Array<ResolversTypes['SavingsMovement']>, ParentType, ContextType>;
+}>;
+
+export type SavingsMovementResolvers<ContextType = Context, ParentType extends ResolversParentTypes['SavingsMovement'] = ResolversParentTypes['SavingsMovement']> = ResolversObject<{
+  amount?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  auto?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  comment?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  concept?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  counterpartFundId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  date?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  direction?: Resolver<ResolversTypes['SavingsDirection'], ParentType, ContextType>;
+  editable?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  exchangeRate?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+  expenseId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  fundId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  goalId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  goalName?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  scheduled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  source?: Resolver<ResolversTypes['SavingsMovementSource'], ParentType, ContextType>;
+  transferId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
 }>;
 
 export type SubCategoryResolvers<ContextType = Context, ParentType extends ResolversParentTypes['SubCategory'] = ResolversParentTypes['SubCategory']> = ResolversObject<{
@@ -1416,6 +1672,9 @@ export type Resolvers<ContextType = Context> = ResolversObject<{
   Query?: QueryResolvers<ContextType>;
   RecurringSeries?: RecurringSeriesResolvers<ContextType>;
   SavingsFund?: SavingsFundResolvers<ContextType>;
+  SavingsFundSummary?: SavingsFundSummaryResolvers<ContextType>;
+  SavingsLedger?: SavingsLedgerResolvers<ContextType>;
+  SavingsMovement?: SavingsMovementResolvers<ContextType>;
   SubCategory?: SubCategoryResolvers<ContextType>;
   Total?: TotalResolvers<ContextType>;
   TotalByCardId?: TotalByCardIdResolvers<ContextType>;

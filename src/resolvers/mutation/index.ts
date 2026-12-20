@@ -25,3 +25,13 @@ export { deleteCategorySetting } from './category/delete-category-setting.js';
 export { updateCategorySetting } from './category/update-category-setting.js';
 export { updateCategoryAllocation } from './category/update-category-allocation.js'
 export { createInvestmentRecord } from './investment/create-investment-record.js'
+export { createSavingsFund } from './savings/create-savings-fund.js';
+export { updateSavingsFund } from './savings/update-savings-fund.js';
+export { archiveSavingsFund } from './savings/archive-savings-fund.js';
+export { unarchiveSavingsFund } from './savings/unarchive-savings-fund.js';
+export { deleteSavingsFund } from './savings/delete-savings-fund.js';
+export { addSavingsMovement } from './savings/add-savings-movement.js';
+export { updateSavingsMovement } from './savings/update-savings-movement.js';
+export { deleteSavingsMovement } from './savings/delete-savings-movement.js';
+export { transferSavings } from './savings/transfer-savings.js';
+export { reconcileSavingsFund } from './savings/reconcile-savings-fund.js';
