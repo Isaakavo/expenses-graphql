@@ -759,6 +759,17 @@ export class ExpensesService {
     }
   }
 
+  async planSeriesExtension(templates: SeriesTemplate[], dates: Date[]): Promise<PlannedExpense[]> {
+    const open = await Promise.all(
+      templates.map(async (template) =>
+        template.savingsFundId == null
+          ? template
+          : { ...template, savingsFundId: await this.savingsService.openFundOrDefault(template.savingsFundId) }
+      )
+    );
+    return this.planSeries(open, dates);
+  }
+
   async planSeries(
     templates: SeriesTemplate[],
     dates: Date[]

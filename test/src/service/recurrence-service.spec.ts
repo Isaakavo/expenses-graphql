@@ -56,7 +56,7 @@ const setup = (
     planUpdate: vi.fn<PlanCall>((id, input) => ({ id, payBefore: input.payBefore, fields: input })),
     applyUpdate: vi.fn<ApplyCall>((plan) => ({ id: plan.id, payBefore: plan.payBefore })),
     deleteExpense: vi.fn().mockResolvedValue(true),
-    planSeries: vi.fn((templates: SeriesTemplate[], dates: Date[]) =>
+    planSeriesExtension: vi.fn((templates: SeriesTemplate[], dates: Date[]) =>
       dates.map((payBefore, i) => ({ payBefore, template: templates[i] }))
     ),
     createSeriesExpenses: vi.fn().mockResolvedValue([]),
@@ -273,7 +273,7 @@ describe('RecurrenceService.updateRecurrence', () => {
 
     await service.updateRecurrence({ id: 'r1', count: 7 });
 
-    const [templates, dates] = expensesService.planSeries.mock.calls[0];
+    const [templates, dates] = expensesService.planSeriesExtension.mock.calls[0];
     expect(dates.map(iso)).toEqual(['2026-09-15', '2026-10-15']);
     expect(templates).toEqual([
       expect.objectContaining({ concept: 'Rent', total: 100 }),
@@ -304,7 +304,7 @@ describe('RecurrenceService.updateRecurrence', () => {
       ['e3', 60],
       ['e4', 60],
     ]);
-    const [templates] = expensesService.planSeries.mock.calls[0];
+    const [templates] = expensesService.planSeriesExtension.mock.calls[0];
     expect(templates.map((template: SeriesTemplate) => template.total)).toEqual([60, 60.01]);
   });
 
