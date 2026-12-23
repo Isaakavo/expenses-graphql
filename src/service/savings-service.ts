@@ -2,7 +2,6 @@ import { GraphQLError } from 'graphql';
 import { Sequelize, Transaction } from 'sequelize';
 import {
   CurrencyCode,
-  GoalKind,
   GoalRole,
   SavingsDirection,
   SavingsMovementKind,
@@ -335,7 +334,7 @@ export class SavingsService {
     );
 
     const fromExpense = (row: FundExpenseRow): SavingsMovementDTO => {
-      const spending = row.goalRole === GoalRole.SPENDING || row.goalKind === GoalKind.REIMBURSABLE;
+      const spending = row.goalRole === GoalRole.SPENDING;
       const source = (() => {
         if (row.goalId == null) return SavingsMovementSource.SAVINGS_EXPENSE;
         return spending ? SavingsMovementSource.GOAL_SPENDING : SavingsMovementSource.GOAL_CONTRIBUTION;
