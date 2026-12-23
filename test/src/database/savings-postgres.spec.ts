@@ -115,7 +115,8 @@ describe.skipIf(!url)('savings ledger on Postgres', () => {
     await expense({ total: 500, payBefore: '2026-12-08', goalId: vacation.id, goalRole: 'CONTRIBUTION' });
     await expense({ total: 200, payBefore: '2026-12-09', goalId: vacation.id, goalRole: 'SPENDING' });
     await expense({ total: 700, payBefore: '2026-12-09', goalId: looseGoal.id, goalRole: 'CONTRIBUTION' });
-    await expense({ total: 400, payBefore: '2026-12-11', goalId: event.id, goalRole: 'CONTRIBUTION' });
+    await expense({ total: 400, payBefore: '2026-12-10', goalId: event.id, goalRole: 'SPENDING' });
+    await expense({ total: 250, payBefore: '2026-12-11', goalId: event.id, goalRole: 'CONTRIBUTION' });
     await GoalReimbursement.create({ userId, goalId: event.id, amount: 150, receivedOn: '2026-12-12' });
     await expense({ total: 100, payBefore: '2026-12-31', savingsFundId: fund.id });
     await expense({ userId: otherUserId, total: 5000, payBefore: '2026-12-06', savingsFundId: fund.id });
@@ -126,13 +127,14 @@ describe.skipIf(!url)('savings ledger on Postgres', () => {
       { source: SavingsMovementSource.SAVINGS_EXPENSE, direction: SavingsDirection.IN, amount: 100000n, date: '2026-12-06' },
       { source: SavingsMovementSource.GOAL_CONTRIBUTION, direction: SavingsDirection.IN, amount: 50000n, date: '2026-12-08' },
       { source: SavingsMovementSource.GOAL_SPENDING, direction: SavingsDirection.OUT, amount: 20000n, date: '2026-12-09' },
-      { source: SavingsMovementSource.GOAL_SPENDING, direction: SavingsDirection.OUT, amount: 40000n, date: '2026-12-11' },
+      { source: SavingsMovementSource.GOAL_SPENDING, direction: SavingsDirection.OUT, amount: 40000n, date: '2026-12-10' },
+      { source: SavingsMovementSource.GOAL_CONTRIBUTION, direction: SavingsDirection.IN, amount: 25000n, date: '2026-12-11' },
       { source: SavingsMovementSource.REIMBURSEMENT, direction: SavingsDirection.IN, amount: 15000n, date: '2026-12-12' },
       { source: SavingsMovementSource.SAVINGS_EXPENSE, direction: SavingsDirection.IN, amount: 10000n, date: '2026-12-31' },
     ]);
     expect(movements[1]).toMatchObject({ goalName: 'Vacaciones', editable: false });
     await expect(service.getSummary(fund.id)).resolves.toEqual({
-      balance: 1000000n + 100000n + 50000n - 20000n - 40000n + 15000n,
+      balance: 1000000n + 100000n + 50000n - 20000n - 40000n + 25000n + 15000n,
       scheduled: 10000n,
       pendingRateCount: 0,
     });

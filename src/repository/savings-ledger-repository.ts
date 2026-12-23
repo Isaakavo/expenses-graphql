@@ -1,7 +1,7 @@
 import { GraphQLError } from 'graphql';
 import { Op, QueryTypes, Sequelize, Transaction } from 'sequelize';
 import { logger } from '../logger.js';
-import { CurrencyCode, GoalKind, GoalRole } from '../generated/graphql.js';
+import { CurrencyCode, GoalRole } from '../generated/graphql.js';
 import {
   Expense,
   Goal,
@@ -30,7 +30,6 @@ export type FundExpenseRow = {
   goalId: string | null;
   goalName: string | null;
   goalRole: GoalRole | null;
-  goalKind: GoalKind | null;
   createdAt: Date;
 };
 
@@ -112,7 +111,6 @@ export class SavingsLedgerRepository {
         goalId: goal?.id ?? null,
         goalName: goal?.name ?? null,
         goalRole: (expense.goalRole as GoalRole | null) ?? null,
-        goalKind: goal?.kind ?? null,
         createdAt: expense.createdAt,
       };
     });
