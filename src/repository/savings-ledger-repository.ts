@@ -152,12 +152,16 @@ export class SavingsLedgerRepository {
     });
   }
 
-  async getCounterparts(transferIds: string[]): Promise<SavingsMovement[]> {
+  async getCounterparts(
+    transferIds: string[],
+    options: { transaction?: Transaction } = {}
+  ): Promise<SavingsMovement[]> {
     if (transferIds.length === 0) {
       return [];
     }
     return SavingsMovement.findAll({
       where: { userId: this.userId, transferId: { [Op.in]: transferIds } },
+      transaction: options.transaction,
     });
   }
 

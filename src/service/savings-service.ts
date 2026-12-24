@@ -45,7 +45,13 @@ import {
   summarize,
 } from '../utils/savings-ledger.js';
 import { validationError } from '../utils/validation-error.js';
-import { convertAmounts } from './currency-conversion.js';
+import {
+  applyRates,
+  ConvertibleAmount,
+  convertAmounts,
+  lacksRates,
+  resolveRates,
+} from './currency-conversion.js';
 import {
   ExchangeRateService,
   exchangeRateService,
@@ -59,6 +65,7 @@ const MAX_AMOUNT = 9999999999.99;
 const MAX_COMMENT_LENGTH = 255;
 const MAX_RATE_PERCENT = 100;
 const RATE_DIGITS = 6;
+const MAX_ACCRUAL_ATTEMPTS = 3;
 
 export type CreateFundInput = {
   name: string;
@@ -119,6 +126,12 @@ export type ExpenseFundLink = {
 };
 
 type StartedFund = SavingsFundDTO & { openingBalance: string; openingDate: string };
+
+type FundRows = {
+  expenses: FundExpenseRow[];
+  reimbursements: FundReimbursementRow[];
+  manual: SavingsMovement[];
+};
 
 const fundInUse = (message: string) =>
   new GraphQLError(message, { extensions: { code: 'SAVINGS_FUND_IN_USE' } });
@@ -300,16 +313,20 @@ export class SavingsService {
     return (await this.assertAssignableFund(link.savingsFundId, 'savingsFundId')).id;
   }
 
-  private async collectMovements(
+  private async loadFundRows(
     fund: StartedFund,
     options: { transaction?: Transaction } = {}
-  ): Promise<SavingsMovementDTO[]> {
+  ): Promise<FundRows> {
     const [expenses, reimbursements, manual] = await Promise.all([
       this.ledgerRepository.getFundExpenses(fund.id, fund.openingDate, options),
       this.ledgerRepository.getFundReimbursements(fund.id, fund.openingDate, options),
       this.ledgerRepository.getMovements(fund.id, options),
     ]);
-    const amounts = await convertAmounts(this.exchangeRates, [
+    return { expenses, reimbursements, manual };
+  }
+
+  private amountItems(fund: StartedFund, { expenses, reimbursements }: FundRows): ConvertibleAmount[] {
+    return [
       ...expenses.map((row) => ({
         key: `expense:${row.id}`,
         amount: row.total,
@@ -328,9 +345,27 @@ export class SavingsService {
         date: row.receivedOn,
         target: fund.currency,
       })),
-    ]);
+    ];
+  }
+
+  private async collectMovements(
+    fund: StartedFund,
+    options: { transaction?: Transaction } = {}
+  ): Promise<SavingsMovementDTO[]> {
+    const rows = await this.loadFundRows(fund, options);
+    const amounts = await convertAmounts(this.exchangeRates, this.amountItems(fund, rows));
+    return this.toMovements(fund, rows, amounts, options);
+  }
+
+  private async toMovements(
+    fund: StartedFund,
+    { expenses, reimbursements, manual }: FundRows,
+    amounts: Map<string, bigint | null>,
+    options: { transaction?: Transaction } = {}
+  ): Promise<SavingsMovementDTO[]> {
     const counterparts = await this.ledgerRepository.getCounterparts(
-      manual.filter((movement) => movement.transferId).map((movement) => movement.transferId)
+      manual.filter((movement) => movement.transferId).map((movement) => movement.transferId),
+      options
     );
 
     const fromExpense = (row: FundExpenseRow): SavingsMovementDTO => {
@@ -410,10 +445,10 @@ export class SavingsService {
     ].sort(byDate);
   }
 
-  private async accrue(snapshot: SavingsFundDTO): Promise<void> {
-    const accrues = (fund: SavingsFundDTO | null): fund is SavingsFundDTO =>
+  private async accrue(snapshot: SavingsFundDTO, attempt = 0): Promise<void> {
+    const accrues = (fund: SavingsFundDTO | null): fund is StartedFund =>
       fund != null && isStarted(fund) && fund.annualRate != null && Number(fund.annualRate) !== 0;
-    const pending = async (fund: SavingsFundDTO, transaction?: Transaction) => {
+    const pending = async (fund: StartedFund, transaction?: Transaction) => {
       const openingMonth = monthStart(fund.openingDate);
       const from =
         fund.interestSince != null && fund.interestSince > openingMonth ? fund.interestSince : openingMonth;
@@ -423,17 +458,26 @@ export class SavingsService {
     if (!accrues(snapshot) || (await pending(snapshot)).length === 0) {
       return;
     }
+    const rates = await resolveRates(
+      this.exchangeRates,
+      this.amountItems(snapshot, await this.loadFundRows(snapshot))
+    );
 
-    await this.ledgerRepository.withFundLock(snapshot.id, async (transaction) => {
+    const changed = await this.ledgerRepository.withFundLock(snapshot.id, async (transaction) => {
       const fund = await this.fundRepository.getFundByPk(snapshot.id, { transaction });
       if (!accrues(fund)) {
-        return;
+        return null;
       }
       const months = await pending(fund, transaction);
       if (months.length === 0) {
-        return;
+        return null;
       }
-      const lines = (await this.collectMovements(fund, { transaction })).map(asLine);
+      const rows = await this.loadFundRows(fund, { transaction });
+      const items = this.amountItems(fund, rows);
+      if (attempt < MAX_ACCRUAL_ATTEMPTS - 1 && lacksRates(items, rates)) {
+        return fund;
+      }
+      const lines = (await this.toMovements(fund, rows, applyRates(items, rates), { transaction })).map(asLine);
       const posts = accrueInterest(
         parseDecimal(fund.openingBalance, AMOUNT_SCALE),
         lines,
@@ -461,7 +505,11 @@ export class SavingsService {
           ),
         Promise.resolve()
       );
+      return null;
     });
+    if (changed != null) {
+      await this.accrue(changed, attempt + 1);
+    }
   }
 
   async getLedger(fundId: string): Promise<SavingsLedgerDTO> {
