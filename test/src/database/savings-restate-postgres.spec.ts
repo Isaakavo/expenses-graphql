@@ -228,4 +228,61 @@ describe.skipIf(!url)('savings ledger locking and restatement on Postgres', () =
     await expect(interestOf(pesos.id)).resolves.toEqual([10000n, 10100n, 10201n]);
     await expect(interestOf(spare.id)).resolves.toEqual([20000n, 20200n, 20402n]);
   });
+
+  it('keeps the contributions of a deleted goal in its fund', async () => {
+    today = '2026-12-20';
+    const fund = await newFund({ openingDate: '2026-12-05', annualRate: null });
+    const trip = await Goal.create({ userId, name: 'Viaje', currency: MXN, startDate: '2026-11-01', fundId: fund.id, targetAmount: 5000 });
+    const contribution = await expensesFor().createExpense(
+      expenseInput({ total: 500, payBefore: '2026-12-10', goalId: trip.id, goalRole: GoalRole.CONTRIBUTION })
+    );
+    const spending = await expensesFor().createExpense(
+      expenseInput({ total: 200, payBefore: '2026-12-11', goalId: trip.id, goalRole: GoalRole.SPENDING })
+    );
+    await expect(savingsFor().getSummary(fund.id)).resolves.toMatchObject({ balance: 1030000n });
+
+    await goalsFor().deleteGoal(trip.id);
+
+    await expect(savingsFor().getSummary(fund.id)).resolves.toMatchObject({ balance: 1050000n });
+    expect((await Expense.findByPk(contribution.id)).savingsFundId).toBe(fund.id);
+    expect((await Expense.findByPk(spending.id)).savingsFundId).toBeNull();
+  });
+
+  it('restates interest after deleting a goal and keeps its contributions', async () => {
+    const fund = await newFund();
+    const trip = await Goal.create({ userId, name: 'Viaje', currency: MXN, startDate: '2026-11-01', fundId: fund.id, targetAmount: 50000 });
+    await expensesFor().createExpense(expenseInput({ goalId: trip.id, goalRole: GoalRole.CONTRIBUTION }));
+    await expensesFor().createExpense(
+      expenseInput({ total: 5000, payBefore: '2026-12-15', goalId: trip.id, goalRole: GoalRole.SPENDING })
+    );
+    await expect(interestOf(fund.id)).resolves.toEqual([20000n, 15200n, 15352n]);
+
+    await goalsFor().deleteGoal(trip.id);
+
+    await expect(interestOf(fund.id)).resolves.toEqual([20000n, 20200n, 20402n]);
+  });
+
+  it('moves the contributions of a goal in an archived fund to the default fund', async () => {
+    today = '2026-12-20';
+    const main = await newFund({ openingDate: '2026-12-05', annualRate: null });
+    const old = await newFund({ name: 'Viejo', openingBalance: 0, openingDate: '2026-12-05', annualRate: null });
+    const trip = await Goal.create({ userId, name: 'Viaje', currency: MXN, startDate: '2026-11-01', endDate: '2026-12-01', fundId: old.id, targetAmount: 5000 });
+    await savingsFor().archiveFund(old.id);
+    const contribution = await Expense.create({
+      userId,
+      concept: 'Viaje',
+      periodId,
+      subCategoryId: savingsSubId,
+      currency: MXN,
+      total: 500,
+      payBefore: day('2026-12-10'),
+      goalId: trip.id,
+      goalRole: GoalRole.CONTRIBUTION,
+    });
+
+    await goalsFor().deleteGoal(trip.id);
+
+    expect((await Expense.findByPk(contribution.id)).savingsFundId).toBe(main.id);
+    await expect(savingsFor().getSummary(main.id)).resolves.toMatchObject({ balance: 1050000n });
+  });
 });

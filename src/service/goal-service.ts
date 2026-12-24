@@ -340,7 +340,15 @@ export class GoalService {
       );
     }
 
-    return this.goalRepository.deleteGoal(id);
+    const fundId = goal.fund?.id ?? null;
+    const contributionsFundId =
+      fundId != null && goal.fund.archived ? (await this.getDefaultFund()).id : fundId;
+    return this.sequelize.transaction(async (transaction) => {
+      const since = await this.goalRepository.earliestActivity(id, { transaction });
+      const deleted = await this.goalRepository.deleteGoal(id, { contributionsFundId, transaction });
+      await this.restateSince(since, [fundId, contributionsFundId], transaction);
+      return deleted;
+    });
   }
 
   // Throws GOAL_NOT_FOUND when the goal doesn't exist or belongs to another user

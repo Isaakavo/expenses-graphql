@@ -308,7 +308,10 @@ describe('GoalService', () => {
       vi.mocked(mockRepo.getGoalByPk).mockResolvedValue(goalDto);
       vi.mocked(mockRepo.deleteGoal).mockResolvedValue(true);
       await expect(service.deleteGoal('goal-1')).resolves.toBe(true);
-      expect(mockRepo.deleteGoal).toHaveBeenCalledWith('goal-1');
+      expect(mockRepo.deleteGoal).toHaveBeenCalledWith(
+        'goal-1',
+        expect.objectContaining({ contributionsFundId: null })
+      );
     });
   });
 

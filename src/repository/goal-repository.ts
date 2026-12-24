@@ -12,7 +12,7 @@ import {
   GoalDTO,
   GoalReimbursementDTO,
 } from '../dto/index.js';
-import { CurrencyCode, GoalKind } from '../generated/graphql.js';
+import { CurrencyCode, GoalKind, GoalRole } from '../generated/graphql.js';
 import {
   Card,
   Category,
@@ -130,10 +130,17 @@ export class GoalRepository {
     return this.updateGoal(id, { endDate });
   }
 
-  // Unlinks the expenses (keeps them) and removes the goal in one transaction.
-  // expenses.goal_id FK is ON DELETE RESTRICT, so the unlink must run first.
-  async deleteGoal(id: string): Promise<boolean> {
-    return this.sequelize.transaction(async (transaction: Transaction) => {
+  async deleteGoal(
+    id: string,
+    { contributionsFundId = null, transaction: outer }: { contributionsFundId?: string | null; transaction?: Transaction } = {}
+  ): Promise<boolean> {
+    const unlinkAndDestroy = async (transaction: Transaction) => {
+      if (contributionsFundId != null) {
+        await Expense.update(
+          { savingsFundId: contributionsFundId },
+          { where: { userId: this.userId, goalId: id, goalRole: GoalRole.CONTRIBUTION }, transaction }
+        );
+      }
       await Expense.update(
         { goalId: null, goalRole: null },
         { where: { userId: this.userId, goalId: id }, transaction }
@@ -150,7 +157,8 @@ export class GoalRepository {
 
       logger.info(`Deleted goal id ${id} for user ${this.userId}`);
       return true;
-    });
+    };
+    return outer ? unlinkAndDestroy(outer) : this.sequelize.transaction(unlinkAndDestroy);
   }
 
   async earliestActivity(goalId: string, options: { transaction?: Transaction } = {}): Promise<string | null> {
