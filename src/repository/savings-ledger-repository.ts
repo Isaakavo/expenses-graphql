@@ -165,6 +165,21 @@ export class SavingsLedgerRepository {
     });
   }
 
+  async getGoalFunds(
+    goalIds: string[],
+    options: { transaction?: Transaction } = {}
+  ): Promise<Map<string, string | null>> {
+    if (goalIds.length === 0) {
+      return new Map();
+    }
+    const goals = await Goal.findAll({
+      attributes: ['id', 'fundId'],
+      where: { userId: this.userId, id: { [Op.in]: goalIds } },
+      transaction: options.transaction,
+    });
+    return new Map(goals.map((goal) => [goal.id, goal.fundId ?? null]));
+  }
+
   async getAccruedMonths(
     fundId: string,
     options: { transaction?: Transaction } = {}
@@ -277,9 +292,10 @@ export class SavingsLedgerRepository {
 
   async withFundLock<T>(
     fundIds: string | string[],
-    work: (transaction: Transaction) => Promise<T>
+    work: (transaction: Transaction) => Promise<T>,
+    outer?: Transaction
   ): Promise<T> {
-    return this.sequelize.transaction(async (transaction: Transaction) => {
+    const locked = async (transaction: Transaction) => {
       await [...new Set([fundIds].flat())].sort().reduce(
         (chain, fundId) =>
           chain.then(async () => {
@@ -292,7 +308,8 @@ export class SavingsLedgerRepository {
         Promise.resolve()
       );
       return work(transaction);
-    });
+    };
+    return outer ? locked(outer) : this.sequelize.transaction(locked);
   }
 
   async countFundGoals(fundId: string, activeOn?: string): Promise<number> {

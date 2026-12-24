@@ -119,6 +119,13 @@ export type ReconcileInput = {
   comment?: string | null;
 };
 
+export type LedgerLink = {
+  goalId?: string | null;
+  savingsFundId?: string | null;
+};
+
+export type LedgerExpenseRef = LedgerLink & { payBefore: Date };
+
 export type ExpenseFundLink = {
   goalId: string | null;
   subCategoryId: string;
@@ -600,24 +607,78 @@ export class SavingsService {
     return sameRate(annualRate, fund.annualRate) ? {} : { annualRate };
   }
 
+  private async deleteRestatable(fundId: string, from: string, transaction: Transaction): Promise<void> {
+    const fund = await this.fundRepository.getFundByPk(fundId, { transaction });
+    const since = fund?.interestSince != null && fund.interestSince > from ? fund.interestSince : from;
+    await this.ledgerRepository.deleteAutoInterest(fundId, { from: since, uneditedOnly: true }, { transaction });
+  }
+
+  private async restating<T>(
+    fromByFund: Map<string, string>,
+    write: (transaction: Transaction) => Promise<T>,
+    outer?: Transaction
+  ): Promise<T> {
+    return this.ledgerRepository.withFundLock(
+      [...fromByFund.keys()],
+      async (transaction) => {
+        const result = await write(transaction);
+        await [...fromByFund].reduce(
+          (chain, [fundId, from]) => chain.then(() => this.deleteRestatable(fundId, from, transaction)),
+          Promise.resolve()
+        );
+        return result;
+      },
+      outer
+    );
+  }
+
   private async restatingInterest<T>(
     fundIds: string[],
     from: string,
     write: (transaction: Transaction) => Promise<T>
   ): Promise<T> {
-    return this.ledgerRepository.withFundLock(fundIds, async (transaction) => {
-      const result = await write(transaction);
-      await [...new Set(fundIds)].reduce(
-        (chain, fundId) =>
-          chain.then(async () => {
-            const fund = await this.fundRepository.getFundByPk(fundId, { transaction });
-            const since = fund?.interestSince != null && fund.interestSince > from ? fund.interestSince : from;
-            await this.ledgerRepository.deleteAutoInterest(fundId, { from: since, uneditedOnly: true }, { transaction });
-          }),
-        Promise.resolve()
-      );
-      return result;
-    });
+    return this.restating(new Map(fundIds.map((fundId) => [fundId, from])), write);
+  }
+
+  private async restateSince(entries: [string | null, string][], transaction?: Transaction): Promise<void> {
+    const fromByFund = entries.reduce((earliest, [fundId, date]) => {
+      const month = monthStart(date);
+      const current = earliest.get(fundId);
+      if (fundId != null && (current == null || month < current)) {
+        earliest.set(fundId, month);
+      }
+      return earliest;
+    }, new Map<string, string>());
+    if (fromByFund.size > 0) {
+      await this.restating(fromByFund, async () => undefined, transaction);
+    }
+  }
+
+  async restateFor(
+    fundIds: (string | null | undefined)[],
+    fromDate: string,
+    transaction?: Transaction
+  ): Promise<void> {
+    await this.restateSince(
+      fundIds.map((fundId): [string | null, string] => [fundId ?? null, fromDate]),
+      transaction
+    );
+  }
+
+  private async ledgerFundsOf(links: LedgerLink[], transaction?: Transaction): Promise<(string | null)[]> {
+    const goalIds = [...new Set(links.map((link) => link.goalId).filter((goalId) => goalId != null))];
+    const goalFunds = await this.ledgerRepository.getGoalFunds(goalIds, { transaction });
+    return links.map((link) =>
+      link.goalId != null ? goalFunds.get(link.goalId) ?? null : link.savingsFundId ?? null
+    );
+  }
+
+  async restateExpenses(expenses: LedgerExpenseRef[], transaction?: Transaction): Promise<void> {
+    const fundIds = await this.ledgerFundsOf(expenses, transaction);
+    await this.restateSince(
+      expenses.map((expense, i): [string | null, string] => [fundIds[i], isoDay(expense.payBefore)]),
+      transaction
+    );
   }
 
   private async ratePatch(fund: SavingsFundDTO, input: UpdateFundInput): Promise<SavingsFundWrite> {

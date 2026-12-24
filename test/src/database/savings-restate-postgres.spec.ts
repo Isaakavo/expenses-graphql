@@ -1,11 +1,26 @@
 import { Sequelize } from 'sequelize';
 import { associateModels } from '../../../src/models/associations.js';
 import { initModels } from '../../../src/models/init-models.js';
-import { Category, Expense, SavingsMovement, SubCategory } from '../../../src/models/index.js';
-import { CurrencyCode } from '../../../src/generated/graphql.js';
+import {
+  Category,
+  Expense,
+  Goal,
+  SavingsMovement,
+  SubCategory,
+} from '../../../src/models/index.js';
+import {
+  CurrencyCode,
+  FixedExpenseFrequency,
+  GoalKind,
+  GoalRole,
+  RecurrenceScope,
+} from '../../../src/generated/graphql.js';
 import { ExchangeRateRepository } from '../../../src/repository/exchange-rate-repository.js';
 import { UserSettingsRepository } from '../../../src/repository/user-settings-repository.js';
 import { ExchangeRateService } from '../../../src/service/exchange-rate-service.js';
+import { ExpensesService } from '../../../src/service/expenses-service.js';
+import { GoalService } from '../../../src/service/goal-service.js';
+import { RecurrenceService } from '../../../src/service/recurrence-service.js';
 import { SavingsService } from '../../../src/service/savings-service.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
@@ -32,6 +47,25 @@ describe.skipIf(!url)('savings ledger locking and restatement on Postgres', () =
     });
     return service;
   };
+  const expensesFor = () => {
+    const service = new ExpensesService(userId, db);
+    Object.assign(service, { savingsService: savingsFor() });
+    return service;
+  };
+  const goalsFor = () => {
+    const service = new GoalService(userId, db);
+    Object.assign(service, { savingsService: savingsFor() });
+    return service;
+  };
+  const expenseInput = (values: Record<string, unknown> = {}) => ({
+    concept: 'Ahorro',
+    total: 10000,
+    periodId,
+    categoryId: 'unused',
+    subCategoryId: savingsSubId,
+    ...values,
+    payBefore: day((values.payBefore as string) ?? '2026-11-20'),
+  });
   const newFund = (values: Partial<Parameters<SavingsService['createFund']>[0]> = {}) =>
     savingsFor().createFund({
       name: 'Ahorros',
@@ -104,4 +138,94 @@ describe.skipIf(!url)('savings ledger locking and restatement on Postgres', () =
     expect(new Set(posted.map((movement) => `${movement.fundId}:${movement.periodMonth}`)).size).toBe(9);
     await expect(interestOf(dollars.id)).resolves.toEqual([600n, 606n, 612n]);
   }, 30000);
+
+  it('restates interest when a SAVINGS expense is created, moved and deleted', async () => {
+    const fund = await newFund();
+    await expect(interestOf(fund.id)).resolves.toEqual([10000n, 10100n, 10201n]);
+
+    const created = await expensesFor().createExpense(expenseInput({ savingsFundId: fund.id }));
+    await expect(interestOf(fund.id)).resolves.toEqual([20000n, 20200n, 20402n]);
+
+    await expensesFor().updateExpense(created.id, { payBefore: day('2026-12-20') });
+    await expect(interestOf(fund.id)).resolves.toEqual([10000n, 20100n, 20301n]);
+
+    await expensesFor().deleteExpense(created.id);
+    await expect(interestOf(fund.id)).resolves.toEqual([10000n, 10100n, 10201n]);
+  });
+
+  it('restates both funds when an expense moves between funds', async () => {
+    const pesos = await newFund();
+    const spare = await newFund({ name: 'Extra' });
+    const created = await expensesFor().createExpense(expenseInput({ savingsFundId: pesos.id }));
+    await expect(interestOf(pesos.id)).resolves.toEqual([20000n, 20200n, 20402n]);
+    await expect(interestOf(spare.id)).resolves.toEqual([10000n, 10100n, 10201n]);
+
+    await expensesFor().updateExpense(created.id, { payBefore: day('2026-11-20'), savingsFundId: spare.id });
+
+    await expect(interestOf(pesos.id)).resolves.toEqual([10000n, 10100n, 10201n]);
+    await expect(interestOf(spare.id)).resolves.toEqual([20000n, 20200n, 20402n]);
+  });
+
+  it('restates interest when a series of contributions is deleted', async () => {
+    const fund = await newFund();
+    const trip = await Goal.create({ userId, name: 'Viaje', currency: MXN, startDate: '2026-11-01', fundId: fund.id });
+    const [first] = await expensesFor().createFixedExpenses({
+      concept: 'Viaje',
+      total: 10000,
+      payBefore: day('2026-11-20'),
+      categoryId: 'unused',
+      subCategoryId: savingsSubId,
+      goalId: trip.id,
+      goalRole: GoalRole.CONTRIBUTION,
+      numberOfRepetitions: 2,
+      frequency: FixedExpenseFrequency.MONTHLY,
+    });
+    await expect(interestOf(fund.id)).resolves.toEqual([20000n, 30200n, 30502n]);
+
+    await new RecurrenceService(userId, db).deleteExpense(first.id, RecurrenceScope.ALL);
+
+    await expect(interestOf(fund.id)).resolves.toEqual([10000n, 10100n, 10201n]);
+  });
+
+  it('restates interest when a reimbursement is added, moved and deleted', async () => {
+    const fund = await newFund();
+    const event = await Goal.create({
+      userId,
+      name: 'Viaje',
+      kind: GoalKind.REIMBURSABLE,
+      currency: MXN,
+      startDate: '2026-11-01',
+      fundId: fund.id,
+    });
+    await expect(interestOf(fund.id)).resolves.toEqual([10000n, 10100n, 10201n]);
+
+    const added = await goalsFor().addReimbursement({ goalId: event.id, amount: 10000, receivedOn: '2026-11-20' });
+    await expect(interestOf(fund.id)).resolves.toEqual([20000n, 20200n, 20402n]);
+
+    await goalsFor().updateReimbursement({ id: added.id, amount: 10000, receivedOn: '2026-12-20' });
+    await expect(interestOf(fund.id)).resolves.toEqual([10000n, 20100n, 20301n]);
+
+    await goalsFor().deleteReimbursement(added.id);
+    await expect(interestOf(fund.id)).resolves.toEqual([10000n, 10100n, 10201n]);
+  });
+
+  it('restates both funds when a goal moves to another fund', async () => {
+    const pesos = await newFund();
+    const spare = await newFund({ name: 'Extra' });
+    const trip = await Goal.create({ userId, name: 'Viaje', currency: MXN, startDate: '2026-11-01', fundId: pesos.id, targetAmount: 50000 });
+    await expensesFor().createExpense(expenseInput({ goalId: trip.id, goalRole: GoalRole.CONTRIBUTION }));
+    await expect(interestOf(pesos.id)).resolves.toEqual([20000n, 20200n, 20402n]);
+    await expect(interestOf(spare.id)).resolves.toEqual([10000n, 10100n, 10201n]);
+
+    await goalsFor().updateGoal({
+      id: trip.id,
+      name: 'Viaje',
+      targetAmount: 50000,
+      startDate: '2026-11-01',
+      fundId: spare.id,
+    });
+
+    await expect(interestOf(pesos.id)).resolves.toEqual([10000n, 10100n, 10201n]);
+    await expect(interestOf(spare.id)).resolves.toEqual([20000n, 20200n, 20402n]);
+  });
 });

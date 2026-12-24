@@ -29,6 +29,7 @@ import {
   SeriesTemplate,
   UpdatePlan,
 } from './expenses-service.js';
+import { SavingsService } from './savings-service.js';
 
 export type ExpenseUpdate = Partial<ExpenseInput> & { payBefore: Date };
 
@@ -111,6 +112,7 @@ export class RecurrenceService {
   private expenseRepository: ExpenseRepository;
   private recurrenceRepository: RecurrenceRepository;
   private expensesService: ExpensesService;
+  private savingsService: SavingsService;
   private sequelize: Sequelize;
   private today: () => Date;
 
@@ -118,6 +120,7 @@ export class RecurrenceService {
     this.expenseRepository = new ExpenseRepository(userId, sequelize);
     this.recurrenceRepository = new RecurrenceRepository(userId, sequelize);
     this.expensesService = new ExpensesService(userId, sequelize);
+    this.savingsService = new SavingsService(userId, sequelize);
     this.sequelize = sequelize;
     this.today = today;
   }
@@ -207,7 +210,9 @@ export class RecurrenceService {
       if (recurrence.plannedTotal != null && !keepsSplit) {
         await this.recurrenceRepository.clearPlannedTotal(recurrence.id, { transaction });
       }
-      return sequential(plans, (plan) => this.expensesService.applyUpdate(plan, transaction));
+      const updated = await sequential(plans, (plan) => this.expensesService.writeUpdate(plan, transaction));
+      await this.savingsService.restateExpenses([...plans.map((plan) => plan.current), ...updated], transaction);
+      return updated;
     });
   }
 
@@ -225,6 +230,7 @@ export class RecurrenceService {
         targets.map((target) => target.id),
         { transaction }
       );
+      await this.savingsService.restateExpenses(targets, transaction);
       if (targets.length === series.length) {
         await this.recurrenceRepository.delete(selected.recurrenceId, { transaction });
       }
@@ -279,20 +285,24 @@ export class RecurrenceService {
       if (frequencyChanged) {
         await this.recurrenceRepository.updateFrequency(id, nextFrequency, { transaction });
       }
-      await sequential(moves, (plan) => this.expensesService.applyUpdate(plan, transaction));
+      const moved = await sequential(moves, (plan) => this.expensesService.writeUpdate(plan, transaction));
       if (removed.length > 0) {
         await this.expenseRepository.deleteExpenses(
           removed.map((expense) => expense.id),
           { transaction }
         );
       }
-      if (planned.length > 0) {
-        await this.expensesService.createSeriesExpenses(
+      const created = planned.length > 0
+        ? await this.expensesService.createSeriesExpenses(
           planned,
           { recurrenceId: id, firstIndex: last.recurrenceIndex + 1 },
           transaction
-        );
-      }
+        )
+        : [];
+      await this.savingsService.restateExpenses(
+        [...moves.map((plan) => plan.current), ...moved, ...removed, ...created],
+        transaction
+      );
     });
 
     return this.getSeries(id);

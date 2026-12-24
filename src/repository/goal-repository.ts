@@ -22,6 +22,7 @@ import {
   SavingsFund,
   SubCategory,
 } from '../models/index.js';
+import { isoDay } from '../utils/iso-date.js';
 
 const goalNotFound = () =>
   new GraphQLError('Goal not found', {
@@ -84,10 +85,11 @@ export class GoalRepository {
     return goals.map((goal) => adaptGoalDTO(goal));
   }
 
-  async getGoalByPk(id: string): Promise<GoalDTO | null> {
+  async getGoalByPk(id: string, options: { transaction?: Transaction } = {}): Promise<GoalDTO | null> {
     const goal = await Goal.findOne({
       where: { id, userId: this.userId },
       include: goalIncludes,
+      transaction: options.transaction,
     });
 
     return goal ? adaptGoalDTO(goal) : null;
@@ -104,10 +106,15 @@ export class GoalRepository {
     return this.getGoalByPk(goal.id);
   }
 
-  async updateGoal(id: string, input: Partial<GoalInput>): Promise<GoalDTO> {
+  async updateGoal(
+    id: string,
+    input: Partial<GoalInput>,
+    options: { transaction?: Transaction } = {}
+  ): Promise<GoalDTO> {
     const [affected] = await Goal.update(input, {
       where: { id, userId: this.userId },
       validate: true,
+      transaction: options.transaction,
     });
 
     if (affected === 0) {
@@ -116,7 +123,7 @@ export class GoalRepository {
 
     logger.info(`Updated goal id ${id} for user ${this.userId}`);
 
-    return this.getGoalByPk(id);
+    return this.getGoalByPk(id, options);
   }
 
   async closeGoal(id: string, endDate: string): Promise<GoalDTO> {
@@ -144,6 +151,28 @@ export class GoalRepository {
       logger.info(`Deleted goal id ${id} for user ${this.userId}`);
       return true;
     });
+  }
+
+  async earliestActivity(goalId: string, options: { transaction?: Transaction } = {}): Promise<string | null> {
+    const [expense, reimbursement] = await Promise.all([
+      Expense.findOne({
+        attributes: ['payBefore'],
+        where: { userId: this.userId, goalId },
+        order: [['payBefore', 'ASC']],
+        transaction: options.transaction,
+      }),
+      GoalReimbursement.findOne({
+        attributes: ['receivedOn'],
+        where: { userId: this.userId, goalId },
+        order: [['receivedOn', 'ASC']],
+        transaction: options.transaction,
+      }),
+    ]);
+    const dates = [
+      ...(expense ? [isoDay(expense.payBefore)] : []),
+      ...(reimbursement ? [reimbursement.receivedOn] : []),
+    ];
+    return dates.length > 0 ? dates.sort()[0] : null;
   }
 
   // All the expenses linked to the goals, both CONTRIBUTION and SPENDING
@@ -214,9 +243,13 @@ export class GoalRepository {
     return reimbursements.map(adaptGoalReimbursementDTO);
   }
 
-  async getReimbursementByPk(id: string): Promise<GoalReimbursementDTO | null> {
+  async getReimbursementByPk(
+    id: string,
+    options: { transaction?: Transaction } = {}
+  ): Promise<GoalReimbursementDTO | null> {
     const reimbursement = await GoalReimbursement.findOne({
       where: { id, userId: this.userId },
+      transaction: options.transaction,
     });
 
     return reimbursement ? adaptGoalReimbursementDTO(reimbursement) : null;
@@ -234,13 +267,17 @@ export class GoalRepository {
 
   async addReimbursement(
     goalId: string,
-    input: GoalReimbursementInput
+    input: GoalReimbursementInput,
+    options: { transaction?: Transaction } = {}
   ): Promise<GoalReimbursementDTO> {
-    const reimbursement = await GoalReimbursement.create({
-      ...input,
-      goalId,
-      userId: this.userId,
-    });
+    const reimbursement = await GoalReimbursement.create(
+      {
+        ...input,
+        goalId,
+        userId: this.userId,
+      },
+      { transaction: options.transaction }
+    );
 
     logger.info(
       `Created reimbursement id ${reimbursement.id} for goal ${goalId} and user ${this.userId}`
@@ -251,10 +288,12 @@ export class GoalRepository {
 
   async updateReimbursement(
     id: string,
-    input: GoalReimbursementInput
+    input: GoalReimbursementInput,
+    options: { transaction?: Transaction } = {}
   ): Promise<GoalReimbursementDTO> {
     const [affected] = await GoalReimbursement.update(input, {
       where: { id, userId: this.userId },
+      transaction: options.transaction,
     });
 
     if (affected === 0) {
@@ -263,12 +302,13 @@ export class GoalRepository {
 
     logger.info(`Updated reimbursement id ${id} for user ${this.userId}`);
 
-    return this.getReimbursementByPk(id);
+    return this.getReimbursementByPk(id, options);
   }
 
-  async deleteReimbursement(id: string): Promise<boolean> {
+  async deleteReimbursement(id: string, options: { transaction?: Transaction } = {}): Promise<boolean> {
     const deleted = await GoalReimbursement.destroy({
       where: { id, userId: this.userId },
+      transaction: options.transaction,
     });
 
     if (deleted === 0) {

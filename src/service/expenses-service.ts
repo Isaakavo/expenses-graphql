@@ -456,19 +456,11 @@ export class ExpensesService {
     const write = await this.prepareCreate(input);
     const needsPeriod = !input.periodId;
 
-    if (!needsPeriod) {
-      return await this.expenseRepository.createExpense({
-        ...write,
-        currency: await this.resolveCurrency(input.periodId),
-      });
-    }
-
-    // Resolved last so a rejected create leaves no orphan period
     const transaction = await this.sequelize.transaction();
     try {
-      const periodId = await this.resolvePeriodId(input.payBefore, {
-        transaction,
-      });
+      const periodId = needsPeriod
+        ? await this.resolvePeriodId(input.payBefore, { transaction })
+        : input.periodId;
       const created = await this.expenseRepository.createExpense(
         {
           ...write,
@@ -477,6 +469,7 @@ export class ExpensesService {
         },
         { transaction }
       );
+      await this.savingsService.restateExpenses([created], transaction);
       await transaction.commit();
       return created;
     } catch (error) {
@@ -508,6 +501,7 @@ export class ExpensesService {
       const created = await sequential(writes, (write) =>
         this.expenseRepository.createExpense({ ...write, currency }, { transaction })
       );
+      await this.savingsService.restateExpenses(created, transaction);
       await transaction.commit();
       return created;
     } catch (error) {
@@ -602,7 +596,13 @@ export class ExpensesService {
     };
   }
 
-  async applyUpdate(
+  async applyUpdate(plan: UpdatePlan, transaction: Transaction): Promise<ExpenseDTO> {
+    const updated = await this.writeUpdate(plan, transaction);
+    await this.savingsService.restateExpenses([plan.current, updated], transaction);
+    return updated;
+  }
+
+  async writeUpdate(
     { id, current, fields, payBefore, foreignPatch }: UpdatePlan,
     transaction: Transaction
   ): Promise<ExpenseDTO> {
@@ -635,7 +635,17 @@ export class ExpensesService {
   }
 
   async deleteExpense(id: string) {
-    return this.expenseRepository.deleteExpense(id);
+    const transaction = await this.sequelize.transaction();
+    try {
+      const current = await this.expenseRepository.getExpenseState(id, { transaction, lock: true });
+      const deleted = await this.expenseRepository.deleteExpense(id, { transaction });
+      await this.savingsService.restateExpenses(current ? [current] : [], transaction);
+      await transaction.commit();
+      return deleted;
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
   }
 
   async getAllExpenses(queryOptions?: FindOptions) {
@@ -746,6 +756,7 @@ export class ExpensesService {
         { recurrenceId: recurrence.id, firstIndex: 0 },
         transaction
       );
+      await this.savingsService.restateExpenses(expenses, transaction);
 
       await transaction.commit();
       logger.info(

@@ -1,4 +1,4 @@
-import { Sequelize } from 'sequelize';
+import { Sequelize, Transaction } from 'sequelize';
 import { GraphQLError } from 'graphql';
 import {
   GoalInput,
@@ -59,9 +59,11 @@ export class GoalService {
   userSettingsService: UserSettingsService;
   exchangeRates: ExchangeRateService = exchangeRateService;
   userId: string;
+  sequelize: Sequelize;
 
   constructor(userId: string, sequelize: Sequelize) {
     this.userId = userId;
+    this.sequelize = sequelize;
     this.userSettingsService = new UserSettingsService(userId, sequelize);
     this.goalRepository = new GoalRepository(userId, sequelize);
     this.savingsService = new SavingsService(userId, sequelize);
@@ -287,13 +289,34 @@ export class GoalService {
       );
     }
 
-    return this.goalRepository.updateGoal(input.id, {
+    const fund = await this.fundPatch(goal, input);
+    const patch = {
       ...data,
-      ...(await this.fundPatch(goal, input)),
+      ...fund,
       ...('defaultCardId' in input && {
         defaultCardId: input.defaultCardId ?? null,
       }),
+    };
+    const previousFundId = goal.fund?.id ?? null;
+    if (fund.fundId === undefined || fund.fundId === previousFundId) {
+      return this.goalRepository.updateGoal(input.id, patch);
+    }
+    return this.sequelize.transaction(async (transaction) => {
+      const since = await this.goalRepository.earliestActivity(goal.id, { transaction });
+      const updated = await this.goalRepository.updateGoal(input.id, patch, { transaction });
+      await this.restateSince(since, [previousFundId, fund.fundId], transaction);
+      return updated;
     });
+  }
+
+  private async restateSince(
+    since: string | null,
+    fundIds: (string | null)[],
+    transaction: Transaction
+  ): Promise<void> {
+    if (since != null) {
+      await this.savingsService.restateFor(fundIds, since, transaction);
+    }
   }
 
   async closeGoal(input: { id: string; endDate: string }): Promise<GoalDTO> {
@@ -356,9 +379,24 @@ export class GoalService {
     input: GoalReimbursementServiceInput & { goalId: string }
   ): Promise<GoalReimbursementDTO> {
     const data = this.validateReimbursement(input);
-    await this.assertReimbursable(input.goalId);
+    const goal = await this.assertReimbursable(input.goalId);
 
-    return this.goalRepository.addReimbursement(input.goalId, data);
+    return this.sequelize.transaction(async (transaction) => {
+      const added = await this.goalRepository.addReimbursement(input.goalId, data, { transaction });
+      await this.savingsService.restateFor([goal.fund?.id], data.receivedOn, transaction);
+      return added;
+    });
+  }
+
+  private async restateReimbursement(
+    reimbursement: GoalReimbursementDTO | null,
+    dates: string[],
+    transaction: Transaction
+  ): Promise<void> {
+    const goal = reimbursement && (await this.goalRepository.getGoalByPk(reimbursement.goalId, { transaction }));
+    if (goal?.fund != null) {
+      await this.savingsService.restateFor([goal.fund.id], [reimbursement.receivedOn, ...dates].sort()[0], transaction);
+    }
   }
 
   async updateReimbursement(
@@ -366,10 +404,20 @@ export class GoalService {
   ): Promise<GoalReimbursementDTO> {
     const data = this.validateReimbursement(input);
 
-    return this.goalRepository.updateReimbursement(input.id, data);
+    return this.sequelize.transaction(async (transaction) => {
+      const current = await this.goalRepository.getReimbursementByPk(input.id, { transaction });
+      const updated = await this.goalRepository.updateReimbursement(input.id, data, { transaction });
+      await this.restateReimbursement(current, [data.receivedOn], transaction);
+      return updated;
+    });
   }
 
   async deleteReimbursement(id: string): Promise<boolean> {
-    return this.goalRepository.deleteReimbursement(id);
+    return this.sequelize.transaction(async (transaction) => {
+      const current = await this.goalRepository.getReimbursementByPk(id, { transaction });
+      const deleted = await this.goalRepository.deleteReimbursement(id, { transaction });
+      await this.restateReimbursement(current, [], transaction);
+      return deleted;
+    });
   }
 }

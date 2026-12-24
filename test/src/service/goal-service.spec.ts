@@ -70,10 +70,13 @@ beforeEach(() => {
     addReimbursement: vi.fn(),
     updateReimbursement: vi.fn(),
     deleteReimbursement: vi.fn(),
+    getReimbursementByPk: vi.fn().mockResolvedValue(null),
+    earliestActivity: vi.fn().mockResolvedValue(null),
   } as unknown as GoalRepository;
   mockSavings = {
     getDefaultFund: vi.fn().mockResolvedValue(fund),
     assertAssignableFund: vi.fn().mockResolvedValue(fund),
+    restateFor: vi.fn(),
   } as unknown as SavingsService;
   service = new GoalService(
     userId,
@@ -413,7 +416,8 @@ describe('GoalService', () => {
       await service.updateReimbursement({ id: 'r-1', amount: 10.005, receivedOn: '2026-12-01' });
       expect(mockRepo.updateReimbursement).toHaveBeenCalledWith(
         'r-1',
-        expect.objectContaining({ amount: 10.01 })
+        expect.objectContaining({ amount: 10.01 }),
+        expect.anything()
       );
     });
 
@@ -462,7 +466,8 @@ describe('GoalService', () => {
       await service.updateGoal({ id: 'goal-1', ...validInput, fundId: null });
       expect(mockRepo.updateGoal).toHaveBeenLastCalledWith(
         'goal-1',
-        expect.objectContaining({ fundId: null })
+        expect.objectContaining({ fundId: null }),
+        expect.anything()
       );
 
       vi.mocked(mockRepo.getGoalByPk).mockResolvedValue(event);
@@ -517,11 +522,12 @@ describe('GoalService', () => {
         receivedOn: '2026-12-01',
         comment: '  ',
       });
-      expect(mockRepo.addReimbursement).toHaveBeenCalledWith('event-1', {
-        amount: 600,
-        receivedOn: '2026-12-01',
-        comment: null,
-      });
+      expect(mockRepo.addReimbursement).toHaveBeenCalledWith(
+        'event-1',
+        { amount: 600, receivedOn: '2026-12-01', comment: null },
+        expect.anything()
+      );
+      expect(mockSavings.restateFor).toHaveBeenCalledWith([fund.id], '2026-12-01', expect.anything());
     });
 
     it('only adds reimbursements to events', async () => {

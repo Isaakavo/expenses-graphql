@@ -73,12 +73,13 @@ export class ExpenseRepository {
     });
   }
 
-  async deleteExpense(id: string) {
+  async deleteExpense(id: string, options: { transaction?: Transaction } = {}) {
     const deletedCount = await Expense.destroy({
       where: {
         id,
         userId: this.userId,
       },
+      transaction: options.transaction,
     });
 
     if (deletedCount === 0) {
