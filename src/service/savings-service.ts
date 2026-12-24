@@ -742,7 +742,10 @@ export class SavingsService {
   }
 
   async unarchiveFund(id: string): Promise<SavingsFundDTO> {
-    await this.getFund(id);
+    const fund = await this.getFund(id);
+    if (!fund.archived) {
+      return fund;
+    }
     return this.fundRepository.setArchived(id, false);
   }
 

@@ -285,4 +285,14 @@ describe.skipIf(!url)('savings ledger locking and restatement on Postgres', () =
     expect((await Expense.findByPk(contribution.id)).savingsFundId).toBe(main.id);
     await expect(savingsFor().getSummary(main.id)).resolves.toMatchObject({ balance: 1050000n });
   });
+
+  it('keeps the default fund as is when it is unarchived', async () => {
+    const fund = await newFund();
+
+    await expect(savingsFor().unarchiveFund(fund.id)).resolves.toMatchObject({
+      id: fund.id,
+      isDefault: true,
+      archived: false,
+    });
+  });
 });
