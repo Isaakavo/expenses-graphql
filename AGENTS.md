@@ -16,6 +16,7 @@ client is the Kotlin Multiplatform app in `Isaakavo/expenses-multiplatform`.
 | Add a query, mutation, adapter, MCP tool or error | [`docs/conventions.md`](docs/conventions.md) |
 | Create a migration, touch a model or run anything against a database | [`docs/database.md`](docs/database.md) |
 | Write tests, or deploy | [`docs/testing-and-deploy.md`](docs/testing-and-deploy.md) |
+| Verify a change before it merges or deploys (or run the `backend-verifier` agent) | [`docs/verification.md`](docs/verification.md) |
 | Work on a larger feature with a design note | [`docs/specs/`](docs/specs/) |
 
 ## Checks (same as CI)
