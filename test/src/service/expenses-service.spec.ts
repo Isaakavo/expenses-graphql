@@ -59,6 +59,9 @@ beforeEach(() => {
     savingsService: {
       resolveExpenseFund: vi.fn().mockResolvedValue(null),
       isSavingsSubCategory: vi.fn().mockResolvedValue(false),
+      assertOpenLedgers: vi.fn(),
+      assertLedgerEdit: vi.fn(),
+      restateExpenses: vi.fn(),
     },
   });
 });
@@ -823,6 +826,9 @@ describe('savings fund on create', () => {
         resolveExpenseFund: vi.fn().mockImplementation(async ({ goalId }) => (goalId == null ? 'fund-1' : null)),
         isSavingsSubCategory: vi.fn().mockResolvedValue(true),
         assertAssignableFund: vi.fn().mockImplementation(async (id: string) => ({ id })),
+        assertOpenLedgers: vi.fn(),
+        assertLedgerEdit: vi.fn(),
+        restateExpenses: vi.fn(),
       },
     });
   });

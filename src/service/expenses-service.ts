@@ -201,7 +201,7 @@ export class ExpensesService {
   ): Promise<CurrencyCode> {
     return (
       (await this.incomeRepository.getCurrencyByPeriod(periodId, options)) ??
-      (await this.userSettingsService.getDefaultCurrency())
+      (await this.userSettingsService.getDefaultCurrency(options))
     );
   }
 
@@ -289,6 +289,18 @@ export class ExpensesService {
         rateSource: BANXICO_FIX_SOURCE,
       },
     };
+  }
+
+  private changesLedgerAmount(current: Expense, input: Partial<ExpenseInput & { payBefore: Date }>): boolean {
+    const payBefore = input.payBefore ?? current.payBefore;
+    return (
+      (input.total !== undefined && Number(input.total) !== Number(current.total)) ||
+      isoDay(payBefore) !== isoDay(current.payBefore) ||
+      (input.goalRole !== undefined && input.goalRole !== current.goalRole) ||
+      (input.subCategoryId !== undefined && input.subCategoryId !== current.subCategoryId) ||
+      (input.currency !== undefined && input.currency !== current.currency) ||
+      (input.foreignAmount != null && !this.isUnchanged(current, input.foreignAmount, input.total, payBefore))
+    );
   }
 
   private isUnchanged(
@@ -444,6 +456,7 @@ export class ExpensesService {
       subCategoryId: input.subCategoryId,
       savingsFundId: input.savingsFundId,
     });
+    await this.savingsService.assertOpenLedgers([{ goalId: input.goalId, savingsFundId }]);
     const converted = await this.convertNew(input);
     return {
       ...fields,
@@ -456,19 +469,11 @@ export class ExpensesService {
     const write = await this.prepareCreate(input);
     const needsPeriod = !input.periodId;
 
-    if (!needsPeriod) {
-      return await this.expenseRepository.createExpense({
-        ...write,
-        currency: await this.resolveCurrency(input.periodId),
-      });
-    }
-
-    // Resolved last so a rejected create leaves no orphan period
     const transaction = await this.sequelize.transaction();
     try {
-      const periodId = await this.resolvePeriodId(input.payBefore, {
-        transaction,
-      });
+      const periodId = needsPeriod
+        ? await this.resolvePeriodId(input.payBefore, { transaction })
+        : input.periodId;
       const created = await this.expenseRepository.createExpense(
         {
           ...write,
@@ -477,6 +482,7 @@ export class ExpensesService {
         },
         { transaction }
       );
+      await this.savingsService.restateExpenses([created], transaction);
       await transaction.commit();
       return created;
     } catch (error) {
@@ -508,6 +514,7 @@ export class ExpensesService {
       const created = await sequential(writes, (write) =>
         this.expenseRepository.createExpense({ ...write, currency }, { transaction })
       );
+      await this.savingsService.restateExpenses(created, transaction);
       await transaction.commit();
       return created;
     } catch (error) {
@@ -557,6 +564,14 @@ export class ExpensesService {
       throw new Error('Expense id not found');
     }
     const fields = { ...sentFields, ...(await this.planSavingsFund(current, input)) };
+    await this.savingsService.assertLedgerEdit(
+      current,
+      {
+        goalId: input.goalId !== undefined ? input.goalId : current.goalId,
+        savingsFundId: 'savingsFundId' in fields ? fields.savingsFundId : current.savingsFundId,
+      },
+      this.changesLedgerAmount(current, input)
+    );
     const { patch: foreignPatch, keepStoredTotal } = await this.planForeignUpdate(
       current,
       input.payBefore,
@@ -602,7 +617,13 @@ export class ExpensesService {
     };
   }
 
-  async applyUpdate(
+  async applyUpdate(plan: UpdatePlan, transaction: Transaction): Promise<ExpenseDTO> {
+    const updated = await this.writeUpdate(plan, transaction);
+    await this.savingsService.restateExpenses([plan.current, updated], transaction);
+    return updated;
+  }
+
+  async writeUpdate(
     { id, current, fields, payBefore, foreignPatch }: UpdatePlan,
     transaction: Transaction
   ): Promise<ExpenseDTO> {
@@ -635,7 +656,17 @@ export class ExpensesService {
   }
 
   async deleteExpense(id: string) {
-    return this.expenseRepository.deleteExpense(id);
+    const transaction = await this.sequelize.transaction();
+    try {
+      const current = await this.expenseRepository.getExpenseState(id, { transaction, lock: true });
+      const deleted = await this.expenseRepository.deleteExpense(id, { transaction });
+      await this.savingsService.restateExpenses(current ? [current] : [], transaction);
+      await transaction.commit();
+      return deleted;
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
   }
 
   async getAllExpenses(queryOptions?: FindOptions) {
@@ -746,6 +777,7 @@ export class ExpensesService {
         { recurrenceId: recurrence.id, firstIndex: 0 },
         transaction
       );
+      await this.savingsService.restateExpenses(expenses, transaction);
 
       await transaction.commit();
       logger.info(
@@ -778,6 +810,7 @@ export class ExpensesService {
     await Promise.all(
       [...fundIds].map((fundId) => this.savingsService.assertAssignableFund(fundId, 'savingsFundId'))
     );
+    await this.savingsService.assertOpenLedgers(templates);
     const conversions = await this.convertSeries(templates, dates);
     return dates.map((payBefore, i) => ({
       payBefore,

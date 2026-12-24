@@ -24,14 +24,16 @@ const needsRate = (item: ConvertibleAmount) =>
 const rateKey = (item: ConvertibleAmount) =>
   `${item.currency}:${item.target}:${item.date}`;
 
-export const convertAmounts = async (
+export type RateBook = Map<string, bigint | null>;
+
+export const resolveRates = async (
   exchangeRates: ExchangeRateService,
   items: ConvertibleAmount[]
-): Promise<Map<string, bigint | null>> => {
+): Promise<RateBook> => {
   const distinct = new Map(
     items.filter(needsRate).map((item) => [rateKey(item), item])
   );
-  const rates = new Map(
+  return new Map(
     await Promise.all(
       [...distinct].map(async ([key, item]) => {
         try {
@@ -48,7 +50,15 @@ export const convertAmounts = async (
       })
     )
   );
+};
 
+export const lacksRates = (items: ConvertibleAmount[], rates: RateBook): boolean =>
+  items.filter(needsRate).some((item) => !rates.has(rateKey(item)));
+
+export const applyRates = (
+  items: ConvertibleAmount[],
+  rates: RateBook
+): Map<string, bigint | null> => {
   const amountOf = (item: ConvertibleAmount): bigint | null => {
     if (item.currency === item.target) {
       return parseDecimal(item.amount, AMOUNT_SCALE);
@@ -64,3 +74,9 @@ export const convertAmounts = async (
 
   return new Map(items.map((item) => [item.key, amountOf(item)]));
 };
+
+export const convertAmounts = async (
+  exchangeRates: ExchangeRateService,
+  items: ConvertibleAmount[]
+): Promise<Map<string, bigint | null>> =>
+  applyRates(items, await resolveRates(exchangeRates, items));

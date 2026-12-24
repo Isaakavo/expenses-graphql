@@ -1,4 +1,4 @@
-import { Sequelize } from 'sequelize';
+import { Sequelize, Transaction } from 'sequelize';
 import { CurrencyCode, UserSettings } from '../generated/graphql.js';
 import { UserSettingsRepository } from '../repository/user-settings-repository.js';
 
@@ -9,8 +9,8 @@ export class UserSettingsService {
     this.userSettingsRepository = new UserSettingsRepository(userId, sequelize);
   }
 
-  getDefaultCurrency() {
-    return this.userSettingsRepository.getDefaultCurrency();
+  getDefaultCurrency(options: { transaction?: Transaction } = {}) {
+    return this.userSettingsRepository.getDefaultCurrency(options);
   }
 
   async getSettings(): Promise<UserSettings> {

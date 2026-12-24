@@ -343,7 +343,7 @@ describe('updateExpense and foreign amounts', () => {
     destinationCurrency: CurrencyCode | null = MXN,
     destinationPeriodId = 'period-1'
   ) => {
-    const updateExpense = vi.fn().mockResolvedValue({});
+    const updateExpense = vi.fn().mockResolvedValue(current);
     const getConversionRate = vi
       .fn()
       .mockResolvedValue({ rate: '19.0000000000', rateDate: '2026-04-10' });

@@ -45,7 +45,13 @@ import {
   summarize,
 } from '../utils/savings-ledger.js';
 import { validationError } from '../utils/validation-error.js';
-import { convertAmounts } from './currency-conversion.js';
+import {
+  applyRates,
+  ConvertibleAmount,
+  convertAmounts,
+  lacksRates,
+  resolveRates,
+} from './currency-conversion.js';
 import {
   ExchangeRateService,
   exchangeRateService,
@@ -59,6 +65,7 @@ const MAX_AMOUNT = 9999999999.99;
 const MAX_COMMENT_LENGTH = 255;
 const MAX_RATE_PERCENT = 100;
 const RATE_DIGITS = 6;
+const MAX_ACCRUAL_ATTEMPTS = 3;
 
 export type CreateFundInput = {
   name: string;
@@ -112,6 +119,13 @@ export type ReconcileInput = {
   comment?: string | null;
 };
 
+export type LedgerLink = {
+  goalId?: string | null;
+  savingsFundId?: string | null;
+};
+
+export type LedgerExpenseRef = LedgerLink & { payBefore: Date };
+
 export type ExpenseFundLink = {
   goalId: string | null;
   subCategoryId: string;
@@ -119,6 +133,12 @@ export type ExpenseFundLink = {
 };
 
 type StartedFund = SavingsFundDTO & { openingBalance: string; openingDate: string };
+
+type FundRows = {
+  expenses: FundExpenseRow[];
+  reimbursements: FundReimbursementRow[];
+  manual: SavingsMovement[];
+};
 
 const fundInUse = (message: string) =>
   new GraphQLError(message, { extensions: { code: 'SAVINGS_FUND_IN_USE' } });
@@ -300,16 +320,20 @@ export class SavingsService {
     return (await this.assertAssignableFund(link.savingsFundId, 'savingsFundId')).id;
   }
 
-  private async collectMovements(
+  private async loadFundRows(
     fund: StartedFund,
     options: { transaction?: Transaction } = {}
-  ): Promise<SavingsMovementDTO[]> {
+  ): Promise<FundRows> {
     const [expenses, reimbursements, manual] = await Promise.all([
       this.ledgerRepository.getFundExpenses(fund.id, fund.openingDate, options),
       this.ledgerRepository.getFundReimbursements(fund.id, fund.openingDate, options),
       this.ledgerRepository.getMovements(fund.id, options),
     ]);
-    const amounts = await convertAmounts(this.exchangeRates, [
+    return { expenses, reimbursements, manual };
+  }
+
+  private amountItems(fund: StartedFund, { expenses, reimbursements }: FundRows): ConvertibleAmount[] {
+    return [
       ...expenses.map((row) => ({
         key: `expense:${row.id}`,
         amount: row.total,
@@ -328,9 +352,27 @@ export class SavingsService {
         date: row.receivedOn,
         target: fund.currency,
       })),
-    ]);
+    ];
+  }
+
+  private async collectMovements(
+    fund: StartedFund,
+    options: { transaction?: Transaction } = {}
+  ): Promise<SavingsMovementDTO[]> {
+    const rows = await this.loadFundRows(fund, options);
+    const amounts = await convertAmounts(this.exchangeRates, this.amountItems(fund, rows));
+    return this.toMovements(fund, rows, amounts, options);
+  }
+
+  private async toMovements(
+    fund: StartedFund,
+    { expenses, reimbursements, manual }: FundRows,
+    amounts: Map<string, bigint | null>,
+    options: { transaction?: Transaction } = {}
+  ): Promise<SavingsMovementDTO[]> {
     const counterparts = await this.ledgerRepository.getCounterparts(
-      manual.filter((movement) => movement.transferId).map((movement) => movement.transferId)
+      manual.filter((movement) => movement.transferId).map((movement) => movement.transferId),
+      options
     );
 
     const fromExpense = (row: FundExpenseRow): SavingsMovementDTO => {
@@ -410,10 +452,10 @@ export class SavingsService {
     ].sort(byDate);
   }
 
-  private async accrue(snapshot: SavingsFundDTO): Promise<void> {
-    const accrues = (fund: SavingsFundDTO | null): fund is SavingsFundDTO =>
+  private async accrue(snapshot: SavingsFundDTO, attempt = 0): Promise<void> {
+    const accrues = (fund: SavingsFundDTO | null): fund is StartedFund =>
       fund != null && isStarted(fund) && fund.annualRate != null && Number(fund.annualRate) !== 0;
-    const pending = async (fund: SavingsFundDTO, transaction?: Transaction) => {
+    const pending = async (fund: StartedFund, transaction?: Transaction) => {
       const openingMonth = monthStart(fund.openingDate);
       const from =
         fund.interestSince != null && fund.interestSince > openingMonth ? fund.interestSince : openingMonth;
@@ -423,17 +465,26 @@ export class SavingsService {
     if (!accrues(snapshot) || (await pending(snapshot)).length === 0) {
       return;
     }
+    const rates = await resolveRates(
+      this.exchangeRates,
+      this.amountItems(snapshot, await this.loadFundRows(snapshot))
+    );
 
-    await this.ledgerRepository.withFundLock(snapshot.id, async (transaction) => {
+    const changed = await this.ledgerRepository.withFundLock(snapshot.id, async (transaction) => {
       const fund = await this.fundRepository.getFundByPk(snapshot.id, { transaction });
       if (!accrues(fund)) {
-        return;
+        return null;
       }
       const months = await pending(fund, transaction);
       if (months.length === 0) {
-        return;
+        return null;
       }
-      const lines = (await this.collectMovements(fund, { transaction })).map(asLine);
+      const rows = await this.loadFundRows(fund, { transaction });
+      const items = this.amountItems(fund, rows);
+      if (attempt < MAX_ACCRUAL_ATTEMPTS - 1 && lacksRates(items, rates)) {
+        return fund;
+      }
+      const lines = (await this.toMovements(fund, rows, applyRates(items, rates), { transaction })).map(asLine);
       const posts = accrueInterest(
         parseDecimal(fund.openingBalance, AMOUNT_SCALE),
         lines,
@@ -461,7 +512,11 @@ export class SavingsService {
           ),
         Promise.resolve()
       );
+      return null;
     });
+    if (changed != null) {
+      await this.accrue(changed, attempt + 1);
+    }
   }
 
   async getLedger(fundId: string): Promise<SavingsLedgerDTO> {
@@ -552,24 +607,100 @@ export class SavingsService {
     return sameRate(annualRate, fund.annualRate) ? {} : { annualRate };
   }
 
+  private async deleteRestatable(fundId: string, from: string, transaction: Transaction): Promise<void> {
+    const fund = await this.fundRepository.getFundByPk(fundId, { transaction });
+    const since = fund?.interestSince != null && fund.interestSince > from ? fund.interestSince : from;
+    await this.ledgerRepository.deleteAutoInterest(fundId, { from: since, uneditedOnly: true }, { transaction });
+  }
+
+  private async restating<T>(
+    fromByFund: Map<string, string>,
+    write: (transaction: Transaction) => Promise<T>,
+    outer?: Transaction
+  ): Promise<T> {
+    return this.ledgerRepository.withFundLock(
+      [...fromByFund.keys()],
+      async (transaction) => {
+        const result = await write(transaction);
+        await [...fromByFund].reduce(
+          (chain, [fundId, from]) => chain.then(() => this.deleteRestatable(fundId, from, transaction)),
+          Promise.resolve()
+        );
+        return result;
+      },
+      outer
+    );
+  }
+
   private async restatingInterest<T>(
     fundIds: string[],
     from: string,
     write: (transaction: Transaction) => Promise<T>
   ): Promise<T> {
-    return this.ledgerRepository.withFundLock(fundIds, async (transaction) => {
-      const result = await write(transaction);
-      await [...new Set(fundIds)].reduce(
-        (chain, fundId) =>
-          chain.then(async () => {
-            const fund = await this.fundRepository.getFundByPk(fundId, { transaction });
-            const since = fund?.interestSince != null && fund.interestSince > from ? fund.interestSince : from;
-            await this.ledgerRepository.deleteAutoInterest(fundId, { from: since, uneditedOnly: true }, { transaction });
-          }),
-        Promise.resolve()
-      );
-      return result;
-    });
+    return this.restating(new Map(fundIds.map((fundId) => [fundId, from])), write);
+  }
+
+  private async restateSince(entries: [string | null, string][], transaction?: Transaction): Promise<void> {
+    const fromByFund = entries.reduce((earliest, [fundId, date]) => {
+      const month = monthStart(date);
+      const current = earliest.get(fundId);
+      if (fundId != null && (current == null || month < current)) {
+        earliest.set(fundId, month);
+      }
+      return earliest;
+    }, new Map<string, string>());
+    if (fromByFund.size > 0) {
+      await this.restating(fromByFund, async () => undefined, transaction);
+    }
+  }
+
+  async restateFor(
+    fundIds: (string | null | undefined)[],
+    fromDate: string,
+    transaction?: Transaction
+  ): Promise<void> {
+    await this.restateSince(
+      fundIds.map((fundId): [string | null, string] => [fundId ?? null, fromDate]),
+      transaction
+    );
+  }
+
+  private async ledgerFundsOf(links: LedgerLink[], transaction?: Transaction): Promise<(string | null)[]> {
+    const goalIds = [...new Set(links.map((link) => link.goalId).filter((goalId) => goalId != null))];
+    const goalFunds = await this.ledgerRepository.getGoalFunds(goalIds, { transaction });
+    return links.map((link) =>
+      link.goalId != null ? goalFunds.get(link.goalId) ?? null : link.savingsFundId ?? null
+    );
+  }
+
+  async restateExpenses(expenses: LedgerExpenseRef[], transaction?: Transaction): Promise<void> {
+    const fundIds = await this.ledgerFundsOf(expenses, transaction);
+    await this.restateSince(
+      expenses.map((expense, i): [string | null, string] => [fundIds[i], isoDay(expense.payBefore)]),
+      transaction
+    );
+  }
+
+  async assertOpenLedgers(links: LedgerLink[]): Promise<void> {
+    const fundIds = await this.ledgerFundsOf(links);
+    const funds = await Promise.all(
+      fundIds.map((fundId) => (fundId == null ? null : this.fundRepository.getFundByPk(fundId)))
+    );
+    const closed = links.find((_, i) => funds[i]?.archived === true);
+    if (closed) {
+      throw validationError('The savings fund is archived', closed.goalId != null ? 'goalId' : 'savingsFundId');
+    }
+  }
+
+  async assertLedgerEdit(current: LedgerLink, target: LedgerLink, changesAmount: boolean): Promise<void> {
+    const [currentFundId, targetFundId] = await this.ledgerFundsOf([current, target]);
+    if (targetFundId == null || (targetFundId === currentFundId && !changesAmount)) {
+      return;
+    }
+    const fund = await this.fundRepository.getFundByPk(targetFundId);
+    if (fund?.archived === true) {
+      throw validationError('The savings fund is archived', target.goalId != null ? 'goalId' : 'savingsFundId');
+    }
   }
 
   private async ratePatch(fund: SavingsFundDTO, input: UpdateFundInput): Promise<SavingsFundWrite> {
@@ -633,7 +764,10 @@ export class SavingsService {
   }
 
   async unarchiveFund(id: string): Promise<SavingsFundDTO> {
-    await this.getFund(id);
+    const fund = await this.getFund(id);
+    if (!fund.archived) {
+      return fund;
+    }
     return this.fundRepository.setArchived(id, false);
   }
 

@@ -55,14 +55,16 @@ const setup = (
     updateExpense: vi.fn((id: string, input: Partial<ExpenseUpdate>) => ({ id, payBefore: input.payBefore })),
     planUpdate: vi.fn<PlanCall>((id, input) => ({ id, payBefore: input.payBefore, fields: input })),
     applyUpdate: vi.fn<ApplyCall>((plan) => ({ id: plan.id, payBefore: plan.payBefore })),
+    writeUpdate: vi.fn<ApplyCall>((plan) => ({ id: plan.id, payBefore: plan.payBefore })),
     deleteExpense: vi.fn().mockResolvedValue(true),
     planSeriesExtension: vi.fn((templates: SeriesTemplate[], dates: Date[]) =>
       dates.map((payBefore, i) => ({ payBefore, template: templates[i] }))
     ),
     createSeriesExpenses: vi.fn().mockResolvedValue([]),
   };
-  Object.assign(service, { expenseRepository, recurrenceRepository, expensesService });
-  return { service, sequelize, expenseRepository, recurrenceRepository, expensesService };
+  const savingsService = { restateExpenses: vi.fn() };
+  Object.assign(service, { expenseRepository, recurrenceRepository, expensesService, savingsService });
+  return { service, sequelize, expenseRepository, recurrenceRepository, expensesService, savingsService };
 };
 
 const updatedDates = (planUpdate: ReturnType<typeof vi.fn<PlanCall>>) =>
@@ -192,7 +194,7 @@ describe('RecurrenceService.updateExpense', () => {
   });
 
   it('shifts this and following dates by the frequency for FOLLOWING', async () => {
-    const { service, expensesService } = setup();
+    const { service, expensesService, savingsService } = setup();
 
     await service.updateExpense('e2', edit, RecurrenceScope.FOLLOWING);
 
@@ -202,8 +204,10 @@ describe('RecurrenceService.updateExpense', () => {
       e4: '2026-08-17',
     });
     expect(expensesService.planUpdate.mock.calls.every(([, input]) => input.concept === 'New rent')).toBe(true);
-    expect(expensesService.applyUpdate).toHaveBeenCalledTimes(3);
-    expect(expensesService.applyUpdate.mock.calls.every(([, tx]) => tx === transaction)).toBe(true);
+    expect(expensesService.writeUpdate).toHaveBeenCalledTimes(3);
+    expect(expensesService.writeUpdate.mock.calls.every(([, tx]) => tx === transaction)).toBe(true);
+    expect(savingsService.restateExpenses).toHaveBeenCalledTimes(1);
+    expect(savingsService.restateExpenses.mock.calls[0][1]).toBe(transaction);
   });
 
   it('applies fields to the whole series for ALL but keeps past dates', async () => {
@@ -380,7 +384,7 @@ describe('RecurrenceService concurrency', () => {
     await expect(
       service.updateExpense('e2', { payBefore: day('2026-06-17') }, RecurrenceScope.FOLLOWING)
     ).rejects.toMatchObject(conflict);
-    expect(expensesService.applyUpdate).not.toHaveBeenCalled();
+    expect(expensesService.writeUpdate).not.toHaveBeenCalled();
   });
 
   it('rejects a series update when the frequency changed after it was planned', async () => {

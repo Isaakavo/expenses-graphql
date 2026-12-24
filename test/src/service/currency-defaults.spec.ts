@@ -101,13 +101,13 @@ describe('expense currency', () => {
 
     // sqlite cannot return rows from UPDATE, so the repositories are stubbed
     const stubUpdate = (currentPeriodId: string | null, targetCurrency: CurrencyCode | null) => {
-      const updateExpense = vi.fn().mockResolvedValue({});
+      const updateExpense = vi.fn().mockResolvedValue({ payBefore });
       const getCurrencyByPeriod = vi.fn().mockResolvedValue(targetCurrency);
       Object.assign(expenses, {
         expenseRepository: {
           getExpenseState: vi
             .fn()
-            .mockResolvedValue({ periodId: currentPeriodId, originalCurrency: null }),
+            .mockResolvedValue({ periodId: currentPeriodId, originalCurrency: null, payBefore }),
           updateExpense,
         },
         incomeRepository: { getCurrencyByPeriod },
