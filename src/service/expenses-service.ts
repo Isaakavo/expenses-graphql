@@ -89,17 +89,6 @@ type SeriesLink = { recurrenceId: string; firstIndex: number };
 
 type GoalLink = { goalId?: string | null; goalRole?: GoalRole | null };
 
-const changesLedgerAmount = (
-  current: Pick<Expense, 'total' | 'payBefore' | 'goalRole' | 'subCategoryId' | 'currency'>,
-  input: Partial<ExpenseInput & { payBefore: Date }>
-): boolean =>
-  (input.total !== undefined && Number(input.total) !== Number(current.total)) ||
-  (input.payBefore !== undefined && new Date(input.payBefore).getTime() !== new Date(current.payBefore).getTime()) ||
-  (input.goalRole !== undefined && input.goalRole !== current.goalRole) ||
-  (input.subCategoryId !== undefined && input.subCategoryId !== current.subCategoryId) ||
-  (input.currency !== undefined && input.currency !== current.currency) ||
-  input.foreignAmount != null;
-
 export type UpdatePlan = {
   id: string;
   current: Expense;
@@ -300,6 +289,18 @@ export class ExpensesService {
         rateSource: BANXICO_FIX_SOURCE,
       },
     };
+  }
+
+  private changesLedgerAmount(current: Expense, input: Partial<ExpenseInput & { payBefore: Date }>): boolean {
+    const payBefore = input.payBefore ?? current.payBefore;
+    return (
+      (input.total !== undefined && Number(input.total) !== Number(current.total)) ||
+      isoDay(payBefore) !== isoDay(current.payBefore) ||
+      (input.goalRole !== undefined && input.goalRole !== current.goalRole) ||
+      (input.subCategoryId !== undefined && input.subCategoryId !== current.subCategoryId) ||
+      (input.currency !== undefined && input.currency !== current.currency) ||
+      (input.foreignAmount != null && !this.isUnchanged(current, input.foreignAmount, input.total, payBefore))
+    );
   }
 
   private isUnchanged(
@@ -569,7 +570,7 @@ export class ExpensesService {
         goalId: input.goalId !== undefined ? input.goalId : current.goalId,
         savingsFundId: 'savingsFundId' in fields ? fields.savingsFundId : current.savingsFundId,
       },
-      changesLedgerAmount(current, input)
+      this.changesLedgerAmount(current, input)
     );
     const { patch: foreignPatch, keepStoredTotal } = await this.planForeignUpdate(
       current,

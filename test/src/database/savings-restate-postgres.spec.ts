@@ -372,6 +372,39 @@ describe.skipIf(!url)('savings ledger locking and restatement on Postgres', () =
     await expensesFor().updateExpense(String(stranded.id), { concept: 'Otro', payBefore: day('2026-12-10') });
     expect((await Expense.findByPk(stranded.id)).concept).toBe('Otro');
 
+    await expensesFor().updateExpense(String(stranded.id), { concept: 'Mismo día', payBefore: new Date('2026-12-10T15:00:00Z') });
+    expect((await Expense.findByPk(stranded.id)).concept).toBe('Mismo día');
+
+    const foreign = await Expense.create({
+      userId,
+      concept: 'En dólares',
+      periodId,
+      subCategoryId: savingsSubId,
+      currency: MXN,
+      total: 2000,
+      originalCurrency: USD,
+      originalTotal: 100,
+      fixedRate: true,
+      payBefore: day('2026-12-10'),
+      savingsFundId: old.id,
+    });
+    await expensesFor().updateExpense(String(foreign.id), {
+      concept: 'Renombrado',
+      total: 2000,
+      payBefore: day('2026-12-10'),
+      foreignAmount: { amount: 100, currency: USD, fixedRate: true },
+    });
+    expect((await Expense.findByPk(foreign.id)).concept).toBe('Renombrado');
+    await expectCode(
+      expensesFor().updateExpense(String(foreign.id), {
+        total: 2400,
+        payBefore: day('2026-12-10'),
+        foreignAmount: { amount: 120, currency: USD, fixedRate: true },
+      }),
+      'VALIDATION_ERROR',
+      'savingsFundId'
+    );
+
     await expensesFor().updateExpense(String(stranded.id), { savingsFundId: open.id });
     expect((await Expense.findByPk(stranded.id)).savingsFundId).toBe(open.id);
     await expectCode(
