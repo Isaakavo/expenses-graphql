@@ -827,7 +827,7 @@ describe('savings fund on create', () => {
         isSavingsSubCategory: vi.fn().mockResolvedValue(true),
         assertAssignableFund: vi.fn().mockImplementation(async (id: string) => ({ id })),
         assertOpenLedgers: vi.fn(),
-      assertLedgerEdit: vi.fn(),
+        assertLedgerEdit: vi.fn(),
         restateExpenses: vi.fn(),
       },
     });
