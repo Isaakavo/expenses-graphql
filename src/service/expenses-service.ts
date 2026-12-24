@@ -444,6 +444,7 @@ export class ExpensesService {
       subCategoryId: input.subCategoryId,
       savingsFundId: input.savingsFundId,
     });
+    await this.savingsService.assertOpenLedgers([{ goalId: input.goalId, savingsFundId }]);
     const converted = await this.convertNew(input);
     return {
       ...fields,
@@ -551,6 +552,13 @@ export class ExpensesService {
       throw new Error('Expense id not found');
     }
     const fields = { ...sentFields, ...(await this.planSavingsFund(current, input)) };
+    await this.savingsService.assertOpenLedgers([
+      current,
+      {
+        goalId: input.goalId !== undefined ? input.goalId : current.goalId,
+        savingsFundId: 'savingsFundId' in fields ? fields.savingsFundId : current.savingsFundId,
+      },
+    ]);
     const { patch: foreignPatch, keepStoredTotal } = await this.planForeignUpdate(
       current,
       input.payBefore,
@@ -789,6 +797,7 @@ export class ExpensesService {
     await Promise.all(
       [...fundIds].map((fundId) => this.savingsService.assertAssignableFund(fundId, 'savingsFundId'))
     );
+    await this.savingsService.assertOpenLedgers(templates);
     const conversions = await this.convertSeries(templates, dates);
     return dates.map((payBefore, i) => ({
       payBefore,

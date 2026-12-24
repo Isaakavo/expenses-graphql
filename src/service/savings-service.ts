@@ -681,6 +681,17 @@ export class SavingsService {
     );
   }
 
+  async assertOpenLedgers(links: LedgerLink[]): Promise<void> {
+    const fundIds = await this.ledgerFundsOf(links);
+    const funds = await Promise.all(
+      fundIds.map((fundId) => (fundId == null ? null : this.fundRepository.getFundByPk(fundId)))
+    );
+    const closed = links.find((_, i) => funds[i]?.archived === true);
+    if (closed) {
+      throw validationError('The savings fund is archived', closed.goalId != null ? 'goalId' : 'savingsFundId');
+    }
+  }
+
   private async ratePatch(fund: SavingsFundDTO, input: UpdateFundInput): Promise<SavingsFundWrite> {
     if (!('annualRate' in input) || input.annualRate === undefined) {
       return {};

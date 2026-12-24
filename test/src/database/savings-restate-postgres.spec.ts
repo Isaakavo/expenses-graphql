@@ -5,6 +5,7 @@ import {
   Category,
   Expense,
   Goal,
+  SavingsFund,
   SavingsMovement,
   SubCategory,
 } from '../../../src/models/index.js';
@@ -79,6 +80,10 @@ describe.skipIf(!url)('savings ledger locking and restatement on Postgres', () =
     (await savingsFor().getLedger(fundId)).movements
       .filter((movement) => movement.auto)
       .map((movement) => movement.amount);
+  const expectCode = async (promise: Promise<unknown>, code: string, argumentName?: string) =>
+    expect(promise).rejects.toMatchObject({
+      extensions: argumentName ? { code, argumentName } : { code },
+    });
 
   beforeAll(async () => {
     admin = new Sequelize(url!, { logging: false });
@@ -294,5 +299,59 @@ describe.skipIf(!url)('savings ledger locking and restatement on Postgres', () =
       isDefault: true,
       archived: false,
     });
+  });
+
+  it('rejects new and edited expenses that land in an archived fund but lets them be deleted', async () => {
+    today = '2026-12-20';
+    await newFund({ openingDate: '2026-12-05', annualRate: null });
+    const old = await newFund({ name: 'Viejo', openingBalance: 0, openingDate: '2026-12-05', annualRate: null });
+    const trip = await Goal.create({ userId, name: 'Viaje', currency: MXN, startDate: '2026-11-01', endDate: '2026-12-01', fundId: old.id, targetAmount: 5000 });
+    await savingsFor().archiveFund(old.id);
+    const stranded = await Expense.create({
+      userId,
+      concept: 'Ahorro',
+      periodId,
+      subCategoryId: savingsSubId,
+      currency: MXN,
+      total: 500,
+      payBefore: day('2026-12-10'),
+      savingsFundId: old.id,
+    });
+
+    await expectCode(
+      expensesFor().createExpense(expenseInput({ goalId: trip.id, goalRole: GoalRole.CONTRIBUTION })),
+      'VALIDATION_ERROR',
+      'goalId'
+    );
+    await expectCode(
+      expensesFor().createExpense(expenseInput({ goalId: trip.id, goalRole: GoalRole.SPENDING })),
+      'VALIDATION_ERROR',
+      'goalId'
+    );
+    await expectCode(
+      expensesFor().createFixedExpenses({
+        concept: 'Viaje',
+        total: 100,
+        payBefore: day('2026-12-15'),
+        categoryId: 'unused',
+        subCategoryId: savingsSubId,
+        goalId: trip.id,
+        goalRole: GoalRole.CONTRIBUTION,
+        numberOfRepetitions: 2,
+        frequency: FixedExpenseFrequency.MONTHLY,
+      }),
+      'VALIDATION_ERROR',
+      'goalId'
+    );
+    await expectCode(
+      expensesFor().updateExpense(String(stranded.id), { concept: 'Otro', payBefore: day('2026-12-10') }),
+      'VALIDATION_ERROR',
+      'savingsFundId'
+    );
+    expect(await Expense.count({ where: { goalId: trip.id } })).toBe(0);
+    expect((await Expense.findByPk(stranded.id)).concept).toBe('Ahorro');
+
+    await expect(expensesFor().deleteExpense(String(stranded.id))).resolves.toBe(true);
+    expect(await SavingsFund.count({ where: { id: old.id } })).toBe(1);
   });
 });
