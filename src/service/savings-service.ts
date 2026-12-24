@@ -692,6 +692,17 @@ export class SavingsService {
     }
   }
 
+  async assertLedgerEdit(current: LedgerLink, target: LedgerLink, changesAmount: boolean): Promise<void> {
+    const [currentFundId, targetFundId] = await this.ledgerFundsOf([current, target]);
+    if (targetFundId == null || (targetFundId === currentFundId && !changesAmount)) {
+      return;
+    }
+    const fund = await this.fundRepository.getFundByPk(targetFundId);
+    if (fund?.archived === true) {
+      throw validationError('The savings fund is archived', target.goalId != null ? 'goalId' : 'savingsFundId');
+    }
+  }
+
   private async ratePatch(fund: SavingsFundDTO, input: UpdateFundInput): Promise<SavingsFundWrite> {
     if (!('annualRate' in input) || input.annualRate === undefined) {
       return {};

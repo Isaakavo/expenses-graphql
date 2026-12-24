@@ -1,4 +1,4 @@
-import { Sequelize } from 'sequelize';
+import { Sequelize, Transaction } from 'sequelize';
 import { CurrencyCode } from '../generated/graphql.js';
 import { UserSettings } from '../models/user-settings.js';
 
@@ -13,8 +13,8 @@ export class UserSettingsRepository {
     this.sequelize = sequelize;
   }
 
-  async getDefaultCurrency(): Promise<CurrencyCode> {
-    const settings = await UserSettings.findByPk(this.userId);
+  async getDefaultCurrency(options: { transaction?: Transaction } = {}): Promise<CurrencyCode> {
+    const settings = await UserSettings.findByPk(this.userId, { transaction: options.transaction });
     return (settings?.defaultCurrency as CurrencyCode) ?? DEFAULT_CURRENCY;
   }
 

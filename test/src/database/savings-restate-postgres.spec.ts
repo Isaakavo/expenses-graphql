@@ -301,9 +301,22 @@ describe.skipIf(!url)('savings ledger locking and restatement on Postgres', () =
     });
   });
 
-  it('rejects new and edited expenses that land in an archived fund but lets them be deleted', async () => {
+  it('creates many expenses at once in a period without income without exhausting the pool', async () => {
     today = '2026-12-20';
     await newFund({ openingDate: '2026-12-05', annualRate: null });
+    const started = Date.now();
+    await Promise.all(
+      Array(12)
+        .fill(null)
+        .map((_, i) => expensesFor().createExpense(expenseInput({ concept: `Gasto ${i}`, total: 10 + i }))),
+    );
+    expect(Date.now() - started).toBeLessThan(10000);
+    expect(await Expense.count({ where: { userId } })).toBe(12);
+  }, 30000);
+
+  it('rejects expenses that would change an archived fund but allows text edits, moving out and deleting', async () => {
+    today = '2026-12-20';
+    const open = await newFund({ openingDate: '2026-12-05', annualRate: null });
     const old = await newFund({ name: 'Viejo', openingBalance: 0, openingDate: '2026-12-05', annualRate: null });
     const trip = await Goal.create({ userId, name: 'Viaje', currency: MXN, startDate: '2026-11-01', endDate: '2026-12-01', fundId: old.id, targetAmount: 5000 });
     await savingsFor().archiveFund(old.id);
@@ -344,12 +357,28 @@ describe.skipIf(!url)('savings ledger locking and restatement on Postgres', () =
       'goalId'
     );
     await expectCode(
-      expensesFor().updateExpense(String(stranded.id), { concept: 'Otro', payBefore: day('2026-12-10') }),
+      expensesFor().updateExpense(String(stranded.id), { total: 600 }),
+      'VALIDATION_ERROR',
+      'savingsFundId'
+    );
+    await expectCode(
+      expensesFor().updateExpense(String(stranded.id), { payBefore: day('2026-12-11') }),
       'VALIDATION_ERROR',
       'savingsFundId'
     );
     expect(await Expense.count({ where: { goalId: trip.id } })).toBe(0);
-    expect((await Expense.findByPk(stranded.id)).concept).toBe('Ahorro');
+    expect(Number((await Expense.findByPk(stranded.id)).total)).toBe(500);
+
+    await expensesFor().updateExpense(String(stranded.id), { concept: 'Otro', payBefore: day('2026-12-10') });
+    expect((await Expense.findByPk(stranded.id)).concept).toBe('Otro');
+
+    await expensesFor().updateExpense(String(stranded.id), { savingsFundId: open.id });
+    expect((await Expense.findByPk(stranded.id)).savingsFundId).toBe(open.id);
+    await expectCode(
+      expensesFor().updateExpense(String(stranded.id), { savingsFundId: old.id }),
+      'VALIDATION_ERROR',
+      'savingsFundId'
+    );
 
     await expect(expensesFor().deleteExpense(String(stranded.id))).resolves.toBe(true);
     expect(await SavingsFund.count({ where: { id: old.id } })).toBe(1);

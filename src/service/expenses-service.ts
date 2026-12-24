@@ -89,6 +89,17 @@ type SeriesLink = { recurrenceId: string; firstIndex: number };
 
 type GoalLink = { goalId?: string | null; goalRole?: GoalRole | null };
 
+const changesLedgerAmount = (
+  current: Pick<Expense, 'total' | 'payBefore' | 'goalRole' | 'subCategoryId' | 'currency'>,
+  input: Partial<ExpenseInput & { payBefore: Date }>
+): boolean =>
+  (input.total !== undefined && Number(input.total) !== Number(current.total)) ||
+  (input.payBefore !== undefined && new Date(input.payBefore).getTime() !== new Date(current.payBefore).getTime()) ||
+  (input.goalRole !== undefined && input.goalRole !== current.goalRole) ||
+  (input.subCategoryId !== undefined && input.subCategoryId !== current.subCategoryId) ||
+  (input.currency !== undefined && input.currency !== current.currency) ||
+  input.foreignAmount != null;
+
 export type UpdatePlan = {
   id: string;
   current: Expense;
@@ -201,7 +212,7 @@ export class ExpensesService {
   ): Promise<CurrencyCode> {
     return (
       (await this.incomeRepository.getCurrencyByPeriod(periodId, options)) ??
-      (await this.userSettingsService.getDefaultCurrency())
+      (await this.userSettingsService.getDefaultCurrency(options))
     );
   }
 
@@ -552,13 +563,14 @@ export class ExpensesService {
       throw new Error('Expense id not found');
     }
     const fields = { ...sentFields, ...(await this.planSavingsFund(current, input)) };
-    await this.savingsService.assertOpenLedgers([
+    await this.savingsService.assertLedgerEdit(
       current,
       {
         goalId: input.goalId !== undefined ? input.goalId : current.goalId,
         savingsFundId: 'savingsFundId' in fields ? fields.savingsFundId : current.savingsFundId,
       },
-    ]);
+      changesLedgerAmount(current, input)
+    );
     const { patch: foreignPatch, keepStoredTotal } = await this.planForeignUpdate(
       current,
       input.payBefore,
