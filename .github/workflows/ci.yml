@@ -9,6 +9,9 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     services:
       postgres:
         image: postgres:16
@@ -44,4 +47,8 @@ jobs:
         run: pnpm lint
 
       - name: Unit and Postgres tests
-        run: pnpm vitest run
+        run: pnpm vitest run --coverage
+
+      - name: Coverage report
+        if: ${{ !cancelled() && hashFiles('coverage/coverage-summary.json') != '' }}
+        uses: davelosert/vitest-coverage-report-action@v2
