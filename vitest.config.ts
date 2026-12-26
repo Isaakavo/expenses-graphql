@@ -8,6 +8,13 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     exclude: [...configDefaults.exclude, 'dist/**'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: ['src/generated/**'],
+      reporter: ['text-summary', 'json-summary', 'json'],
+      reportOnFailure: true,
+    },
     alias: {
       '@/': new URL('./src/', import.meta.url).pathname, 
     }

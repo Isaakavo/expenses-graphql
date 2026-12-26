@@ -4,7 +4,8 @@
 
 ```bash
 pnpm test              # Watch mode
-pnpm vitest run        # Single run (what CI runs)
+pnpm vitest run        # Single run
+pnpm vitest run --coverage   # What CI runs; writes coverage/ (gitignored)
 ```
 
 - Vitest with global imports (`describe`, `it`, `expect` available without import)
@@ -12,6 +13,7 @@ pnpm vitest run        # Single run (what CI runs)
 - Specs live in `test/src/`, mirroring `src/` (`*.spec.ts`)
 - `test/src/database/*-migration.spec.ts` and `*-postgres.spec.ts` run against a real Postgres and are skipped unless
   `CURRENCY_MIGRATION_TEST_URL` is set (CI sets it with a `postgres:16` service). Every new migration gets one.
+- CI posts the coverage of `src/` (minus `src/generated/`) as a PR comment. It only reports; there is no minimum yet.
 - Migration fixtures must mirror the production column types: legacy tables predate the migrations and
   `expenses.user_id` is `varchar(255)` in production while newer tables use `uuid`.
 
