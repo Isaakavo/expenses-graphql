@@ -47,6 +47,7 @@ const afterUp = [
   { category: 'EDUCATION_DEVELOPMENT', sub_category: 'COURSES', n: 0 },
   { category: 'ENTERTAINMENT', sub_category: 'CLOTHES', n: 0 },
   { category: 'ENTERTAINMENT', sub_category: 'CONCERTS', n: 0 },
+  { category: 'ENTERTAINMENT', sub_category: 'LEISURE_BOOKS', n: 0 },
   { category: 'ENTERTAINMENT', sub_category: 'MOVIES', n: 2 },
   { category: 'ENTERTAINMENT', sub_category: 'SOCIAL_OUTINGS', n: 2 },
   { category: 'ENTERTAINMENT', sub_category: 'VIDEO_GAMES', n: 0 },
