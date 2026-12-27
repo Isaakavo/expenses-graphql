@@ -106,7 +106,7 @@ export class GoalService {
     input: GoalServiceInput,
     kind: GoalKind
   ): GoalInput {
-    const name = (input.name ?? '').trim();
+    const name = input.name.trim();
     if (name.length < 1 || name.length > MAX_NAME_LENGTH) {
       throw validationError(
         `Name must be between 1 and ${MAX_NAME_LENGTH} characters`,

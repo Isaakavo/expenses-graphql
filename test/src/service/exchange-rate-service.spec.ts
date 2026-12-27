@@ -5,12 +5,18 @@ import { CurrencyCode } from '../../../src/generated/graphql.js';
 import { initModels } from '../../../src/models/init-models.js';
 import { ExchangeRate } from '../../../src/models/exchange-rate.js';
 import { ExchangeRateRepository } from '../../../src/repository/exchange-rate-repository.js';
+import { repriceForeignExpenses } from '../../../src/repository/foreign-expense-reprice.js';
 import {
   EXCHANGE_RATE_UNAVAILABLE,
   FAILURE_THROTTLE_MS,
   ExchangeRateService,
   REFETCH_THROTTLE_MS,
+  exchangeRateService,
 } from '../../../src/service/exchange-rate-service.js';
+
+vi.mock('../../../src/repository/foreign-expense-reprice.js', () => ({
+  repriceForeignExpenses: vi.fn().mockResolvedValue(undefined),
+}));
 
 const { MXN, USD } = CurrencyCode;
 
@@ -109,6 +115,15 @@ describe('getRate', () => {
     await service.getRate(USD, MXN, '2026-10-13');
 
     expect(fetchRates).toHaveBeenCalledExactlyOnceWith('2026-10-03', '2026-10-13');
+  });
+
+  it('starts the look-back at the floor when the requested date is right after it', async () => {
+    fetchRates.mockResolvedValue(fixed({ '2022-08-01': 19.9, '2022-08-03': 20.1 }));
+
+    const result = await service.getRate(USD, MXN, '2022-08-03');
+
+    expect(fetchRates).toHaveBeenCalledExactlyOnceWith('2022-08-01', '2022-08-03');
+    expect(result).toMatchObject({ rateDate: '2022-08-03', rate: 20.1, stale: false });
   });
 
   it('does not fetch for dates in the future beyond today', async () => {
@@ -225,6 +240,26 @@ describe('ensureRates', () => {
     const first = await service.ensureRates('2026-10-09', '2026-10-13', false);
 
     expect(first).toEqual({ cachedDates: ['2026-10-12', '2026-10-13'], failed: false });
+  });
+
+  it('reports only the dates another writer did not cache while the fetch ran', async () => {
+    await cache({ '2026-10-09': 18.4 });
+    fetchRates.mockImplementation(async () => {
+      await cache({ '2026-10-12': 18.5 });
+      return fixed({ '2026-10-12': 18.5, '2026-10-13': 18.6 });
+    });
+
+    const result = await service.ensureRates('2026-10-09', '2026-10-13', false);
+
+    expect(result).toEqual({ cachedDates: ['2026-10-13'], failed: false });
+    expect(await ExchangeRate.count()).toBe(3);
+  });
+
+  it('does not fetch when the whole range is after today and nothing is cached', async () => {
+    const result = await service.ensureRates('2026-10-20', '2026-10-25', false);
+
+    expect(result).toEqual({ cachedDates: [], failed: false });
+    expect(fetchRates).not.toHaveBeenCalled();
   });
 
   it('does not duplicate rows when Banxico repeats a date', async () => {
@@ -351,6 +386,15 @@ describe('getConversionRate', () => {
     });
   });
 
+  it('returns a rate of 1 for the same currency without touching the cache or Banxico', async () => {
+    expect(await service.getConversionRate(MXN, MXN, '2026-10-13')).toEqual({
+      rate: '1.0000000000',
+      rateDate: '2026-10-13',
+    });
+    expect(fetchRates).not.toHaveBeenCalled();
+    expect(await ExchangeRate.count()).toBe(0);
+  });
+
   it('inverts the stored rate half-up at 10 decimals', async () => {
     await cache({ '2026-10-13': 16.384 });
 
@@ -398,5 +442,29 @@ describe('onRatesCached', () => {
     expect(await service.getConversionRate(USD, MXN, '2026-10-13')).toMatchObject({
       rate: '18.6000000000',
     });
+  });
+});
+
+describe('today', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('uses the system clock in Mexico City by default', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-14T03:00:00Z'));
+
+    expect(new ExchangeRateService({ fetchRates }).today()).toBe('2026-10-13');
+  });
+});
+
+describe('exchangeRateService', () => {
+  type Hooks = { onRatesCached: (dates: string[]) => Promise<unknown> };
+
+  it('re-prices foreign expenses when new rates are cached', async () => {
+    await (exchangeRateService as unknown as Hooks).onRatesCached(['2026-10-13']);
+
+    expect(repriceForeignExpenses).toHaveBeenCalledTimes(1);
+    expect(repriceForeignExpenses).toHaveBeenCalledWith();
   });
 });

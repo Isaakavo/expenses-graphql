@@ -179,7 +179,7 @@ const normalizeComment = (comment?: string | null): string | null => {
 };
 
 const normalizeName = (name: string): string => {
-  const trimmed = (name ?? '').trim();
+  const trimmed = name.trim();
   if (trimmed.length < 1 || trimmed.length > MAX_NAME_LENGTH) {
     throw validationError(`Name must be between 1 and ${MAX_NAME_LENGTH} characters`, 'name');
   }
@@ -303,8 +303,12 @@ export class SavingsService {
     return subCategory?.name === SAVINGS_SUB_CATEGORY;
   }
 
+  private async isFundEligible(link: ExpenseFundLink): Promise<boolean> {
+    return link.goalId == null && this.isSavingsSubCategory(link.subCategoryId);
+  }
+
   async resolveExpenseFund(link: ExpenseFundLink): Promise<string | null> {
-    const eligible = link.goalId == null && (await this.isSavingsSubCategory(link.subCategoryId));
+    const eligible = await this.isFundEligible(link);
     if (link.savingsFundId === undefined) {
       return eligible ? (await this.getDefaultFund()).id : null;
     }

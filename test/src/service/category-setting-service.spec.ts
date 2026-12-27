@@ -19,6 +19,7 @@ beforeEach(() => {
     getCategorySettings: vi.fn(),
     createCategorySetting: vi.fn(),
     updateCategorySetting: vi.fn(),
+    deleteCategorySetting: vi.fn(),
   } as unknown as CategorySettingsRepository;
   service = new CategorySettingsService(userId, sequelize);
   service.categorySettingsRepository = mockRepo;
@@ -53,6 +54,22 @@ describe('CategorySettingsService', () => {
     await expect(
       service.createCategorySetting({ categoryId: 'cat2', percentage: 0.4 })
     ).rejects.toThrow('Total percentage exceeds 100%');
+  });
+
+  it('rounds each percentage to basis points before adding them up', async () => {
+    vi.mocked(mockRepo.getCategorySettings).mockResolvedValue([
+      settingRow({
+        id: '1',
+        userId,
+        categoryId: 'cat1',
+        percentage: 0.57,
+        category: { name: 'Cat 1' },
+      }),
+    ]);
+    await expect(
+      service.createCategorySetting({ categoryId: 'cat2', percentage: 0.4301 })
+    ).rejects.toThrow('Total percentage exceeds 100%');
+    expect(mockRepo.createCategorySetting).not.toHaveBeenCalled();
   });
 
   it('calls repository to create category setting if valid', async () => {
@@ -139,5 +156,24 @@ describe('CategorySettingsService', () => {
     await service.createCategorySetting({ categoryId: 'cat3', percentage: 0.2 });
 
     expect(mockRepo.createCategorySetting).toHaveBeenCalled();
+  });
+
+  describe('deleteCategorySetting', () => {
+    it('confirms the deletion with the category id', async () => {
+      vi.mocked(mockRepo.deleteCategorySetting).mockResolvedValue(1);
+
+      const result = await service.deleteCategorySetting('cat1');
+
+      expect(mockRepo.deleteCategorySetting).toHaveBeenCalledWith('cat1');
+      expect(result).toEqual({ id: 'cat1', message: 'Setting deleted' });
+    });
+
+    it('reports an empty id when nothing was deleted', async () => {
+      vi.mocked(mockRepo.deleteCategorySetting).mockResolvedValue(0);
+
+      const result = await service.deleteCategorySetting('missing');
+
+      expect(result).toEqual({ id: '', message: 'Could not delete the setting' });
+    });
   });
 });

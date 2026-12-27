@@ -107,6 +107,14 @@ describe('GoalService', () => {
       );
     });
 
+    it('accepts a name of exactly 100 characters', async () => {
+      vi.mocked(mockRepo.createGoal).mockResolvedValue(goalDto);
+      await service.createGoal({ ...validInput, name: 'a'.repeat(100) });
+      expect(mockRepo.createGoal).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'a'.repeat(100) })
+      );
+    });
+
     it.each([0, -5, NaN, Infinity, 10000000000])(
       'rejects targetAmount %s',
       async (targetAmount) => {
@@ -329,8 +337,34 @@ describe('GoalService', () => {
     });
   });
 
+  describe('reads', () => {
+    it('returns the goals of the repository', async () => {
+      vi.mocked(mockRepo.getGoals).mockResolvedValue([goalDto]);
+
+      await expect(service.getGoals()).resolves.toEqual([goalDto]);
+    });
+
+    it('looks a goal up by id', async () => {
+      vi.mocked(mockRepo.getGoalByPk).mockResolvedValue(goalDto);
+
+      await expect(service.getGoalById('goal-1')).resolves.toEqual(goalDto);
+      expect(mockRepo.getGoalByPk).toHaveBeenCalledWith('goal-1');
+    });
+  });
+
   describe('getExpensesGroupedByGoalIds', () => {
-    const exp = (id: string, goalId: string) => ({ id, goalId }) as ExpenseDTO;
+    const exp = (id: string, goalId: string | null) => ({ id, goalId }) as ExpenseDTO;
+
+    it('skips expenses without a goal', async () => {
+      vi.mocked(mockRepo.getExpensesByGoalIds).mockResolvedValue([
+        exp('e1', null),
+        exp('e2', 'a'),
+      ]);
+
+      const result = await service.getExpensesGroupedByGoalIds(['a']);
+
+      expect(result.map((l) => l.map((e) => e.id))).toEqual([['e2']]);
+    });
 
     it('groups per key in input order, [] for missing, keeps repo order', async () => {
       vi.mocked(mockRepo.getExpensesByGoalIds).mockResolvedValue([
@@ -531,6 +565,35 @@ describe('GoalService', () => {
         expect.anything()
       );
       expect(mockSavings.restateFor).toHaveBeenCalledWith([fund.id], '2026-12-01', expect.anything());
+    });
+
+    it('restates the event fund from the earlier date when a reimbursement moves', async () => {
+      vi.mocked(mockRepo.getReimbursementByPk).mockResolvedValue({
+        id: 'r-1',
+        goalId: 'event-1',
+        amount: 600,
+        receivedOn: '2026-12-10',
+        comment: null,
+      });
+      vi.mocked(mockRepo.getGoalByPk).mockResolvedValue(event);
+      await service.updateReimbursement({ id: 'r-1', amount: 600, receivedOn: '2026-12-01' });
+      expect(mockRepo.getGoalByPk).toHaveBeenCalledWith('event-1', expect.anything());
+      expect(mockSavings.restateFor).toHaveBeenCalledWith([fund.id], '2026-12-01', expect.anything());
+    });
+
+    it('does not restate savings when the reimbursed event has no fund', async () => {
+      vi.mocked(mockRepo.getReimbursementByPk).mockResolvedValue({
+        id: 'r-1',
+        goalId: 'event-1',
+        amount: 600,
+        receivedOn: '2026-12-10',
+        comment: null,
+      });
+      vi.mocked(mockRepo.getGoalByPk).mockResolvedValue({ ...event, fund: null });
+      vi.mocked(mockRepo.deleteReimbursement).mockResolvedValue(true);
+      await expect(service.deleteReimbursement('r-1')).resolves.toBe(true);
+      expect(mockRepo.deleteReimbursement).toHaveBeenCalledWith('r-1', expect.anything());
+      expect(mockSavings.restateFor).not.toHaveBeenCalled();
     });
 
     it('only adds reimbursements to events', async () => {
