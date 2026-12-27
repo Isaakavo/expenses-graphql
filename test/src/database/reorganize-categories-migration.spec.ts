@@ -99,6 +99,13 @@ const afterUp = [
   { category: 'TRANSPORTATION', sub_category: 'TAXI_RIDES', n: 3 },
   { category: 'TRANSPORTATION', sub_category: 'TOLLS_PARKING', n: 0 },
   { category: 'TRAVEL', sub_category: 'TRAVEL', n: 1 },
+  { category: 'TRAVEL', sub_category: 'FLIGHTS', n: 0 },
+  { category: 'TRAVEL', sub_category: 'BAGGAGE', n: 0 },
+  { category: 'TRAVEL', sub_category: 'LODGING', n: 0 },
+  { category: 'TRAVEL', sub_category: 'TOURS', n: 0 },
+  { category: 'TRAVEL', sub_category: 'TRAVEL_FOOD', n: 0 },
+  { category: 'TRAVEL', sub_category: 'TRAVEL_TRANSPORT', n: 0 },
+  { category: 'TRAVEL', sub_category: 'TRAVEL_DOCUMENTS', n: 0 },
 ].sort(byTreeOrder);
 
 describe.skipIf(!url)('reorganize-categories migration', () => {
