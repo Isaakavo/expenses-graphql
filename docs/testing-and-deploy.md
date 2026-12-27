@@ -11,9 +11,12 @@ pnpm vitest run --coverage   # What CI runs; writes coverage/ (gitignored)
 - Vitest with global imports (`describe`, `it`, `expect` available without import)
 - Path alias `@/` maps to `src/`
 - Specs live in `test/src/`, mirroring `src/` (`*.spec.ts`)
+- `vitest.config.ts` pins `TZ=UTC`, the time zone of CI and Fly, so date specs pass on any machine.
 - `test/src/database/*-migration.spec.ts` and `*-postgres.spec.ts` run against a real Postgres and are skipped unless
   `CURRENCY_MIGRATION_TEST_URL` is set (CI sets it with a `postgres:16` service). Every new migration gets one.
-- CI posts the coverage of `src/` (minus `src/generated/`) as a PR comment. It only reports; there is no minimum yet.
+- CI posts the coverage of `src/` (minus `src/generated/`) as a PR comment, and `pnpm vitest run --coverage` fails
+  below 100% lines, statements, branches or functions (`vitest.config.ts`). Every new line and branch comes with a
+  test. Run it with `CURRENCY_MIGRATION_TEST_URL` set: without it the Postgres specs skip and coverage drops.
 - Migration fixtures must mirror the production column types: legacy tables predate the migrations and
   `expenses.user_id` is `varchar(255)` in production while newer tables use `uuid`.
 
