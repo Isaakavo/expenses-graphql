@@ -169,9 +169,9 @@ describe('adaptGroupedExpensesDTO', () => {
       expenses: [
         {
           expense: { ...expenseColumns, total: 120.5 },
-          card: { card: cardDto() },
-          category: { category: categoryColumns },
-          subCategory: { subCategory },
+          card: cardDto(),
+          category: categoryColumns,
+          subCategory,
         },
       ],
     });
@@ -181,6 +181,18 @@ describe('adaptGroupedExpensesDTO', () => {
       total: 541.5,
       expenses: [{ ...adaptedExpense, card: cardDto() }],
     });
+  });
+
+  it('keeps a null card', () => {
+    const grouped = adaptGroupedExpensesDTO({
+      date: '2026-10-15T00:00:00.000Z',
+      total: '120.50',
+      expenses: [
+        { expense: { ...expenseColumns, total: 120.5 }, card: null, category: categoryColumns, subCategory },
+      ],
+    });
+
+    expect(grouped.expenses).toEqual([adaptedExpense]);
   });
 });
 
