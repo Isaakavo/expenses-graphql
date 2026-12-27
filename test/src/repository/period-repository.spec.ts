@@ -130,3 +130,79 @@ describe('Period Model', () => {
     });
   });
 });
+
+describe('user scoping', () => {
+  it('lists only the periods of the user, newest first', async () => {
+    const first = await periodRepository.createPeriod(new Date('2026-10-01'));
+    const second = await periodRepository.createPeriod(new Date('2026-10-15'));
+    await new PeriodRepository('456', sequelize).createPeriod(new Date('2026-11-01'));
+
+    const periods = await periodRepository.getAllPeriods();
+
+    expect(periods.map((period) => period.id)).toEqual([second.id, first.id]);
+  });
+
+  it('finds a period by id only for its owner', async () => {
+    const period = await periodRepository.createPeriod(new Date('2026-10-01'));
+
+    await expect(periodRepository.getPeriodBy({ id: period.id })).resolves.toMatchObject({
+      id: period.id,
+    });
+    await expect(new PeriodRepository('456', sequelize).getPeriodBy({ id: period.id })).resolves.toBeNull();
+  });
+
+  it('combines the id with the date', async () => {
+    const period = await periodRepository.createPeriod(new Date('2026-10-01'));
+
+    await expect(
+      periodRepository.getPeriodBy({ id: period.id, date: new Date('2026-10-05T12:00:00Z') })
+    ).resolves.toMatchObject({ id: period.id });
+    await expect(
+      periodRepository.getPeriodBy({ id: period.id, date: new Date('2026-12-01T12:00:00Z') })
+    ).resolves.toBeNull();
+  });
+
+  it('creates periods only from the history of the user', async () => {
+    const other = new PeriodRepository('456', sequelize);
+    await other.createPeriod(new Date('2026-10-01'));
+
+    const created = await periodRepository.createPeriod(new Date('2026-10-05'));
+
+    expect(created.userId).toBe('123');
+    expect(created.startDate).toEqual(new Date('2026-10-05T00:00:00.000Z'));
+    expect(await Period.count({ where: { userId: '123' } })).toBe(1);
+  });
+});
+
+describe('createPeriod when a period appears while filling a gap', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reuses a period that already covers the start of the next slot', async () => {
+    const concurrent = Period.build({
+      id: '99999999-9999-4999-8999-999999999999',
+      userId: '123',
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-10-15T00:00:00.000Z'),
+      endDate: new Date('2026-10-28T00:00:00.000Z'),
+    });
+    const latestBefore = Period.build({
+      userId: '123',
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-10-01T00:00:00.000Z'),
+      endDate: new Date('2026-10-14T00:00:00.000Z'),
+    });
+    const findOne = vi
+      .spyOn(Period, 'findOne')
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(latestBefore)
+      .mockResolvedValueOnce(concurrent);
+    const create = vi.spyOn(Period, 'create');
+
+    const result = await periodRepository.createPeriod(new Date('2026-10-20'));
+
+    expect(result).toBe(concurrent);
+    expect(create).not.toHaveBeenCalled();
+    expect(findOne).toHaveBeenCalledTimes(3);
+    expect(findOne.mock.calls[2][0].where).toMatchObject({ userId: '123', type: 'FORTNIGHTLY' });
+  });
+});
