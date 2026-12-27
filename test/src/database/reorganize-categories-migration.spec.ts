@@ -159,7 +159,7 @@ describe.skipIf(!url)('reorganize-categories migration', () => {
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         user_id uuid,
         name varchar UNIQUE NOT NULL,
-        category_id uuid NOT NULL REFERENCES categories (id),
+        category_id uuid REFERENCES categories (id) ON DELETE SET NULL,
         created_at timestamptz NOT NULL DEFAULT NOW(),
         updated_at timestamptz
       );
@@ -168,7 +168,7 @@ describe.skipIf(!url)('reorganize-categories migration', () => {
         user_id varchar(255) NOT NULL DEFAULT '${userId}',
         concept varchar NOT NULL,
         category varchar,
-        sub_category_id uuid NOT NULL REFERENCES sub_categories (id)
+        sub_category_id uuid REFERENCES sub_categories (id) ON DELETE SET NULL
       );
       CREATE TABLE category_settings (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
