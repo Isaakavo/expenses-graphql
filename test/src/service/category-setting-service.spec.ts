@@ -56,6 +56,22 @@ describe('CategorySettingsService', () => {
     ).rejects.toThrow('Total percentage exceeds 100%');
   });
 
+  it('rounds each percentage to basis points before adding them up', async () => {
+    vi.mocked(mockRepo.getCategorySettings).mockResolvedValue([
+      settingRow({
+        id: '1',
+        userId,
+        categoryId: 'cat1',
+        percentage: 0.57,
+        category: { name: 'Cat 1' },
+      }),
+    ]);
+    await expect(
+      service.createCategorySetting({ categoryId: 'cat2', percentage: 0.4301 })
+    ).rejects.toThrow('Total percentage exceeds 100%');
+    expect(mockRepo.createCategorySetting).not.toHaveBeenCalled();
+  });
+
   it('calls repository to create category setting if valid', async () => {
     vi.mocked(mockRepo.getCategorySettings).mockResolvedValue([
       settingRow({

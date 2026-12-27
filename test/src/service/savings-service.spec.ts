@@ -286,6 +286,7 @@ describe('createFund validation', () => {
 
   it.each([
     [{ name: '   ' }, 'name'],
+    [{ name: 'a'.repeat(101) }, 'name'],
     [{ openingBalance: -1 }, 'openingBalance'],
     [{ annualRate: 101 }, 'annualRate'],
     [{ annualRate: Number.NaN }, 'annualRate'],

@@ -107,6 +107,14 @@ describe('GoalService', () => {
       );
     });
 
+    it('accepts a name of exactly 100 characters', async () => {
+      vi.mocked(mockRepo.createGoal).mockResolvedValue(goalDto);
+      await service.createGoal({ ...validInput, name: 'a'.repeat(100) });
+      expect(mockRepo.createGoal).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'a'.repeat(100) })
+      );
+    });
+
     it.each([0, -5, NaN, Infinity, 10000000000])(
       'rejects targetAmount %s',
       async (targetAmount) => {
