@@ -419,3 +419,186 @@ describe('RecurrenceService concurrency', () => {
     expect(sequelize.transaction).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('RecurrenceService outside a series', () => {
+  const single = seriesOf(['2026-06-15']).map((expense) => ({ ...expense, id: 'single', recurrenceId: null }));
+
+  it('updates an expense without a series directly', async () => {
+    const { service, expensesService, sequelize } = setup(single);
+    const input = { concept: 'Gym', total: 50, subCategoryId: 'sub-1', payBefore: day('2026-06-20') };
+
+    const result = await service.updateExpense('single', input, RecurrenceScope.ALL);
+
+    expect(expensesService.updateExpense).toHaveBeenCalledWith('single', input);
+    expect(result).toEqual([{ id: 'single', payBefore: day('2026-06-20') }]);
+    expect(sequelize.transaction).not.toHaveBeenCalled();
+  });
+
+  it('deletes an expense without a series directly', async () => {
+    const { service, expensesService, expenseRepository } = setup(single);
+
+    await expect(service.deleteExpense('single', RecurrenceScope.ALL)).resolves.toBe(1);
+
+    expect(expensesService.deleteExpense).toHaveBeenCalledWith('single');
+    expect(expenseRepository.deleteExpenses).not.toHaveBeenCalled();
+  });
+
+  it('throws when the expense does not exist', async () => {
+    const { service } = setup();
+
+    await expect(service.updateExpense('missing', { payBefore: today }, RecurrenceScope.THIS)).rejects.toThrow(
+      'Expense id not found'
+    );
+    await expect(service.deleteExpense('missing', RecurrenceScope.THIS)).rejects.toThrow('Expense id not found');
+  });
+});
+
+describe('RecurrenceService.updateExpense with an explicit foreignAmount null', () => {
+  const edit = { concept: 'Rent', total: 100, subCategoryId: 'sub-1', payBefore: day('2026-06-15'), foreignAmount: null };
+
+  it('updates only the expense when a domestic payment keeps its amount', async () => {
+    const { service, expensesService, recurrenceRepository } = setup(monthly, FixedExpenseFrequency.MONTHLY, '500.00');
+
+    await service.updateExpense('e2', edit, RecurrenceScope.THIS);
+
+    expect(expensesService.updateExpense).toHaveBeenCalledWith('e2', edit);
+    expect(recurrenceRepository.clearPlannedTotal).not.toHaveBeenCalled();
+  });
+
+  it('drops the series total when a foreign payment becomes domestic', async () => {
+    const foreign = monthly.map((expense) => ({ ...expense, originalCurrency: 'USD', originalTotal: '5.00' }));
+    const { service, expensesService, recurrenceRepository } = setup(foreign, FixedExpenseFrequency.MONTHLY, '25.00');
+
+    await service.updateExpense('e2', edit, RecurrenceScope.THIS);
+
+    expect(recurrenceRepository.clearPlannedTotal).toHaveBeenCalledWith('r1', { transaction });
+    expect(expensesService.planUpdate).toHaveBeenCalledWith('e2', edit);
+    expect(expensesService.updateExpense).not.toHaveBeenCalled();
+  });
+});
+
+describe('RecurrenceService.updateExpense on a fixed-rate payment without foreignAmount', () => {
+  const fixed = monthly.map((expense) => ({
+    ...expense,
+    total: '1000.00',
+    originalCurrency: 'USD',
+    originalTotal: '50.00',
+    fixedRate: true,
+  }));
+  const edit = { concept: 'Rent', subCategoryId: 'sub-1', payBefore: day('2026-06-15') };
+
+  it('updates only the expense when the charged total stays', async () => {
+    const { service, expensesService, recurrenceRepository } = setup(fixed, FixedExpenseFrequency.MONTHLY, '250.00');
+
+    await service.updateExpense('e2', { ...edit, total: 1000 }, RecurrenceScope.THIS);
+
+    expect(expensesService.updateExpense).toHaveBeenCalledTimes(1);
+    expect(recurrenceRepository.clearPlannedTotal).not.toHaveBeenCalled();
+  });
+
+  it('drops the series total when the charged total changes', async () => {
+    const { service, expensesService, recurrenceRepository } = setup(fixed, FixedExpenseFrequency.MONTHLY, '250.00');
+
+    await service.updateExpense('e2', { ...edit, total: 1100 }, RecurrenceScope.THIS);
+
+    expect(expensesService.updateExpense).not.toHaveBeenCalled();
+    expect(recurrenceRepository.clearPlannedTotal).toHaveBeenCalledWith('r1', { transaction });
+  });
+});
+
+describe('RecurrenceService.updateRecurrence of a foreign total series', () => {
+  const foreignSeries = (fixedRate: boolean) =>
+    seriesOf(['2026-06-15', '2026-07-15']).map((expense) => ({
+      ...expense,
+      total: '1000.00',
+      originalCurrency: 'USD',
+      originalTotal: '50.00',
+      fixedRate,
+    }));
+  const sent = (planUpdate: ReturnType<typeof vi.fn<PlanCall>>) =>
+    planUpdate.mock.calls.map(([id, input]) => [id, input.total, input.foreignAmount]);
+
+  it('re-splits the foreign amount and prorates the charged totals of a fixed rate', async () => {
+    const { service, expensesService } = setup(foreignSeries(true), FixedExpenseFrequency.MONTHLY, '100.00');
+
+    await service.updateRecurrence({ id: 'r1', count: 4 });
+
+    const foreignAmount = { amount: 25, currency: 'USD', fixedRate: true };
+    expect(sent(expensesService.planUpdate)).toEqual([
+      ['e0', 500, foreignAmount],
+      ['e1', 500, foreignAmount],
+    ]);
+    const [templates] = expensesService.planSeriesExtension.mock.calls[0];
+    expect(templates.map((template: SeriesTemplate) => [template.total, template.foreignAmount])).toEqual([
+      [500, foreignAmount],
+      [500, foreignAmount],
+    ]);
+  });
+
+  it('re-splits the foreign amount and keeps the converted total of a Banxico rate', async () => {
+    const { service, expensesService } = setup(foreignSeries(false), FixedExpenseFrequency.MONTHLY, '100.00');
+
+    await service.updateRecurrence({ id: 'r1', count: 4 });
+
+    const foreignAmount = { amount: 25, currency: 'USD', fixedRate: false };
+    expect(sent(expensesService.planUpdate)).toEqual([
+      ['e0', 1000, foreignAmount],
+      ['e1', 1000, foreignAmount],
+    ]);
+  });
+});
+
+describe('RecurrenceService reads and lookups', () => {
+  it('returns null for an unknown series', async () => {
+    const { service, recurrenceRepository, expenseRepository } = setup();
+    recurrenceRepository.findById.mockResolvedValue(null);
+
+    await expect(service.getSeries('missing')).resolves.toBeNull();
+    expect(expenseRepository.getSeriesExpenses).not.toHaveBeenCalled();
+  });
+
+  it('rejects updating an unknown series with a VALIDATION_ERROR on id', async () => {
+    const { service, recurrenceRepository, sequelize } = setup();
+    recurrenceRepository.findById.mockResolvedValue(null);
+
+    await expect(service.updateRecurrence({ id: 'missing', count: 3 })).rejects.toMatchObject({
+      extensions: { code: 'VALIDATION_ERROR', argumentName: 'id' },
+    });
+    expect(sequelize.transaction).not.toHaveBeenCalled();
+  });
+
+  it('maps the position of each expense in its series, in input order', async () => {
+    const { service, expenseRepository } = setup();
+    const getRecurrencePositions = vi.fn().mockResolvedValue([
+      { expenseId: 'e2', recurrenceId: 'r2', frequency: FixedExpenseFrequency.BIWEEKLY, position: 1, count: 2, plannedTotal: null },
+      { expenseId: 'e1', recurrenceId: 'r1', frequency: FixedExpenseFrequency.MONTHLY, position: 2, count: 5, plannedTotal: '1234.5' },
+    ]);
+    Object.assign(expenseRepository, { getRecurrencePositions });
+
+    const positions = await service.getPositions(['e1', 'missing', 'e2']);
+
+    expect(getRecurrencePositions).toHaveBeenCalledWith(['e1', 'missing', 'e2']);
+    expect(positions).toEqual([
+      { id: 'r1', frequency: FixedExpenseFrequency.MONTHLY, position: 2, count: 5, plannedTotal: '$1,234.50' },
+      null,
+      { id: 'r2', frequency: FixedExpenseFrequency.BIWEEKLY, position: 1, count: 2, plannedTotal: null },
+    ]);
+  });
+});
+
+describe('RecurrenceService default clock', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('treats payments before the current date as past', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(day('2026-06-10'));
+    const service = new RecurrenceService('user-1', { transaction: vi.fn((work) => work(transaction)) } as unknown as Sequelize);
+    const { expenseRepository, recurrenceRepository, expensesService, savingsService } = setup();
+    Object.assign(service, { expenseRepository, recurrenceRepository, expensesService, savingsService });
+
+    await expect(service.updateRecurrence({ id: 'r1', count: 1 })).rejects.toThrow('count must be at least 2');
+  });
+});
+
