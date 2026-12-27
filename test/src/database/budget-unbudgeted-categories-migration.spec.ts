@@ -174,6 +174,15 @@ describe.skipIf(!url)('budget-unbudgeted-categories migration', () => {
     expect((await allocationTotals())[1]).toEqual({ income_id: secondIncome, percentage: 1, amount: 2000 });
   });
 
+  it('realigns every allocated amount with the income\'s current total', async () => {
+    await db.query(`UPDATE incomes SET total = 1500 WHERE id = '${firstIncome}'`);
+
+    await up();
+
+    expect((await allocationTotals())[0]).toEqual({ income_id: firstIncome, percentage: 1, amount: 1500 });
+    expect((await allocations(firstIncome)).find(({ name }) => name === 'FINANCIAL')).toEqual({ name: 'FINANCIAL', percentage: 0.3, amount: 450 });
+  });
+
   it('can run twice without changing the result', async () => {
     await up();
     const once = await snapshot();
@@ -190,5 +199,25 @@ describe.skipIf(!url)('budget-unbudgeted-categories migration', () => {
     await down();
 
     expect(await snapshot()).toEqual(before);
+  });
+
+  it('rolls back an income deleted after the migration and rebuilds one created after it from the old settings', async () => {
+    const thirdIncome = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
+    await up();
+    await db.query(`
+      DELETE FROM income_category_allocation WHERE income_id = '${secondIncome}';
+      DELETE FROM incomes WHERE id = '${secondIncome}';
+      INSERT INTO incomes (id, user_id, total) VALUES ('${thirdIncome}', '${userId}', 3000);
+      INSERT INTO income_category_allocation (id, user_id, income_id, category_id, percentage, amount_allocated)
+        SELECT gen_random_uuid(), '${userId}', '${thirdIncome}', category_id, percentage, 3000 * percentage FROM category_settings;
+    `);
+
+    await down();
+
+    expect(await allocationTotals()).toEqual([
+      { income_id: firstIncome, percentage: 1, amount: 1000 },
+      { income_id: thirdIncome, percentage: 1, amount: 3000 },
+    ]);
+    expect((await allocations(thirdIncome)).map(({ name }) => name)).toEqual(['ENTERTAINMENT', 'FINANCIAL', 'HOUSEHOLD', 'STADIUM']);
   });
 });

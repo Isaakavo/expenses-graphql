@@ -76,8 +76,19 @@ const backupExists = async (sequelize, transaction) =>
   )[0].name !== null;
 
 const resolvedShares = async (sequelize, transaction) =>
-  (await Promise.all(SHARES.map(async (entry) => ({ ...entry, ...(await ids(sequelize, entry, transaction)) })))).filter(
-    ({ categoryId, sourceId }) => categoryId && sourceId
+  (
+    await SHARES.reduce(
+      async (done, entry) => [...(await done), { ...entry, ...(await ids(sequelize, entry, transaction)) }],
+      Promise.resolve([])
+    )
+  ).filter(({ categoryId, sourceId }) => categoryId && sourceId);
+
+const realignAmounts = (sequelize, transaction) =>
+  sequelize.query(
+    `UPDATE income_category_allocation a SET amount_allocated = i.total * a.percentage, updated_at = NOW()
+     FROM incomes i
+     WHERE i.id = a.income_id AND a.amount_allocated <> i.total * a.percentage`,
+    { transaction }
   );
 
 // Budgets are built only from income_category_allocation, so a category without a row there hides its spending;
@@ -100,7 +111,7 @@ const addMissingBudgets = async (sequelize, transaction) => {
      ),
      missing AS (
        SELECT b.user_id, b.income_id, b.total, b.allocated, cs.category_id, cs.percentage,
-         SUM(cs.percentage) OVER (PARTITION BY b.income_id ORDER BY cs.category_id) - cs.percentage AS claimed_before
+         SUM(cs.percentage) OVER (PARTITION BY b.income_id ORDER BY cs.percentage DESC, cs.category_id) - cs.percentage AS claimed_before
        FROM budgets b
        JOIN category_settings cs ON cs.user_id = b.user_id
        WHERE NOT EXISTS (
@@ -124,6 +135,7 @@ module.exports = {
       await sequentially(shares, (entry) => moveSettingShare(sequelize, entry, transaction));
       await sequentially(shares, (entry) => moveAllocationShare(sequelize, entry, transaction));
       await addMissingBudgets(sequelize, transaction);
+      await realignAmounts(sequelize, transaction);
     });
   },
 
@@ -132,10 +144,19 @@ module.exports = {
     await sequelize.transaction(async (transaction) => {
       if (!(await backupExists(sequelize, transaction))) return;
       await sequelize.query(
-        `DELETE FROM income_category_allocation WHERE income_id IN (SELECT income_id FROM ${ALLOCATIONS_BACKUP});
-         INSERT INTO income_category_allocation SELECT * FROM ${ALLOCATIONS_BACKUP};
+        `CREATE TEMP TABLE incomes_after_migration ON COMMIT DROP AS
+           SELECT DISTINCT income_id FROM income_category_allocation
+           WHERE income_id NOT IN (SELECT income_id FROM ${ALLOCATIONS_BACKUP});
+         DELETE FROM income_category_allocation;
+         INSERT INTO income_category_allocation
+           SELECT b.* FROM ${ALLOCATIONS_BACKUP} b WHERE EXISTS (SELECT 1 FROM incomes i WHERE i.id = b.income_id);
          DELETE FROM category_settings;
          INSERT INTO category_settings SELECT * FROM ${SETTINGS_BACKUP};
+         INSERT INTO income_category_allocation (id, user_id, income_id, category_id, percentage, amount_allocated, created_at, updated_at)
+           SELECT gen_random_uuid(), cs.user_id, i.id, cs.category_id, cs.percentage, i.total * cs.percentage, NOW(), NOW()
+           FROM incomes_after_migration later
+           JOIN incomes i ON i.id = later.income_id
+           JOIN category_settings cs ON cs.user_id::text = i.user_id::text;
          DROP TABLE ${ALLOCATIONS_BACKUP}, ${SETTINGS_BACKUP};`,
         { transaction }
       );
