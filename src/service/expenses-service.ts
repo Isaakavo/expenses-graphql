@@ -354,10 +354,6 @@ export class ExpensesService {
         keepStoredTotal: false,
       };
     }
-    if (!isForeign) {
-      return { patch: {}, keepStoredTotal: false };
-    }
-
     const dateChanged = isoDay(payBefore) !== isoDay(current.payBefore);
     const currentTotal = Number(current.total);
     const totalChanged =
@@ -609,12 +605,9 @@ export class ExpensesService {
     }
     const eligible =
       goalId == null && (await this.savingsService.isSavingsSubCategory(subCategoryId));
-    if (!eligible) {
-      return { savingsFundId: null };
-    }
-    return {
-      savingsFundId: current.savingsFundId ?? (await this.savingsService.getDefaultFund()).id,
-    };
+    return eligible
+      ? { savingsFundId: current.savingsFundId ?? (await this.savingsService.getDefaultFund()).id }
+      : { savingsFundId: null };
   }
 
   async applyUpdate(plan: UpdatePlan, transaction: Transaction): Promise<ExpenseDTO> {
