@@ -7,6 +7,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'node',
+    env: { TZ: 'UTC' },
     exclude: [...configDefaults.exclude, 'dist/**'],
     coverage: {
       provider: 'v8',
