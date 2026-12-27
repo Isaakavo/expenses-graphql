@@ -49,6 +49,10 @@ Reviewers report each of these as blocking.
   `src/database/sync-database.ts` and never call `sync()` anywhere else; production changes its schema only through
   `migrations/`.
 - **Layers**: thin resolvers → services → repositories → adapters. Every repository query is scoped by `userId`.
+- **Stacked PRs always form a GitHub stack** (native stacked PRs, shown in the PR header), never only a list of
+  links in the bodies. Use `gh stack` (`gh extension install github/gh-stack`; `init`, `add`, `submit`, or `link` for
+  existing PRs). Where the extension is not available, base each PR on the one below and create the stack with
+  `gh api -X POST repos/{owner}/{repo}/stacks --input -` and `{"pull_requests":[bottom, ..., top]}`.
 
 ## Never break
 
