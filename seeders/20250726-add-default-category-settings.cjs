@@ -14,7 +14,7 @@ module.exports = {
       { name: 'HOUSEHOLD', percentage: 0.60 },
       { name: 'COMMUNICATION_SUBSCRIPTIONS', percentage: 0.04 },
       { name: 'HEALTH_WELLNESS', percentage: 0.01 },
-      { name: 'LIFESTYLE', percentage: 0.05 },
+      { name: 'ENTERTAINMENT', percentage: 0.05 },
       { name: 'FOOD_AND_DRINKS', percentage: 0.10 },
       { name: 'EDUCATION_DEVELOPMENT', percentage: 0.02 },
       { name: 'OTHERS', percentage: 0.03 },
