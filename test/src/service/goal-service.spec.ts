@@ -329,8 +329,34 @@ describe('GoalService', () => {
     });
   });
 
+  describe('reads', () => {
+    it('returns the goals of the repository', async () => {
+      vi.mocked(mockRepo.getGoals).mockResolvedValue([goalDto]);
+
+      await expect(service.getGoals()).resolves.toEqual([goalDto]);
+    });
+
+    it('looks a goal up by id', async () => {
+      vi.mocked(mockRepo.getGoalByPk).mockResolvedValue(goalDto);
+
+      await expect(service.getGoalById('goal-1')).resolves.toEqual(goalDto);
+      expect(mockRepo.getGoalByPk).toHaveBeenCalledWith('goal-1');
+    });
+  });
+
   describe('getExpensesGroupedByGoalIds', () => {
-    const exp = (id: string, goalId: string) => ({ id, goalId }) as ExpenseDTO;
+    const exp = (id: string, goalId: string | null) => ({ id, goalId }) as ExpenseDTO;
+
+    it('skips expenses without a goal', async () => {
+      vi.mocked(mockRepo.getExpensesByGoalIds).mockResolvedValue([
+        exp('e1', null),
+        exp('e2', 'a'),
+      ]);
+
+      const result = await service.getExpensesGroupedByGoalIds(['a']);
+
+      expect(result.map((l) => l.map((e) => e.id))).toEqual([['e2']]);
+    });
 
     it('groups per key in input order, [] for missing, keeps repo order', async () => {
       vi.mocked(mockRepo.getExpensesByGoalIds).mockResolvedValue([

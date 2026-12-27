@@ -19,6 +19,7 @@ beforeEach(() => {
     getCategorySettings: vi.fn(),
     createCategorySetting: vi.fn(),
     updateCategorySetting: vi.fn(),
+    deleteCategorySetting: vi.fn(),
   } as unknown as CategorySettingsRepository;
   service = new CategorySettingsService(userId, sequelize);
   service.categorySettingsRepository = mockRepo;
@@ -139,5 +140,24 @@ describe('CategorySettingsService', () => {
     await service.createCategorySetting({ categoryId: 'cat3', percentage: 0.2 });
 
     expect(mockRepo.createCategorySetting).toHaveBeenCalled();
+  });
+
+  describe('deleteCategorySetting', () => {
+    it('confirms the deletion with the category id', async () => {
+      vi.mocked(mockRepo.deleteCategorySetting).mockResolvedValue(1);
+
+      const result = await service.deleteCategorySetting('cat1');
+
+      expect(mockRepo.deleteCategorySetting).toHaveBeenCalledWith('cat1');
+      expect(result).toEqual({ id: 'cat1', message: 'Setting deleted' });
+    });
+
+    it('reports an empty id when nothing was deleted', async () => {
+      vi.mocked(mockRepo.deleteCategorySetting).mockResolvedValue(0);
+
+      const result = await service.deleteCategorySetting('missing');
+
+      expect(result).toEqual({ id: '', message: 'Could not delete the setting' });
+    });
   });
 });
