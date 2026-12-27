@@ -71,15 +71,8 @@ export class PeriodRepository {
   ) {
     startDate = startOfDay(startDate);
     const endDate = new Date(startDate);
-    const periodType: 'WEEKLY' | 'FORTNIGHTLY' | 'MONTHLY' = 'FORTNIGHTLY';
-
-    switch (periodType) {
-    case 'FORTNIGHTLY':
-      endDate.setDate(endDate.getDate() + FORTNIGHTLY_NUMBER_OF_DAYS);
-      break;
-    default:
-      throw new Error('Invalid period type');
-    }
+    const periodType = 'FORTNIGHTLY';
+    endDate.setDate(endDate.getDate() + FORTNIGHTLY_NUMBER_OF_DAYS);
 
     const existing = await Period.findOne({
       where: {
