@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { Sequelize } from 'sequelize';
 import { PeriodRepository } from '../../../src/repository/period-repository.js';
 import { ExpenseRepository } from '../../../src/repository/expense-repository.js';
-import { ExpensesService } from '../../../src/service/expenses-service.js';
+import { ExpenseInput, ExpensesService } from '../../../src/service/expenses-service.js';
+import { ExpenseDTO } from '../../../src/dto/expense-dto.js';
 import {
   CurrencyCode,
   FixedExpenseFrequency,
@@ -469,6 +470,21 @@ describe('goal link on expenses', () => {
       expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
     });
 
+    it('requires payBefore for a SPENDING expense without periodId', async () => {
+      await expect(
+        service.createExpense({
+          ...withoutPeriod(baseCreateInput),
+          payBefore: undefined,
+          goalId,
+          goalRole: GoalRole.SPENDING,
+        })
+      ).rejects.toMatchObject({
+        extensions: { code: 'VALIDATION_ERROR', argumentName: 'payBefore' },
+      });
+      expect(mockGetPeriodBy).not.toHaveBeenCalled();
+      expect(mockCreateExpense).not.toHaveBeenCalled();
+    });
+
     it('still requires periodId for unlinked and CONTRIBUTION expenses', async () => {
       const noPeriod = withoutPeriod(baseCreateInput);
       await expect(service.createExpense(noPeriod)).rejects.toMatchObject({
@@ -873,3 +889,244 @@ describe('savings fund on create', () => {
     expect(planSeries).toHaveBeenCalledWith([{ savingsFundId: 'default-fund' }, { savingsFundId: null }], dates);
   });
 });
+
+describe('expense reads', () => {
+  const expense = (id: string, total: number) => ({ id, total }) as ExpenseDTO;
+  let reads: Pick<
+    ExpenseRepository,
+    'getAllExpenses' | 'getExpensesByPeriod' | 'getGroupedExpenses' | 'getExpensesByCategory' | 'getExpenseByPK'
+  >;
+
+  beforeEach(() => {
+    reads = {
+      getAllExpenses: vi.fn().mockResolvedValue([expense('e1', 10)]),
+      getExpensesByPeriod: vi.fn().mockResolvedValue([expense('e1', 10.5), expense('e2', 20)]),
+      getGroupedExpenses: vi.fn().mockResolvedValue([
+        { date: '2026-04-01', expenses: [expense('e1', 10)], total: 10 },
+        { date: '2026-04-02', expenses: [expense('e2', 5)], total: 5.25 },
+      ]),
+      getExpensesByCategory: vi.fn().mockResolvedValue([expense('e3', 7)]),
+      getExpenseByPK: vi.fn().mockResolvedValue(expense('e4', 1)),
+    };
+    Object.assign(service, { expenseRepository: reads });
+  });
+
+  it('passes the query options through for all expenses', async () => {
+    const options = { limit: 5 };
+
+    await expect(service.getAllExpenses(options)).resolves.toEqual([expense('e1', 10)]);
+    expect(reads.getAllExpenses).toHaveBeenCalledWith(options);
+  });
+
+  it('parses the date range and totals the expenses of a period', async () => {
+    const result = await service.getExpensesByPeriod(
+      undefined,
+      '2026-04-01T00:00:00Z' as unknown as Date,
+      '2026-04-14T00:00:00Z' as unknown as Date,
+      ['sub-1']
+    );
+
+    expect(reads.getExpensesByPeriod).toHaveBeenCalledWith(
+      undefined,
+      new Date('2026-04-01T00:00:00Z'),
+      new Date('2026-04-14T00:00:00Z'),
+      ['sub-1']
+    );
+    expect(result.expensesTotal).toBe(30.5);
+    expect(result.expenses.map((e) => e.id)).toEqual(['e1', 'e2']);
+  });
+
+  it('passes an open range when no dates are given', async () => {
+    await service.getExpensesByPeriod('period-1');
+
+    expect(reads.getExpensesByPeriod).toHaveBeenCalledWith('period-1', undefined, undefined, undefined);
+  });
+
+  it('totals the grouped expenses of a period', async () => {
+    const result = await service.getExpensesGroupedExpenses(
+      undefined,
+      '2026-04-01T00:00:00Z' as unknown as Date,
+      '2026-04-14T00:00:00Z' as unknown as Date
+    );
+
+    expect(reads.getGroupedExpenses).toHaveBeenCalledWith(
+      undefined,
+      new Date('2026-04-01T00:00:00Z'),
+      new Date('2026-04-14T00:00:00Z')
+    );
+    expect(result.expensesTotal).toBe(15.25);
+    expect(result.expenses).toHaveLength(2);
+  });
+
+  it('groups by period without dates', async () => {
+    await service.getExpensesGroupedExpenses('period-1');
+
+    expect(reads.getGroupedExpenses).toHaveBeenCalledWith('period-1', undefined, undefined);
+  });
+
+  it('filters expenses by category, sub categories and card', async () => {
+    await expect(
+      service.getExpensesByCategory(
+        'period-1',
+        '2026-04-01T00:00:00Z' as unknown as Date,
+        '2026-04-14T00:00:00Z' as unknown as Date,
+        ['sub-1'],
+        'card-1'
+      )
+    ).resolves.toEqual([expense('e3', 7)]);
+    expect(reads.getExpensesByCategory).toHaveBeenCalledWith(
+      'period-1',
+      new Date('2026-04-01T00:00:00Z'),
+      new Date('2026-04-14T00:00:00Z'),
+      ['sub-1'],
+      'card-1'
+    );
+
+    await service.getExpensesByCategory('period-1');
+    expect(reads.getExpensesByCategory).toHaveBeenLastCalledWith(
+      'period-1',
+      undefined,
+      undefined,
+      undefined,
+      undefined
+    );
+  });
+
+  it('returns an expense by id', async () => {
+    await expect(service.getExpenseById('e4')).resolves.toEqual(expense('e4', 1));
+    expect(reads.getExpenseByPK).toHaveBeenCalledWith('e4');
+  });
+});
+
+describe('createExpense validation', () => {
+  const input = {
+    concept: 'Flights',
+    total: 100,
+    periodId: 'period-1',
+    payBefore: new Date('2026-04-02T00:00:00Z'),
+    categoryId: 'cat-1',
+    subCategoryId: 'sub-1',
+  };
+
+  it('rejects a concept longer than 100 characters', async () => {
+    await expect(service.createExpense({ ...input, concept: 'a'.repeat(101) })).rejects.toThrow(
+      'Concept lenght must be lower than 100'
+    );
+    expect(mockSequelize.transaction).not.toHaveBeenCalled();
+  });
+
+  it('requires payBefore to convert a foreign amount', async () => {
+    await expect(
+      service.createExpense({
+        ...input,
+        payBefore: undefined,
+        foreignAmount: { amount: 10, currency: CurrencyCode.MXN, fixedRate: false },
+      })
+    ).rejects.toMatchObject({ extensions: { code: 'VALIDATION_ERROR', argumentName: 'payBefore' } });
+    expect(mockSequelize.transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('book currency of a date', () => {
+  it('falls back to the user default when the date has no period', async () => {
+    const getPeriodBy = vi.fn().mockResolvedValue(null);
+    const getCurrencyByPeriod = vi.fn();
+    Object.assign(service, {
+      periodRepository: { getPeriodBy },
+      incomeRepository: { getCurrencyByPeriod },
+    });
+    const date = new Date('2026-05-04T00:00:00Z');
+
+    await expect(service['currencyFor']({ date })).resolves.toBe(CurrencyCode.USD);
+    expect(getPeriodBy).toHaveBeenCalledWith({ date });
+    expect(getCurrencyByPeriod).not.toHaveBeenCalled();
+  });
+
+  it('uses the user default when neither a period nor a date is known', async () => {
+    const getPeriodBy = vi.fn();
+    Object.assign(service, { periodRepository: { getPeriodBy } });
+
+    await expect(service['currencyFor']({})).resolves.toBe(CurrencyCode.USD);
+    expect(getPeriodBy).not.toHaveBeenCalled();
+  });
+});
+
+describe('updateExpense planning', () => {
+  const current = {
+    id: 'e-1',
+    total: 100,
+    payBefore: new Date('2026-04-02T00:00:00Z'),
+    goalRole: null,
+    subCategoryId: 'sub-1',
+    currency: CurrencyCode.USD,
+    originalCurrency: null,
+    periodId: 'period-1',
+  };
+  const changes = (input: Partial<ExpenseInput & { payBefore: Date }>) =>
+    service['changesLedgerAmount'](current as never, input);
+
+  it('throws when the expense does not exist', async () => {
+    Object.assign(service, { expenseRepository: { getExpenseState: vi.fn().mockResolvedValue(null) } });
+
+    await expect(service.planUpdate('missing', { concept: 'Rent' })).rejects.toThrow(
+      'Expense id not found'
+    );
+  });
+
+  it('treats a change of role, sub category or currency as a ledger change', () => {
+    expect(changes({ total: 100 })).toBe(false);
+    expect(changes({ goalRole: GoalRole.SPENDING })).toBe(true);
+    expect(changes({ subCategoryId: 'sub-2' })).toBe(true);
+    expect(changes({ currency: CurrencyCode.MXN })).toBe(true);
+    expect(changes({ goalRole: null, subCategoryId: 'sub-1', currency: CurrencyCode.USD })).toBe(false);
+  });
+
+  it('writes no foreign columns when a domestic expense is sent an explicit null', async () => {
+    await expect(
+      service['planForeignUpdate'](current as never, current.payBefore, 100, null)
+    ).resolves.toEqual({ patch: {}, keepStoredTotal: false });
+  });
+});
+
+describe('deleteExpense', () => {
+  const current = { id: 'e-1', total: 100 };
+  let getExpenseState: ReturnType<typeof vi.fn>;
+  let deleteExpense: ReturnType<typeof vi.fn>;
+  const restateExpenses = () =>
+    (service as unknown as { savingsService: { restateExpenses: ReturnType<typeof vi.fn> } })
+      .savingsService.restateExpenses;
+
+  beforeEach(() => {
+    getExpenseState = vi.fn().mockResolvedValue(current);
+    deleteExpense = vi.fn().mockResolvedValue(true);
+    Object.assign(service, { expenseRepository: { getExpenseState, deleteExpense } });
+  });
+
+  it('locks, deletes and restates the savings of the expense in one transaction', async () => {
+    await expect(service.deleteExpense('e-1')).resolves.toBe(true);
+
+    expect(getExpenseState).toHaveBeenCalledWith('e-1', { transaction: mockTransaction, lock: true });
+    expect(deleteExpense).toHaveBeenCalledWith('e-1', { transaction: mockTransaction });
+    expect(restateExpenses()).toHaveBeenCalledWith([current], mockTransaction);
+    expect(mockTransaction.commit).toHaveBeenCalledTimes(1);
+  });
+
+  it('restates nothing when the expense was already gone', async () => {
+    getExpenseState.mockResolvedValue(null);
+
+    await service.deleteExpense('e-1');
+
+    expect(restateExpenses()).toHaveBeenCalledWith([], mockTransaction);
+  });
+
+  it('rolls back and rethrows when the delete fails', async () => {
+    deleteExpense.mockRejectedValue(new Error('Expense not found'));
+
+    await expect(service.deleteExpense('e-1')).rejects.toThrow('Expense not found');
+
+    expect(mockTransaction.rollback).toHaveBeenCalledTimes(1);
+    expect(mockTransaction.commit).not.toHaveBeenCalled();
+    expect(restateExpenses()).not.toHaveBeenCalled();
+  });
+});
+

@@ -194,6 +194,19 @@ describe('createExpense with a foreign amount', () => {
     ).rejects.toMatchObject({ extensions: { argumentName: 'foreignAmount' } });
   });
 
+  it('rejects a foreign amount that converts to less than a cent', async () => {
+    await cacheRates({ '2026-04-03': 0.1 });
+    const periodId = await periodWithIncome('2026-04-03', MXN);
+
+    await expect(
+      create(periodId, '2026-04-03', { amount: 0.01, currency: USD, fixedRate: false })
+    ).rejects.toMatchObject({
+      message: 'foreignAmount converts to less than 0.01',
+      extensions: { code: 'VALIDATION_ERROR', argumentName: 'foreignAmount' },
+    });
+    expect(await Expense.count()).toBe(0);
+  });
+
   it('fails with EXCHANGE_RATE_UNAVAILABLE when no rate exists', async () => {
     fetchRates.mockRejectedValue(new Error('down'));
     const periodId = await periodWithIncome('2026-04-03', MXN);
@@ -496,6 +509,18 @@ describe('updateExpense and foreign amounts', () => {
       await expenses.updateExpense('e-1', { ...base, total: 1900, payBefore: day('2026-04-04') });
 
       expect(written(updateExpense)).toMatchObject({ total: 1900, exchangeRate: '19.0000000000' });
+    });
+
+    it('rejects a zero charged total with a VALIDATION_ERROR on total', async () => {
+      const { updateExpense } = stub(fixedExpense);
+
+      await expect(
+        expenses.updateExpense('e-1', { ...base, total: 0, payBefore: day('2026-04-04') })
+      ).rejects.toMatchObject({
+        message: 'total is required and must be positive when foreignAmount.fixedRate is true',
+        extensions: { code: 'VALIDATION_ERROR', argumentName: 'total' },
+      });
+      expect(updateExpense).not.toHaveBeenCalled();
     });
 
     it('switches back to a Banxico rate when fixedRate is turned off', async () => {
