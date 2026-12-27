@@ -135,7 +135,7 @@ describe('incomesWithExpenses query', () => {
     vi.mocked(IncomeService.prototype.getIncomeByPeriod).mockResolvedValue({
       incomes: [],
       incomesTotal: 20000,
-      incomesTotalByCurrency: [],
+      incomesTotalByCurrency: {},
     });
     vi.mocked(ExpensesService.prototype.getExpensesGroupedExpenses).mockResolvedValue({
       expenses: [{ date: '2026-03-15T00:00:00Z', expenses: [expenseDto()], total: 1234.5 }],

@@ -1,7 +1,6 @@
-import { Income } from '../../../../src/models/index.js';
-import { Period } from '../../../../src/models/periods.js';
 import { IncomeService } from '../../../../src/service/income-service.js';
 import { logger } from '../../../../src/logger.js';
+import { CurrencyCode } from '../../../../src/generated/graphql.js';
 import { execute, sequelizeClient, userId } from '../graphql-test-server.js';
 import { incomeDto } from '../fixtures.js';
 
@@ -43,27 +42,7 @@ describe('updateIncome mutation', () => {
   const UPDATE_MUTATION = `mutation Update($input: UpdateIncomeInput) { updateIncome(input: $input) { ${INCOME_FIELDS} } }`;
 
   const updatedIncome = () =>
-    Income.build(
-      {
-        id: 'income-1',
-        userId,
-        total: 21000,
-        currency: 'USD',
-        paymentDate: new Date('2026-03-10T00:00:00Z'),
-        comment: 'raise',
-        createdAt: new Date('2026-03-01T00:00:00Z'),
-        updatedAt: new Date('2026-03-02T00:00:00Z'),
-        period: {
-          id: 'period-1',
-          userId,
-          startDate: new Date('2026-03-01T00:00:00Z'),
-          endDate: new Date('2026-03-15T00:00:00Z'),
-          createdAt: new Date('2026-03-01T00:00:00Z'),
-          updatedAt: new Date('2026-03-01T00:00:00Z'),
-        },
-      },
-      { include: [{ model: Period, as: 'period' }] }
-    );
+    incomeDto({ total: 21000, currency: CurrencyCode.USD, comment: 'raise', paymentDate: new Date('2026-03-10T00:00:00Z') });
 
   it('maps incomeId to id and forwards the new values', async () => {
     vi.mocked(IncomeService.prototype.updateIncome).mockResolvedValue(updatedIncome());

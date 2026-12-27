@@ -1,12 +1,17 @@
+import { GraphQLError } from 'graphql';
 import { Card } from '../../../../src/models/index.js';
 import { logger } from '../../../../src/logger.js';
 import { CurrencyCode } from '../../../../src/generated/graphql.js';
+import { deleteElement, updateElement, validateId } from '../../../../src/utils/sequilize-utils.js';
 import { execute, userId } from '../graphql-test-server.js';
 
+vi.mock('../../../../src/utils/sequilize-utils.js');
 vi.mock('../../../../src/logger.js', () => ({ logger: { info: vi.fn(), error: vi.fn() } }));
 
 const buildCard = (currency: CurrencyCode | null = null) =>
   Card.build({ id: 'card-1', userId, bank: 'BBVA', alias: 'Main', isDebit: true, isDigital: false, currency });
+
+const notFound = () => new GraphQLError('Card id not found', { extensions: { code: 'NOT_FOUND' } });
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -54,29 +59,37 @@ describe('updateCard mutation', () => {
   const UPDATE_MUTATION = 'mutation Update($input: UpdateCardInput) { updateCard(input: $input) { id bank currency } }';
 
   it('updates the card scoped to the user and sets the currency when sent', async () => {
-    const update = vi.spyOn(Card, 'update').mockResolvedValue([1, [buildCard(CurrencyCode.USD)]]);
+    vi.mocked(updateElement).mockResolvedValue([buildCard(CurrencyCode.USD)]);
 
     const result = await execute(UPDATE_MUTATION, {
       input: { id: 'card-1', bank: 'BBVA', alias: 'Main', isDebit: true, isDigital: false, currency: 'USD' },
     });
 
-    expect(update).toHaveBeenCalledWith(
-      { bank: 'BBVA', alias: 'Main', isDebit: true, isDigital: false, currency: 'USD' },
-      { where: { id: 'card-1', userId }, returning: true }
-    );
+    expect(updateElement).toHaveBeenCalledWith(Card, userId, 'card-1', {
+      bank: 'BBVA',
+      alias: 'Main',
+      isDebit: true,
+      isDigital: false,
+      currency: 'USD',
+    });
     expect(result.data).toEqual({ updateCard: { id: 'card-1', bank: 'BBVA', currency: 'USD' } });
   });
 
   it('leaves the currency untouched when it is not sent', async () => {
-    const update = vi.spyOn(Card, 'update').mockResolvedValue([1, [buildCard()]]);
+    vi.mocked(updateElement).mockResolvedValue([buildCard()]);
 
     await execute(UPDATE_MUTATION, { input: { id: 'card-1', bank: 'BBVA' } });
 
-    expect(update.mock.calls[0][0]).toEqual({ bank: 'BBVA', alias: undefined, isDebit: undefined, isDigital: undefined });
+    expect(vi.mocked(updateElement).mock.calls[0][3]).toEqual({
+      bank: 'BBVA',
+      alias: undefined,
+      isDebit: undefined,
+      isDigital: undefined,
+    });
   });
 
-  it('returns NOT_FOUND when the card does not belong to the user', async () => {
-    vi.spyOn(Card, 'update').mockResolvedValue([0, []]);
+  it('surfaces NOT_FOUND when the card does not belong to the user', async () => {
+    vi.mocked(updateElement).mockRejectedValue(notFound());
 
     const result = await execute(UPDATE_MUTATION, { input: { id: 'other', bank: 'BBVA' } });
 
@@ -88,23 +101,22 @@ describe('deleteCard mutation', () => {
   const DELETE_MUTATION = 'mutation Delete($id: ID!) { deleteCard(id: $id) }';
 
   it('validates ownership and deletes the card', async () => {
-    const findOne = vi.spyOn(Card, 'findOne').mockResolvedValue(buildCard());
-    const destroy = vi.spyOn(Card, 'destroy').mockResolvedValue(1);
+    vi.mocked(validateId).mockResolvedValue(buildCard());
+    vi.mocked(deleteElement).mockResolvedValue(true);
 
     const result = await execute(DELETE_MUTATION, { id: 'card-1' });
 
-    expect(findOne).toHaveBeenCalledWith({ where: { userId, id: 'card-1' } });
-    expect(destroy).toHaveBeenCalledWith({ where: { id: 'card-1', userId } });
+    expect(validateId).toHaveBeenCalledWith(Card, userId, 'card-1');
+    expect(deleteElement).toHaveBeenCalledWith(Card, userId, 'card-1');
     expect(result.data).toEqual({ deleteCard: true });
   });
 
-  it('returns NOT_FOUND without deleting when the card does not belong to the user', async () => {
-    vi.spyOn(Card, 'findOne').mockResolvedValue(null);
-    const destroy = vi.spyOn(Card, 'destroy');
+  it('surfaces NOT_FOUND without deleting when the card does not belong to the user', async () => {
+    vi.mocked(validateId).mockRejectedValue(notFound());
 
     const result = await execute(DELETE_MUTATION, { id: 'other' });
 
-    expect(destroy).not.toHaveBeenCalled();
-    expect(result.errors?.[0].extensions).toMatchObject({ code: 'NOT_FOUND' });
+    expect(deleteElement).not.toHaveBeenCalled();
+    expect(result.errors?.[0]).toMatchObject({ path: ['deleteCard'], extensions: { code: 'NOT_FOUND' } });
   });
 });
