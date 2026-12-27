@@ -7,7 +7,7 @@ vi.mock('axios', () => ({ default: { create } }));
 
 import { fetchTodayUdiValue } from '../../../src/clients/banxico/udi-client.js';
 
-const clientConfigs = create.mock.calls.map(([config]) => config);
+const createCalls = create.mock.calls.map((args) => [...args]);
 
 const udiResponse = {
   bmx: { series: [{ datos: [{ fecha: '15/10/2026', dato: '8.512345' }] }] },
@@ -17,11 +17,15 @@ afterEach(() => vi.useRealTimers());
 
 describe('fetchTodayUdiValue', () => {
   it('creates a Banxico client for the UDI series', () => {
-    expect(clientConfigs).toEqual([{
-      baseURL: 'https://www.banxico.org.mx/SieAPIRest/service/v1/series//SP68257',
-      timeout: 5000,
-      headers: { 'Bmx-Token': process.env.BMX_TOKEN },
-    }]);
+    expect(createCalls).toEqual([
+      [
+        {
+          baseURL: 'https://www.banxico.org.mx/SieAPIRest/service/v1/series//SP68257',
+          timeout: 5000,
+          headers: { 'Bmx-Token': process.env.BMX_TOKEN },
+        },
+      ],
+    ]);
   });
 
   it('requests the value of the current UTC day and returns the response body', async () => {
