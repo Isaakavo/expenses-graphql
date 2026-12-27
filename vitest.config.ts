@@ -14,6 +14,12 @@ export default defineConfig({
       exclude: ['src/generated/**'],
       reporter: ['text-summary', 'json-summary', 'json'],
       reportOnFailure: true,
+      thresholds: {
+        lines: 100,
+        statements: 100,
+        branches: 100,
+        functions: 100,
+      },
     },
     alias: {
       '@/': new URL('./src/', import.meta.url).pathname, 
