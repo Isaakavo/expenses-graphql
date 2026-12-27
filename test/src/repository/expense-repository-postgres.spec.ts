@@ -209,6 +209,15 @@ describe.skipIf(!postgresUrl)('ExpenseRepository on Postgres', () => {
     });
   });
 
+  it('getExpensesByCategory filters by period, and only by user without period or full range', async () => {
+    await expense({ concept: 'a', periodId: periodA, payBefore: day('2026-10-01') });
+    await expense({ concept: 'b', periodId: periodB, payBefore: day('2026-10-02') });
+    await expense({ concept: 'other user', userId: userB, periodId: periodA });
+
+    expect(concepts(await repoA.getExpensesByCategory(periodA))).toEqual(['a']);
+    expect(concepts(await repoA.getExpensesByCategory(undefined, day('2026-10-01')))).toEqual(['b', 'a']);
+  });
+
   describe('getExpenseState', () => {
     it('reads its own row, locking it only when asked', async () => {
       const row = await expense({ concept: 'mine' });
