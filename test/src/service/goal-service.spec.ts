@@ -559,6 +559,35 @@ describe('GoalService', () => {
       expect(mockSavings.restateFor).toHaveBeenCalledWith([fund.id], '2026-12-01', expect.anything());
     });
 
+    it('restates the event fund from the earlier date when a reimbursement moves', async () => {
+      vi.mocked(mockRepo.getReimbursementByPk).mockResolvedValue({
+        id: 'r-1',
+        goalId: 'event-1',
+        amount: 600,
+        receivedOn: '2026-12-10',
+        comment: null,
+      });
+      vi.mocked(mockRepo.getGoalByPk).mockResolvedValue(event);
+      await service.updateReimbursement({ id: 'r-1', amount: 600, receivedOn: '2026-12-01' });
+      expect(mockRepo.getGoalByPk).toHaveBeenCalledWith('event-1', expect.anything());
+      expect(mockSavings.restateFor).toHaveBeenCalledWith([fund.id], '2026-12-01', expect.anything());
+    });
+
+    it('does not restate savings when the reimbursed event has no fund', async () => {
+      vi.mocked(mockRepo.getReimbursementByPk).mockResolvedValue({
+        id: 'r-1',
+        goalId: 'event-1',
+        amount: 600,
+        receivedOn: '2026-12-10',
+        comment: null,
+      });
+      vi.mocked(mockRepo.getGoalByPk).mockResolvedValue({ ...event, fund: null });
+      vi.mocked(mockRepo.deleteReimbursement).mockResolvedValue(true);
+      await expect(service.deleteReimbursement('r-1')).resolves.toBe(true);
+      expect(mockRepo.deleteReimbursement).toHaveBeenCalledWith('r-1', expect.anything());
+      expect(mockSavings.restateFor).not.toHaveBeenCalled();
+    });
+
     it('only adds reimbursements to events', async () => {
       vi.mocked(mockRepo.getGoalByPk).mockResolvedValue(goalDto);
       await expectCode(

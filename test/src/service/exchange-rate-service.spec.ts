@@ -117,6 +117,15 @@ describe('getRate', () => {
     expect(fetchRates).toHaveBeenCalledExactlyOnceWith('2026-10-03', '2026-10-13');
   });
 
+  it('starts the look-back at the floor when the requested date is right after it', async () => {
+    fetchRates.mockResolvedValue(fixed({ '2022-08-01': 19.9, '2022-08-03': 20.1 }));
+
+    const result = await service.getRate(USD, MXN, '2022-08-03');
+
+    expect(fetchRates).toHaveBeenCalledExactlyOnceWith('2022-08-01', '2022-08-03');
+    expect(result).toMatchObject({ rateDate: '2022-08-03', rate: 20.1, stale: false });
+  });
+
   it('does not fetch for dates in the future beyond today', async () => {
     await cache({ '2026-10-13': 18.6 });
 

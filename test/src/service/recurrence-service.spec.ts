@@ -272,6 +272,15 @@ describe('RecurrenceService.updateRecurrence', () => {
     await expect(service.updateRecurrence({ id: 'r1', count: 1 })).rejects.toThrow('count must be at least 2');
   });
 
+  it('appends after the latest date when an earlier occurrence was moved past a later one', async () => {
+    const { service, expensesService } = setup(seriesOf(['2026-05-20', '2026-05-10']));
+
+    await service.updateRecurrence({ id: 'r1', count: 4 });
+
+    const [, dates] = expensesService.planSeriesExtension.mock.calls[0];
+    expect(dates.map(iso)).toEqual(['2026-06-20', '2026-07-20']);
+  });
+
   it('appends expenses after the last one', async () => {
     const { service, expensesService } = setup();
 
