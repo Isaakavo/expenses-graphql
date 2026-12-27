@@ -7,10 +7,15 @@ import { GraphQLFormattedError } from 'graphql';
 import type { Context } from '../../../src/index.js';
 import type { Loaders } from '../../../src/loaders/index.js';
 import resolvers from '../../../src/resolvers/index.js';
+import { initModels } from '../../../src/models/init-models.js';
+import { associateModels } from '../../../src/models/associations.js';
 
 export const userId = 'user-1';
 
 export const sequelizeClient = new Sequelize({ dialect: 'postgres', logging: false });
+
+initModels(sequelizeClient);
+associateModels();
 
 const typeDefs = readFileSync(new URL('../../../schema.graphql', import.meta.url), {
   encoding: 'utf-8',
