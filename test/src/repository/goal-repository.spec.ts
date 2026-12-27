@@ -243,3 +243,38 @@ describe('GoalRepository', () => {
     });
   });
 });
+
+describe('GoalRepository.earliestActivity', () => {
+  it('returns null for a goal without expenses or reimbursements', async () => {
+    const goal = await repoA.createGoal(newGoal());
+
+    await expect(repoA.earliestActivity(goal.id)).resolves.toBeNull();
+  });
+
+  it('returns the earliest of the first expense and the first reimbursement of the user', async () => {
+    const goal = await repoA.createGoal(newGoal());
+    await newExpense(userA, goal.id, 'CONTRIBUTION', '2026-03-10');
+    await newExpense(userB, goal.id, 'CONTRIBUTION', '2026-01-02');
+    await repoA.addReimbursement(goal.id, { amount: 10, receivedOn: '2026-02-20', comment: null });
+
+    await expect(repoA.earliestActivity(goal.id)).resolves.toBe('2026-02-20');
+  });
+
+  it('uses the first expense when it comes before any reimbursement', async () => {
+    const goal = await repoA.createGoal(newGoal());
+    await newExpense(userA, goal.id, 'SPENDING', '2026-01-15');
+    await repoA.addReimbursement(goal.id, { amount: 10, receivedOn: '2026-02-20', comment: null });
+
+    await expect(repoA.earliestActivity(goal.id)).resolves.toBe('2026-01-15');
+  });
+});
+
+describe('GoalRepository.getReimbursementByPk', () => {
+  it('returns the reimbursement only to its owner', async () => {
+    const goal = await repoA.createGoal(newGoal());
+    const added = await repoA.addReimbursement(goal.id, { amount: 10, receivedOn: '2026-02-20', comment: null });
+
+    await expect(repoA.getReimbursementByPk(added.id)).resolves.toMatchObject({ id: added.id, amount: 10 });
+    await expect(repoB.getReimbursementByPk(added.id)).resolves.toBeNull();
+  });
+});
