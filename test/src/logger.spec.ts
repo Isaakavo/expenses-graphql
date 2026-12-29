@@ -51,9 +51,31 @@ describe('logger', () => {
     );
   });
 
-  it('skips the console when NODE_ENV is prod', async () => {
-    vi.stubEnv('NODE_ENV', 'prod');
+  it('keeps the console when NODE_ENV is production so Fly collects the logs', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
 
-    expect(await consoleTransports()).toEqual([]);
+    expect(await consoleTransports()).toHaveLength(1);
+  });
+
+  it('prints plain lines in production and colored lines elsewhere', async () => {
+    const renderedLine = async (nodeEnv: string) => {
+      vi.resetModules();
+      vi.stubEnv('NODE_ENV', nodeEnv);
+      const [transport] = await consoleTransports();
+      const info = transport.format.transform({
+        level: 'info',
+        message: 'hello %s',
+        [Symbol.for('level')]: 'info',
+        [Symbol.for('splat')]: ['world'],
+      });
+      return info && info[Symbol.for('message')];
+    };
+
+    const plain = await renderedLine('production');
+    const colored = await renderedLine('development');
+
+    expect(plain).toMatch(/^\[.+\] info: hello world$/);
+    expect(colored).toContain('\u001b[');
+    expect(colored).toMatch(/hello world$/);
   });
 });

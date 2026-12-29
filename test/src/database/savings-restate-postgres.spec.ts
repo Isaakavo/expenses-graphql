@@ -23,9 +23,10 @@ import { ExpensesService } from '../../../src/service/expenses-service.js';
 import { GoalService } from '../../../src/service/goal-service.js';
 import { RecurrenceService } from '../../../src/service/recurrence-service.js';
 import { SavingsService } from '../../../src/service/savings-service.js';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
-const dbName = 'savings_restate_test';
+const dbName = uniqueDbName('savings_restate_test');
 const userId = '11111111-1111-4111-8111-111111111111';
 const periodId = '00000000-0000-4000-8000-000000000001';
 const { MXN, USD } = CurrencyCode;

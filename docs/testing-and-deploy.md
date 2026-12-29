@@ -13,7 +13,8 @@ pnpm vitest run --coverage   # What CI runs; writes coverage/ (gitignored)
 - Specs live in `test/src/`, mirroring `src/` (`*.spec.ts`)
 - `vitest.config.ts` pins `TZ=UTC`, the time zone of CI and Fly, so date specs pass on any machine.
 - `test/src/database/*-migration.spec.ts` and `*-postgres.spec.ts` run against a real Postgres and are skipped unless
-  `CURRENCY_MIGRATION_TEST_URL` is set (CI sets it with a `postgres:16` service). Every new migration gets one.
+  `CURRENCY_MIGRATION_TEST_URL` is set (CI sets it with a `postgres:16` service). Every new migration gets one. Name its database with
+  `uniqueDbName()` from `test/src/repository/postgres-test-db.ts`, so parallel runs on one server never collide.
 - CI posts the coverage of `src/` (minus `src/generated/`) as a PR comment, and `pnpm vitest run --coverage` fails
   below 100% lines, statements, branches or functions (`vitest.config.ts`). Every new line and branch comes with a
   test. Run it with `CURRENCY_MIGRATION_TEST_URL` set: without it the Postgres specs skip and coverage drops.

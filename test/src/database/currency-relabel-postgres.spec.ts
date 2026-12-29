@@ -5,10 +5,11 @@ import { Category, Income, SubCategory } from '../../../src/models/index.js';
 import { CurrencyCode, FixedExpenseFrequency } from '../../../src/generated/graphql.js';
 import { ExpensesService } from '../../../src/service/expenses-service.js';
 import { IncomeService } from '../../../src/service/income-service.js';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 // Needs a Postgres server; set CURRENCY_MIGRATION_TEST_URL=postgres://user:pw@host:port/postgres
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
-const dbName = 'currency_relabel_test';
+const dbName = uniqueDbName('currency_relabel_test');
 const userId = '11111111-1111-4111-8111-111111111111';
 const { MXN, USD } = CurrencyCode;
 

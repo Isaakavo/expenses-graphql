@@ -3,9 +3,10 @@ import { initModels } from '../../../src/models/init-models.js';
 import { SavingsFund } from '../../../src/models/index.js';
 import { CurrencyCode } from '../../../src/generated/graphql.js';
 import { SavingsFundRepository } from '../../../src/repository/savings-fund-repository.js';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
-const dbName = 'savings_fund_test';
+const dbName = uniqueDbName('savings_fund_test');
 const userId = '11111111-1111-4111-8111-111111111111';
 
 describe.skipIf(!url)('savings fund on Postgres', () => {

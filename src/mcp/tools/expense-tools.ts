@@ -21,7 +21,7 @@ export function registerExpenseTools(server: McpServer, userId: string) {
     { description: 'List all expenses for the user' },
     async () => {
       try {
-        const service = new ExpensesService(userId);
+        const service = new ExpensesService(userId, sequelizeClient);
         const expenses = await service.getAllExpenses();
         return textResponse(expenses.map((e) => adaptExpensesDTOInput(e)));
       } catch (error) {
@@ -38,7 +38,7 @@ export function registerExpenseTools(server: McpServer, userId: string) {
     },
     async ({ expenseId }) => {
       try {
-        const service = new ExpensesService(userId);
+        const service = new ExpensesService(userId, sequelizeClient);
         const expense = await service.getExpenseById(expenseId);
         if (!expense) return errorResponse('Expense not found');
         return textResponse(adaptExpensesDTOInput(expense));

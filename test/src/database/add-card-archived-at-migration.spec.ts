@@ -1,11 +1,12 @@
 import { createRequire } from 'module';
 import { Sequelize } from 'sequelize';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
 const migration = createRequire(import.meta.url)(
   '../../../migrations/20261229000000-add-card-archived-at.cjs'
 );
-const dbName = 'card_archived_at_migration_test';
+const dbName = uniqueDbName('card_archived_at_migration_test');
 
 describe.skipIf(!url)('add-card-archived-at migration', () => {
   let admin: Sequelize;

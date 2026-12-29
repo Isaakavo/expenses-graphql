@@ -1,11 +1,12 @@
 import { createRequire } from 'module';
 import { Sequelize } from 'sequelize';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
 const migration = createRequire(import.meta.url)(
   '../../../migrations/20261102000000-add-expense-recurrences.cjs'
 );
-const dbName = 'expense_recurrences_migration_test';
+const dbName = uniqueDbName('expense_recurrences_migration_test');
 
 describe.skipIf(!url)('add-expense-recurrences migration', () => {
   let admin: Sequelize;

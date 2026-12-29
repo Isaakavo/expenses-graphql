@@ -7,10 +7,11 @@ import { ExchangeRateRepository } from '../../../src/repository/exchange-rate-re
 import { ExchangeRateService } from '../../../src/service/exchange-rate-service.js';
 import { GoalService } from '../../../src/service/goal-service.js';
 import { UserSettingsRepository } from '../../../src/repository/user-settings-repository.js';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 // Needs a Postgres server; set CURRENCY_MIGRATION_TEST_URL=postgres://user:pw@host:port/postgres
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
-const dbName = 'goal_currency_test';
+const dbName = uniqueDbName('goal_currency_test');
 const userId = '11111111-1111-4111-8111-111111111111';
 const otherUserId = '22222222-2222-4222-8222-222222222222';
 const NOW = new Date('2026-10-13T18:00:00Z');

@@ -1,9 +1,10 @@
 import { createRequire } from 'module';
 import { Sequelize } from 'sequelize';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
 const migration = createRequire(import.meta.url)('../../../migrations/20261227000001-budget-unbudgeted-categories.cjs');
-const dbName = 'budget_unbudgeted_categories_migration_test';
+const dbName = uniqueDbName('budget_unbudgeted_categories_migration_test');
 const userId = '11111111-1111-4111-8111-111111111111';
 const firstIncome = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const secondIncome = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';

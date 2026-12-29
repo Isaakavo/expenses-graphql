@@ -1,9 +1,10 @@
 import { createRequire } from 'module';
 import { Sequelize } from 'sequelize';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
 const migration = createRequire(import.meta.url)('../../../migrations/20261227000000-reorganize-categories.cjs');
-const dbName = 'reorganize_categories_migration_test';
+const dbName = uniqueDbName('reorganize_categories_migration_test');
 const userId = '11111111-1111-4111-8111-111111111111';
 
 const originalTree: Record<string, string[]> = {

@@ -21,9 +21,10 @@ import { ExchangeRateRepository } from '../../../src/repository/exchange-rate-re
 import { ExchangeRateService } from '../../../src/service/exchange-rate-service.js';
 import { SavingsService } from '../../../src/service/savings-service.js';
 import { SavingsMovementDTO } from '../../../src/dto/index.js';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
-const dbName = 'savings_ledger_test';
+const dbName = uniqueDbName('savings_ledger_test');
 const userId = '11111111-1111-4111-8111-111111111111';
 const otherUserId = '22222222-2222-4222-8222-222222222222';
 const periodId = '00000000-0000-4000-8000-000000000001';
