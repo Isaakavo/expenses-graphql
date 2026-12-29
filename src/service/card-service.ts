@@ -96,11 +96,15 @@ export class CardService {
   }
 
   async delete(id: string): Promise<boolean> {
-    await this.get(id);
-    if ((await this.cardRepository.countExpenses(id)) > 0) {
-      throw hasExpenses();
-    }
-    await this.cardRepository.delete(id);
+    await this.cardRepository.transaction(async (transaction) => {
+      if (!(await this.cardRepository.lock(id, transaction))) {
+        throw notFound();
+      }
+      if ((await this.cardRepository.countExpenses(id, transaction)) > 0) {
+        throw hasExpenses();
+      }
+      await this.cardRepository.delete(id, transaction);
+    });
     logger.info(`Deleted card ${id}`);
     return true;
   }

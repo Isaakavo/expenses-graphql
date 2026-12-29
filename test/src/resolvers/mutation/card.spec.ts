@@ -179,6 +179,16 @@ describe('card archive', () => {
     await expect(goal.reload()).resolves.toMatchObject({ defaultCardId: null });
   });
 
+  it('reports an archived card on its expenses', async () => {
+    const card = await seed();
+    await seedExpense(card.id);
+    await execute(ARCHIVE, { id: card.id });
+
+    const result = await execute('{ allExpenses { card { archived } } }');
+
+    expect(result.data).toEqual({ allExpenses: [{ card: { archived: true } }] });
+  });
+
   it('keeps the first archive date', async () => {
     const card = await seed();
     await execute(ARCHIVE, { id: card.id });

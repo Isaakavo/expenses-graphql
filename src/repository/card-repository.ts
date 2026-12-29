@@ -1,3 +1,4 @@
+import { Transaction } from 'sequelize';
 import { Card } from '../models/card.js';
 import { Expense } from '../models/expense.js';
 import { Goal } from '../models/goal.js';
@@ -31,15 +32,27 @@ export class CardRepository {
     return (await Card.count({ where: { id, userId: this.userId } })) > 0;
   }
 
-  async countExpenses(id: string): Promise<number> {
-    return Expense.count({ where: { cardId: id, userId: this.userId } });
+  async transaction<T>(work: (transaction: Transaction) => Promise<T>): Promise<T> {
+    return Card.sequelize.transaction(work);
+  }
+
+  async lock(id: string, transaction: Transaction): Promise<Card | null> {
+    return Card.findOne({
+      where: { id, userId: this.userId },
+      transaction,
+      lock: Transaction.LOCK.UPDATE,
+    });
+  }
+
+  async countExpenses(id: string, transaction?: Transaction): Promise<number> {
+    return Expense.count({ where: { cardId: id, userId: this.userId }, transaction });
   }
 
   async clearGoalDefault(id: string): Promise<void> {
     await Goal.update({ defaultCardId: null }, { where: { defaultCardId: id, userId: this.userId } });
   }
 
-  async delete(id: string): Promise<number> {
-    return Card.destroy({ where: { id, userId: this.userId } });
+  async delete(id: string, transaction?: Transaction): Promise<number> {
+    return Card.destroy({ where: { id, userId: this.userId }, transaction });
   }
 }

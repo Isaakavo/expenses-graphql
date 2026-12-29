@@ -127,7 +127,7 @@ export function adaptExpensesDTOInput(x: ExpenseDTO): GraphqlExpense {
       comment: x?.comments,
       createdAt: formatInTimeZone(x?.createdAt, 'UTC', 'dd MMM yyyy'),
       updatedAt: x?.updatedAt,
-      card: x?.card ? adaptCardDTO(x.card) : null,
+      card: x?.card ?? null,
       category: adaptCategoryDTO(x.category),
       subCategory: adaptCategoryDTO(x.category.subCategories[0]),
     };
