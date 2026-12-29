@@ -20,10 +20,11 @@ const paymentNotFound = () =>
   });
 
 const assertPaymentAmount = (amount: number) => {
-  if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e10) {
+  const rounded = Number(amount.toFixed(2));
+  if (!Number.isFinite(amount) || rounded <= 0 || rounded >= 1e10) {
     throw validationError('amount must be greater than zero', 'amount');
   }
-  return amount.toFixed(2);
+  return rounded.toFixed(2);
 };
 
 const normalizeComment = (comment?: string | null) => {

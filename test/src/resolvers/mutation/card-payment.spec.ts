@@ -46,6 +46,7 @@ describe('recordCardPayment mutation', () => {
   it.each([
     ['amount', { amount: 0, paidOn: '2026-12-15' }],
     ['amount', { amount: -5, paidOn: '2026-12-15' }],
+    ['amount', { amount: 0.004, paidOn: '2026-12-15' }],
     ['paidOn', { amount: 5, paidOn: '15/12/2026' }],
     ['comment', { amount: 5, paidOn: '2026-12-15', comment: 'a'.repeat(256) }],
   ])('rejects an invalid %s', async (argumentName, input) => {

@@ -39,6 +39,9 @@ module.exports = {
   },
 
   down: async (queryInterface) => {
-    await queryInterface.dropTable('card_payments');
+    await queryInterface.sequelize.transaction(async (transaction) => {
+      await queryInterface.sequelize.query('SET LOCAL lock_timeout = \'5s\'', { transaction });
+      await queryInterface.dropTable('card_payments', { transaction });
+    });
   },
 };
