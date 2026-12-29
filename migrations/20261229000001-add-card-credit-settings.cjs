@@ -46,6 +46,7 @@ module.exports = {
 
   down: async (queryInterface) => {
     await queryInterface.sequelize.transaction(async (transaction) => {
+      await queryInterface.sequelize.query('SET LOCAL lock_timeout = \'5s\'', { transaction });
       await queryInterface.sequelize.query(
         `ALTER TABLE "Cards"
            DROP CONSTRAINT IF EXISTS cards_payment_mode_check,

@@ -286,6 +286,7 @@ describe('setCardCreditSettings mutation', () => {
     ['statementDay', { paymentMode: 'FORTNIGHTLY', statementDay: 10 }],
     ['paymentDueDay', { paymentMode: 'FORTNIGHTLY', paymentDueDay: 10 }],
     ['creditLimit', { paymentMode: 'FORTNIGHTLY', creditLimit: 0 }],
+    ['creditLimit', { paymentMode: 'FORTNIGHTLY', creditLimit: 0.004 }],
     ['openingBalance', { paymentMode: 'FORTNIGHTLY', openingBalance: -1 }],
     ['balanceSince', { paymentMode: 'FORTNIGHTLY', balanceSince: '2026-02-30' }],
   ])('rejects an invalid %s', async (argumentName, input) => {

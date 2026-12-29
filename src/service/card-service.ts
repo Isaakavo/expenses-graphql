@@ -54,10 +54,11 @@ const assertAbsent = (value: number | null | undefined, argumentName: string) =>
 };
 
 const assertAmount = (value: number, argumentName: string, { allowZero }: { allowZero: boolean }) => {
-  if (!Number.isFinite(value) || value < 0 || (!allowZero && value === 0) || value >= 1e10) {
+  const rounded = Number(value.toFixed(2));
+  if (!Number.isFinite(value) || rounded < 0 || (!allowZero && rounded === 0) || rounded >= 1e10) {
     throw validationError(`${argumentName} must be ${allowZero ? 'zero or more' : 'greater than zero'}`, argumentName);
   }
-  return value.toFixed(2);
+  return rounded.toFixed(2);
 };
 
 const statementDays = ({ paymentMode, statementDay, paymentDueDay }: CardCreditSettingsInput) => {

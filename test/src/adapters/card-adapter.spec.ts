@@ -33,4 +33,10 @@ describe('adaptCardDTO', () => {
       balanceSince: '2026-12-01',
     });
   });
+
+  it('reads a missing prior debt as zero', () => {
+    const row = { ...cardDto(), paymentMode: CardPaymentMode.FORTNIGHTLY, openingBalance: null, balanceSince: '2026-12-01' };
+
+    expect(adaptCardDTO(row).creditSettings).toMatchObject({ openingBalance: '$0.00', creditLimit: null });
+  });
 });
