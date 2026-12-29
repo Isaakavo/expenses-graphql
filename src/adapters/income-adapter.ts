@@ -1,5 +1,4 @@
 import { formatInTimeZone } from 'date-fns-tz';
-import { Card } from 'models/card.js';
 import {
   Expense as GraphqlExpense,
   ForeignAmount,
@@ -81,7 +80,7 @@ export function adaptExpenses(x: Expense): GraphqlExpense {
       createdAt: formatInTimeZone(x.createdAt, 'UTC', 'dd MMMM'),
       updatedAt: x.updatedAt,
       card: expenseWithCategory.card
-        ? adaptCard(expenseWithCategory.card)
+        ? adaptCardDTO(expenseWithCategory.card)
         : null,
       category: {
         id: expenseWithCategory.sub_category.category.id,
@@ -134,22 +133,6 @@ export function adaptExpensesDTOInput(x: ExpenseDTO): GraphqlExpense {
     };
   } catch (error) {
     logger.error(error.message);
-  }
-}
-
-export function adaptCard(card: Card) {
-  try {
-    return {
-      id: card.id.toString(),
-      userId: card.userId,
-      alias: card.alias,
-      bank: card.bank,
-      isDigital: card.isDigital,
-      isDebit: card.isDebit,
-      currency: card.currency ?? null,
-    };
-  } catch (error) {
-    logger.error(error);
   }
 }
 

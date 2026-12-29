@@ -131,6 +131,7 @@ export type CloseGoalInput = {
 export type CreateCardInput = {
   alias?: InputMaybe<Scalars['String']['input']>;
   bank: Scalars['String']['input'];
+  currency?: InputMaybe<CurrencyCode>;
   isDebit?: InputMaybe<Scalars['Boolean']['input']>;
   isDigital?: InputMaybe<Scalars['Boolean']['input']>;
 };

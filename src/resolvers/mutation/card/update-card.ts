@@ -1,25 +1,9 @@
-import { adaptCard } from '../../../adapters/index.js';
+import { adaptCardDTO } from '../../../adapters/card-adapter.js';
 import { MutationResolvers } from '../../../generated/graphql.js';
-import { Card } from '../../../models/index.js';
-import { updateElement } from '../../../utils/sequilize-utils.js';
+import { CardService } from '../../../service/card-service.js';
 
 export const updateCard: MutationResolvers['updateCard'] = async (
   _,
-  { input },
-  context
-) => {
-  const {
-    user: { userId },
-  } = context;
-  const { bank, id, alias, isDebit, isDigital, currency } = input;
-
-  const updatedCard = await updateElement(Card, userId, id, {
-    bank,
-    alias,
-    isDebit,
-    isDigital,
-    ...(currency && { currency }),
-  });
-
-  return adaptCard(updatedCard[0] as Card);
-};
+  { input: { id, ...fields } },
+  { user: { userId } }
+) => adaptCardDTO(await new CardService(userId).update(id, fields));

@@ -1,6 +1,6 @@
-import { CardDTO } from '../dto';
+import { CardDTO } from '../dto/card-dto.js';
 
-export const adaptCardDTO = (card): CardDTO => {
+export const adaptCardDTO = (card: CardDTO): CardDTO => {
   return {
     id: card.id,
     userId: card.userId,
