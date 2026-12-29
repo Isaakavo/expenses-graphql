@@ -1,5 +1,16 @@
 import { createLogger, format, transports } from 'winston';
 
+const { printf, combine, colorize, timestamp, splat } = format;
+
+const lineFormat = printf(({ level, message, timestamp }) => {
+  return `[${timestamp}] ${level}: ${message}`;
+});
+
+const consoleFormat =
+  process.env.NODE_ENV === 'production'
+    ? combine(timestamp(), splat(), lineFormat)
+    : combine(colorize(), timestamp(), splat(), lineFormat);
+
 export const logger = createLogger({
   level: 'info',
   format: format.splat(),
@@ -7,20 +18,11 @@ export const logger = createLogger({
   transports: [
     new transports.File({ filename: 'error.log', level: 'error' }),
     new transports.File({ filename: 'combined.log' }),
-  ],
-});
-
-if (process.env.NODE_ENV !== 'prod') {
-  const { printf, combine, colorize, timestamp, splat } = format;
-  const customFormat = printf(({ level, message, timestamp }) => {
-    return `[${timestamp}] ${level}: ${message}`;
-  });
-  logger.add(
     new transports.Console({
-      format: combine(colorize(), timestamp(), splat(), customFormat),
+      format: consoleFormat,
       stderrLevels: process.env.MCP_USER_ID
         ? ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly']
         : [],
-    })
-  );
-}
+    }),
+  ],
+});

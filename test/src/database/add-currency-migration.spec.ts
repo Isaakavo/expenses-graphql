@@ -1,12 +1,13 @@
 import { createRequire } from 'module';
 import { Sequelize } from 'sequelize';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 // Needs a Postgres server; set CURRENCY_MIGRATION_TEST_URL=postgres://user:pw@host:port/postgres
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
 const migration = createRequire(import.meta.url)(
   '../../../migrations/20261012000000-add-currency.cjs'
 );
-const dbName = 'currency_migration_test';
+const dbName = uniqueDbName('currency_migration_test');
 
 const periodUsd = '00000000-0000-4000-8000-000000000001';
 const periodMxn = '00000000-0000-4000-8000-000000000002';

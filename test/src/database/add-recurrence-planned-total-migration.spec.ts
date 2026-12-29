@@ -1,11 +1,12 @@
 import { createRequire } from 'module';
 import { Sequelize } from 'sequelize';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
 const migration = createRequire(import.meta.url)(
   '../../../migrations/20261123000000-add-recurrence-planned-total.cjs'
 );
-const dbName = 'recurrence_planned_total_migration_test';
+const dbName = uniqueDbName('recurrence_planned_total_migration_test');
 
 describe.skipIf(!url)('add-recurrence-planned-total migration', () => {
   let admin: Sequelize;

@@ -1,12 +1,13 @@
 import { createRequire } from 'module';
 import { Sequelize } from 'sequelize';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 // Needs a Postgres server; set CURRENCY_MIGRATION_TEST_URL=postgres://user:pw@host:port/postgres
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
 const migration = createRequire(import.meta.url)(
   '../../../migrations/20261014000000-add-foreign-amount.cjs'
 );
-const dbName = 'foreign_amount_migration_test';
+const dbName = uniqueDbName('foreign_amount_migration_test');
 
 describe.skipIf(!url)('add-foreign-amount migration', () => {
   let admin: Sequelize;

@@ -1,11 +1,12 @@
 import { createRequire } from 'module';
 import { Sequelize } from 'sequelize';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
 const migration = createRequire(import.meta.url)(
   '../../../migrations/20261112000000-add-stadium-category.cjs'
 );
-const dbName = 'stadium_category_migration_test';
+const dbName = uniqueDbName('stadium_category_migration_test');
 const fullUser = '11111111-1111-4111-8111-111111111111';
 const roomyUser = '22222222-2222-4222-8222-222222222222';
 const nearlyFullUser = '33333333-3333-4333-8333-333333333333';

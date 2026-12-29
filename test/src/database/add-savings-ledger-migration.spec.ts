@@ -1,11 +1,12 @@
 import { createRequire } from 'module';
 import { Sequelize } from 'sequelize';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
 const migration = createRequire(import.meta.url)(
   '../../../migrations/20261205000000-add-savings-ledger.cjs'
 );
-const dbName = 'savings_ledger_migration_test';
+const dbName = uniqueDbName('savings_ledger_migration_test');
 const userId = '11111111-1111-4111-8111-111111111111';
 const otherUserId = '22222222-2222-4222-8222-222222222222';
 

@@ -1,10 +1,11 @@
 import { Sequelize } from 'sequelize';
 import { initModels } from '../../../src/models/init-models.js';
 import { ExchangeRateRepository } from '../../../src/repository/exchange-rate-repository.js';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 // Needs a Postgres server; set CURRENCY_MIGRATION_TEST_URL=postgres://user:pw@host:port/postgres
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
-const dbName = 'exchange_rates_test';
+const dbName = uniqueDbName('exchange_rates_test');
 
 const row = (rateDate: string, rate: number, source = 'BANXICO_FIX') => ({
   base: 'USD',

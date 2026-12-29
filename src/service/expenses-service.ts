@@ -137,7 +137,7 @@ export class ExpensesService {
   userId: string;
   sequelize: Sequelize;
 
-  constructor(userId: string, sequelize?: Sequelize) {
+  constructor(userId: string, sequelize: Sequelize) {
     this.cardRepository = new CardRepository(userId);
     this.expenseRepository = new ExpenseRepository(userId, sequelize);
     this.periodRepository = new PeriodRepository(userId, sequelize);

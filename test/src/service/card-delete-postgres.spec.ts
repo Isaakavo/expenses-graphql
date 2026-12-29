@@ -5,11 +5,12 @@ import { Card, Category, Expense, SubCategory } from '../../../src/models/index.
 import { Period } from '../../../src/models/periods.js';
 import { CurrencyCode } from '../../../src/generated/graphql.js';
 import { CardService } from '../../../src/service/card-service.js';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 vi.mock('../../../src/logger.js', () => ({ logger: { info: vi.fn(), error: vi.fn() } }));
 
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
-const dbName = 'card_delete_postgres_test';
+const dbName = uniqueDbName('card_delete_postgres_test');
 const userId = '11111111-1111-4111-8111-111111111111';
 
 describe.skipIf(!url)('card delete against a concurrent expense', () => {

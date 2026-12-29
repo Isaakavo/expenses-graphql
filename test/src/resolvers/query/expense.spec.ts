@@ -46,7 +46,7 @@ describe('allExpenses query', () => {
 
     const result = await execute(`{ allExpenses { ${EXPENSE_FIELDS} } }`);
 
-    expect(ExpensesService).toHaveBeenCalledWith(userId);
+    expect(ExpensesService).toHaveBeenCalledWith(userId, sequelizeClient);
     expect(ExpensesService.prototype.getAllExpenses).toHaveBeenCalledWith();
     expect(result.data).toEqual({ allExpenses: [adaptedExpense] });
   });

@@ -1,12 +1,13 @@
 import { createRequire } from 'module';
 import { Sequelize } from 'sequelize';
+import { uniqueDbName } from '../repository/postgres-test-db.js';
 
 // Needs a Postgres server; set CURRENCY_MIGRATION_TEST_URL=postgres://user:pw@host:port/postgres
 const url = process.env.CURRENCY_MIGRATION_TEST_URL;
 const migration = createRequire(import.meta.url)(
   '../../../migrations/20261015000000-add-goal-currency.cjs'
 );
-const dbName = 'goal_currency_migration_test';
+const dbName = uniqueDbName('goal_currency_migration_test');
 
 describe.skipIf(!url)('add-goal-currency migration', () => {
   let admin: Sequelize;

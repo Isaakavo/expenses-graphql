@@ -1,10 +1,15 @@
+import { randomUUID } from 'crypto';
 import { Sequelize } from 'sequelize';
 import { associateModels } from '../../../src/models/associations.js';
 import { initModels } from '../../../src/models/init-models.js';
 
 export const postgresUrl = process.env.CURRENCY_MIGRATION_TEST_URL;
 
-export const usePostgresModels = (dbName: string) => {
+export const uniqueDbName = (prefix: string) =>
+  `${prefix}_${randomUUID().replace(/-/g, '').slice(0, 12)}`;
+
+export const usePostgresModels = (prefix: string) => {
+  const dbName = uniqueDbName(prefix);
   const handle: { db?: Sequelize } = {};
   let admin: Sequelize;
 

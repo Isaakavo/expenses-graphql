@@ -77,7 +77,7 @@ describe('list-expenses', () => {
 
     const result = await client.callTool({ name: 'list-expenses' });
 
-    expect(ExpensesService).toHaveBeenCalledWith(userId);
+    expect(ExpensesService).toHaveBeenCalledWith(userId, sequelizeClient);
     expect(resultJson(result)).toEqual([
       { id: 'e1', adapted: 'expense' },
       { id: 'e2', adapted: 'expense' },
@@ -102,7 +102,7 @@ describe('get-expense', () => {
 
     const result = await client.callTool({ name: 'get-expense', arguments: { expenseId: 'e1' } });
 
-    expect(ExpensesService).toHaveBeenCalledWith(userId);
+    expect(ExpensesService).toHaveBeenCalledWith(userId, sequelizeClient);
     expect(service.getExpenseById).toHaveBeenCalledWith('e1');
     expect(resultJson(result)).toEqual({ id: 'e1', adapted: 'expense' });
   });

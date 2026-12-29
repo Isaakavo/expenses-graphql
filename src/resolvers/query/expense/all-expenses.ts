@@ -11,9 +11,10 @@ export const allExpenses: QueryResolvers['allExpenses'] = async (
 ) => {
   const {
     user: { userId },
+    sequelizeClient,
   } = context;
 
-  const service = new ExpensesService(userId);
+  const service = new ExpensesService(userId, sequelizeClient);
 
   const expenses = await service.getAllExpenses();
 
