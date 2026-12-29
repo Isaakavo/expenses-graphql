@@ -1,5 +1,7 @@
 import { addMonths } from 'date-fns';
 import { CardPaymentMode, CurrencyCode } from '../generated/graphql.js';
+import { CardCharge } from '../repository/card-repository.js';
+import { isoDay } from './iso-date.js';
 import { dayOfMonth, monthOf } from './date-utils.js';
 import { AMOUNT_SCALE, parseDecimal } from './decimal.js';
 
@@ -54,6 +56,14 @@ export type CardBalanceCents<P extends BalancePayment = BalancePayment> = {
 const toCents = (amount: string | null) => (amount == null ? 0 : Number(parseDecimal(amount, AMOUNT_SCALE)));
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
+
+export const toBalanceCharge = (charge: CardCharge): BalanceCharge => ({
+  day: isoDay(new Date(charge.payBefore)),
+  total: String(charge.total),
+  currency: charge.currency,
+  originalTotal: charge.originalTotal == null ? null : String(charge.originalTotal),
+  originalCurrency: charge.originalCurrency,
+});
 
 const chargeInCardCurrency = (charge: BalanceCharge, currency: CurrencyCode): number | null => {
   if (charge.originalCurrency === currency && charge.originalTotal != null) {

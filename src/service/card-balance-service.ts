@@ -3,23 +3,15 @@ import { CurrencyCode } from '../generated/graphql.js';
 import { Card } from '../models/card.js';
 import { CardPayment } from '../models/card-payment.js';
 import { CardPaymentRepository } from '../repository/card-payment-repository.js';
-import { CardCharge, CardRepository } from '../repository/card-repository.js';
-import { BalanceCharge, CardBalanceCents, cardBalance } from '../utils/card-balance.js';
-import { assertIsoDate, isoDay } from '../utils/iso-date.js';
+import { CardRepository } from '../repository/card-repository.js';
+import { CardBalanceCents, cardBalance, toBalanceCharge } from '../utils/card-balance.js';
+import { assertIsoDate } from '../utils/iso-date.js';
 import { UserSettingsService } from './user-settings-service.js';
 
 export type CardBalanceResult = CardBalanceCents<CardPayment> & {
   card: Card;
   currency: CurrencyCode;
 };
-
-const toBalanceCharge = (charge: CardCharge): BalanceCharge => ({
-  day: isoDay(new Date(charge.payBefore)),
-  total: String(charge.total),
-  currency: charge.currency,
-  originalTotal: charge.originalTotal == null ? null : String(charge.originalTotal),
-  originalCurrency: charge.originalCurrency,
-});
 
 export class CardBalanceService {
   private cardRepository: CardRepository;
