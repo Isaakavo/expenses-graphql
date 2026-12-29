@@ -1,61 +1,37 @@
 import { Card } from '../../../src/models/card.js';
 import { CardRepository } from '../../../src/repository/card-repository.js';
-import { logger } from '../../../src/logger.js';
 import { useSqliteModels } from './sqlite-test-db.js';
 
-vi.mock('../../../src/logger.js', () => ({
-  logger: { info: vi.fn(), error: vi.fn() },
-}));
+const owner = new CardRepository('user-a');
+const stranger = new CardRepository('user-b');
 
-const userA = 'user-a';
-const userB = 'user-b';
-
-describe('CardRepository.findCardByUserId', () => {
+describe('CardRepository', () => {
   useSqliteModels();
-  const repository = new CardRepository();
 
-  afterEach(() => vi.restoreAllMocks());
+  const createCard = (bank = 'BBVA') => owner.create({ bank, isDebit: true, isDigital: false });
 
-  it('finds the card only for its owner', async () => {
-    const card = await Card.create({ userId: userA, bank: 'BBVA', alias: 'Main', isDebit: true, isDigital: false });
+  it('lists only the cards of the user, oldest first', async () => {
+    await createCard('BBVA');
+    await createCard('Nu');
 
-    await expect(repository.findCardByUserId(userA, card.id)).resolves.toMatchObject({
-      id: card.id,
-      userId: userA,
-      bank: 'BBVA',
-    });
-    await expect(repository.findCardByUserId(userB, card.id)).resolves.toBeNull();
+    expect((await owner.list()).map((card) => card.bank)).toEqual(['BBVA', 'Nu']);
+    await expect(stranger.list()).resolves.toEqual([]);
   });
 
-  it('applies the extra filter without letting it override the id or the user', async () => {
-    const card = await Card.create({ userId: userA, bank: 'BBVA', isDebit: false, isDigital: true });
+  it('finds and owns a card only for its owner', async () => {
+    const card = await createCard();
 
-    await expect(
-      repository.findCardByUserId(userA, card.id, { isDigital: false })
-    ).resolves.toBeNull();
-    await expect(
-      repository.findCardByUserId(userA, card.id, { userId: userB, isDigital: true })
-    ).resolves.toMatchObject({ id: card.id });
+    await expect(owner.find(card.id)).resolves.toMatchObject({ id: card.id, userId: 'user-a' });
+    await expect(owner.ownsCard(card.id)).resolves.toBe(true);
+    await expect(stranger.find(card.id)).resolves.toBeNull();
+    await expect(stranger.ownsCard(card.id)).resolves.toBe(false);
   });
 
-  it('logs and returns undefined when building the query throws', async () => {
-    vi.spyOn(Card, 'findOne').mockImplementation(() => {
-      throw new Error('bad where');
-    });
+  it('deletes a card only for its owner', async () => {
+    const card = await createCard();
 
-    await expect(repository.findCardByUserId(userA, 'card-1')).resolves.toBeUndefined();
-    expect(logger.error).toHaveBeenCalledWith('Error finding cards and tags bad where');
-  });
-});
-
-describe('CardRepository.ownsCard', () => {
-  useSqliteModels();
-  const repository = new CardRepository();
-
-  it('is true only for the owner of the card', async () => {
-    const card = await Card.create({ userId: userA, bank: 'BBVA', isDebit: true, isDigital: false });
-
-    await expect(repository.ownsCard(userA, card.id)).resolves.toBe(true);
-    await expect(repository.ownsCard(userB, card.id)).resolves.toBe(false);
+    await expect(stranger.delete(card.id)).resolves.toBe(0);
+    await expect(owner.delete(card.id)).resolves.toBe(1);
+    await expect(Card.count()).resolves.toBe(0);
   });
 });

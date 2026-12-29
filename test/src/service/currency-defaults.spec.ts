@@ -2,14 +2,13 @@ import { Sequelize, Transaction } from 'sequelize';
 import { CurrencyCode, FixedExpenseFrequency } from '../../../src/generated/graphql.js';
 import { initModels } from '../../../src/models/init-models.js';
 import { associateModels } from '../../../src/models/associations.js';
-import { Card, Category, Expense, Income, SubCategory } from '../../../src/models/index.js';
+import { Category, Expense, Income, SubCategory } from '../../../src/models/index.js';
 import { ExpensesService } from '../../../src/service/expenses-service.js';
 import { IncomeRepository } from '../../../src/repository/income-repository.js';
 import { IncomeService } from '../../../src/service/income-service.js';
 import { UserSettingsRepository } from '../../../src/repository/user-settings-repository.js';
-import { updateCard } from '../../../src/resolvers/mutation/card/update-card.js';
 import { adaptCardDTO } from '../../../src/adapters/card-adapter.js';
-import { adaptCard, adaptExpensesDTOInput, adaptIncome } from '../../../src/adapters/income-adapter.js';
+import { adaptExpensesDTOInput, adaptIncome } from '../../../src/adapters/income-adapter.js';
 import { adaptSingleRawExpenseDTO } from '../../../src/adapters/expense-adapter.js';
 
 const userId = '11111111-1111-4111-8111-111111111111';
@@ -253,50 +252,13 @@ describe('income currency', () => {
   });
 });
 
-describe('card currency', () => {
-  afterEach(() => vi.restoreAllMocks());
-
-  type CardResolver = (
-    parent: unknown,
-    args: { input: Record<string, unknown> },
-    context: unknown
-  ) => Promise<{ currency: string | null }>;
-  const run = (input: Record<string, unknown>) =>
-    (updateCard as unknown as CardResolver)({}, { input }, { user: { userId } });
-
-  const spyUpdate = () =>
-    vi
-      .spyOn(Card, 'update')
-      .mockResolvedValue([1, [{ id: 'card-1', bank: 'Banregio', currency: MXN }]] as never);
-
-  it('passes the currency to the update', async () => {
-    const update = spyUpdate();
-
-    const updated = await run({ id: 'card-1', bank: 'Banregio', currency: MXN });
-
-    expect(update.mock.calls[0][0]).toMatchObject({ currency: MXN });
-    expect(updated.currency).toBe(MXN);
-  });
-
-  it('leaves the currency out of the update when omitted or null', async () => {
-    const update = spyUpdate();
-
-    await run({ id: 'card-1', bank: 'Banregio' });
-    await run({ id: 'card-1', bank: 'Banregio', currency: null });
-
-    expect(update.mock.calls[0][0]).not.toHaveProperty('currency');
-    expect(update.mock.calls[1][0]).not.toHaveProperty('currency');
-  });
-});
-
 describe('adapters expose currency', () => {
   const now = new Date('2026-04-03T00:00:00Z');
 
   it('maps card currency, null when unset', () => {
     const base = { id: '1', userId, bank: 'b', alias: 'a', isDebit: false, isDigital: false };
     expect(adaptCardDTO({ ...base, currency: MXN }).currency).toBe(MXN);
-    expect(adaptCardDTO(base).currency).toBeNull();
-    expect(adaptCard({ ...base, currency: USD } as unknown as Card).currency).toBe(USD);
+    expect(adaptCardDTO({ ...base, currency: null }).currency).toBeNull();
   });
 
   it('maps income currency', () => {

@@ -1,65 +1,41 @@
-import { Card } from '../../../../src/models/index.js';
-import { logger } from '../../../../src/logger.js';
-import { CurrencyCode } from '../../../../src/generated/graphql.js';
+import { Card } from '../../../../src/models/card.js';
+import { useSqliteModels } from '../../repository/sqlite-test-db.js';
 import { execute, userId } from '../graphql-test-server.js';
 
 vi.mock('../../../../src/logger.js', () => ({ logger: { info: vi.fn(), error: vi.fn() } }));
 
-const buildCard = (overrides: Partial<Pick<Card, 'id' | 'alias' | 'currency'>> = {}) =>
-  Card.build({
-    id: 'card-1',
-    userId,
-    bank: 'BBVA',
-    alias: 'Main',
-    isDebit: true,
-    isDigital: false,
-    currency: null,
-    ...overrides,
-  });
+useSqliteModels();
 
-beforeEach(() => {
-  vi.restoreAllMocks();
-  vi.clearAllMocks();
-});
+const seed = (bank: string, owner = userId) =>
+  Card.create({ userId: owner, bank, isDebit: true, isDigital: false });
 
 describe('cardList query', () => {
-  it('returns the cards of the user', async () => {
-    const findAll = vi
-      .spyOn(Card, 'findAll')
-      .mockResolvedValue([buildCard(), buildCard({ id: 'card-2', alias: 'Travel', currency: CurrencyCode.USD })]);
+  it('returns only the cards of the user', async () => {
+    await seed('BBVA');
+    await seed('Nu', 'someone-else');
 
-    const result = await execute('{ cardList { id userId bank alias isDebit isDigital currency } }');
+    const result = await execute('{ cardList { bank userId currency } }');
 
-    expect(findAll).toHaveBeenCalledWith({ where: { userId } });
-    expect(logger.info).toHaveBeenCalledWith('returning 2 cards');
-    expect(result.data).toEqual({
-      cardList: [
-        { id: 'card-1', userId, bank: 'BBVA', alias: 'Main', isDebit: true, isDigital: false, currency: null },
-        { id: 'card-2', userId, bank: 'BBVA', alias: 'Travel', isDebit: true, isDigital: false, currency: 'USD' },
-      ],
-    });
+    expect(result.data).toEqual({ cardList: [{ bank: 'BBVA', userId, currency: null }] });
   });
 });
 
 describe('cardById query', () => {
   const CARD_QUERY = 'query Card($cardId: ID!) { cardById(cardId: $cardId) { id bank } }';
 
-  it('returns the card scoped to the user', async () => {
-    const findOne = vi.spyOn(Card, 'findOne').mockResolvedValue(buildCard());
+  it('returns the card of the user', async () => {
+    const card = await seed('BBVA');
 
-    const result = await execute(CARD_QUERY, { cardId: 'card-1' });
+    const result = await execute(CARD_QUERY, { cardId: card.id });
 
-    expect(findOne).toHaveBeenCalledWith({ where: { id: 'card-1', userId } });
-    expect(result.data).toEqual({ cardById: { id: 'card-1', bank: 'BBVA' } });
+    expect(result.data).toEqual({ cardById: { id: card.id, bank: 'BBVA' } });
   });
 
-  it('fails when the card does not belong to the user', async () => {
-    vi.spyOn(Card, 'findOne').mockResolvedValue(null);
+  it('answers NOT_FOUND for the card of another user', async () => {
+    const card = await seed('BBVA', 'someone-else');
 
-    const result = await execute(CARD_QUERY, { cardId: 'other' });
+    const result = await execute(CARD_QUERY, { cardId: card.id });
 
-    expect(result.data).toEqual({ cardById: null });
-    expect(result.errors?.[0]).toMatchObject({ message: 'The card id doesnt exists', path: ['cardById'] });
-    expect(logger.error).toHaveBeenCalledWith('[cardById] The card id doesnt exists', expect.anything());
+    expect(result.errors?.[0]).toMatchObject({ extensions: { code: 'NOT_FOUND' } });
   });
 });

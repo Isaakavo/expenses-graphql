@@ -1,0 +1,88 @@
+import { GraphQLError } from 'graphql';
+import { CurrencyCode } from '../generated/graphql.js';
+import { logger } from '../logger.js';
+import { Card } from '../models/card.js';
+import { CardFields, CardRepository } from '../repository/card-repository.js';
+import { validationError } from '../utils/validation-error.js';
+
+export const MAX_CARD_TEXT_LENGTH = 50;
+
+export type CardInput = {
+  bank: string;
+  alias?: string | null;
+  isDebit?: boolean | null;
+  isDigital?: boolean | null;
+  currency?: CurrencyCode | null;
+};
+
+const notFound = () =>
+  new GraphQLError('Card not found', {
+    extensions: { code: 'NOT_FOUND', http: { status: 404 } },
+  });
+
+const assertLength = (value: string, argumentName: string) => {
+  if (value.length > MAX_CARD_TEXT_LENGTH) {
+    throw validationError(
+      `${argumentName} must be at most ${MAX_CARD_TEXT_LENGTH} characters`,
+      argumentName
+    );
+  }
+};
+
+const toFields = ({ bank, alias, isDebit, isDigital, currency }: CardInput): CardFields => {
+  const trimmedBank = bank.trim();
+  if (trimmedBank === '') {
+    throw validationError('bank is required', 'bank');
+  }
+  assertLength(trimmedBank, 'bank');
+  const trimmedAlias = alias?.trim();
+  if (trimmedAlias) {
+    assertLength(trimmedAlias, 'alias');
+  }
+  return {
+    bank: trimmedBank,
+    ...(alias !== undefined && { alias: trimmedAlias || null }),
+    ...(isDebit != null && { isDebit }),
+    ...(isDigital != null && { isDigital }),
+    ...(currency && { currency }),
+  };
+};
+
+export class CardService {
+  private cardRepository: CardRepository;
+
+  constructor(userId: string) {
+    this.cardRepository = new CardRepository(userId);
+  }
+
+  async list(): Promise<Card[]> {
+    return this.cardRepository.list();
+  }
+
+  async get(id: string): Promise<Card> {
+    const card = await this.cardRepository.find(id);
+    if (!card) {
+      throw notFound();
+    }
+    return card;
+  }
+
+  async create(input: CardInput): Promise<Card> {
+    const card = await this.cardRepository.create(toFields(input));
+    logger.info(`Created card ${card.id}`);
+    return card;
+  }
+
+  async update(id: string, input: CardInput): Promise<Card> {
+    const fields = toFields(input);
+    const card = await this.get(id);
+    return card.update(fields);
+  }
+
+  async delete(id: string): Promise<boolean> {
+    await this.get(id);
+    await this.cardRepository.delete(id);
+    logger.info(`Deleted card ${id}`);
+    return true;
+  }
+}
