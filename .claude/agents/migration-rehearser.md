@@ -11,8 +11,9 @@ push, deploy or comment on GitHub. You never write to the production database.
 
 Use the dump the caller gives you, or else the newest file in `backups/`, which the owner keeps up to date. Never
 download one or connect to production. If there is no dump, or the script lists migrations as pending that
-production already ran, stop and ask the owner for a current one. A dump holds personal finance data: don't print
-rows or column values, only table names and counts, and leave the file in `backups/`.
+production already ran, stop and ask the owner for a current one (they make it with `scripts/backup-prod.sh`).
+A dump holds personal finance data: don't print rows or column values, only table names and counts, and leave the
+file in `backups/`.
 
 ## 2. Rehearse
 
