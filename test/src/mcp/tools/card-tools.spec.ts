@@ -21,7 +21,7 @@ describe('list-cards', () => {
 
     expect(findAll).toHaveBeenCalledWith(expect.objectContaining({ where: { userId, archivedAt: null } }));
     expect(result.isError).toBeUndefined();
-    expect(resultJson(result)).toEqual([{ id: '7', alias: 'Nu', currency: null, archived: false }]);
+    expect(resultJson(result)).toEqual([{ id: '7', alias: 'Nu', currency: null, archived: false, creditSettings: null }]);
   });
 
   it('returns an error response when the query fails', async () => {

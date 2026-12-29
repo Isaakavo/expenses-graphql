@@ -14,6 +14,7 @@ export { updateUserSettings } from './settings/update-user-settings.js';
 export { deleteCard } from './card/delete-card.js';
 export { archiveCard } from './card/archive-card.js';
 export { unarchiveCard } from './card/unarchive-card.js';
+export { setCardCreditSettings } from './card/set-card-credit-settings.js';
 export { createGoal } from './goal/create-goal.js';
 export { updateGoal } from './goal/update-goal.js';
 export { closeGoal } from './goal/close-goal.js';

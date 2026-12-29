@@ -179,6 +179,27 @@ type Card {
   currency: CurrencyCode
   # Archived cards keep their expenses and are not offered for new ones
   archived: Boolean!
+  # Null for debit cards and for credit cards whose payments are not tracked
+  creditSettings: CardCreditSettings
+}
+
+enum CardPaymentMode {
+  # Pays what was spent every quincena, without dates
+  FORTNIGHTLY
+  # Pays the statement balance before the due day
+  STATEMENT
+}
+
+type CardCreditSettings {
+  paymentMode: CardPaymentMode!
+  # Day of the month; null in FORTNIGHTLY mode
+  statementDay: Int
+  paymentDueDay: Int
+  creditLimit: String
+  # Owed before balanceSince
+  openingBalance: String!
+  # yyyy-MM-dd; expenses dated before it are left out of the balance
+  balanceSince: String!
 }
 
 type TotalByCardId {
@@ -602,6 +623,18 @@ input CreateCardInput {
   currency: CurrencyCode
 }
 
+input CardCreditSettingsInput {
+  paymentMode: CardPaymentMode!
+  # 1 to 31, required in STATEMENT mode and refused in FORTNIGHTLY mode
+  statementDay: Int
+  paymentDueDay: Int
+  creditLimit: Float
+  # Omitted => 0
+  openingBalance: Float
+  # yyyy-MM-dd
+  balanceSince: String!
+}
+
 input UpdateCardInput {
   id: ID!
   alias: String
@@ -735,6 +768,8 @@ type Mutation {
   deleteCard(id: ID!): Boolean!
   archiveCard(id: ID!): Card!
   unarchiveCard(id: ID!): Card!
+  # Null input stops tracking the card's payments; fails with CARD_NOT_CREDIT on a debit card
+  setCardCreditSettings(cardId: ID!, input: CardCreditSettingsInput): Card!
   createGoal(input: CreateGoalInput!): Goal!
   updateGoal(input: UpdateGoalInput!): Goal!
   closeGoal(input: CloseGoalInput!): Goal!

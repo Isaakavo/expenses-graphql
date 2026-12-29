@@ -1,8 +1,9 @@
 import { GraphQLError } from 'graphql';
-import { CurrencyCode } from '../generated/graphql.js';
+import { CardCreditSettingsInput, CardPaymentMode, CurrencyCode } from '../generated/graphql.js';
 import { logger } from '../logger.js';
 import { Card } from '../models/card.js';
-import { CardFields, CardRepository } from '../repository/card-repository.js';
+import { CardFields, CardRepository, CreditSettingsFields } from '../repository/card-repository.js';
+import { assertIsoDate } from '../utils/iso-date.js';
 import { validationError } from '../utils/validation-error.js';
 
 export const MAX_CARD_TEXT_LENGTH = 50;
@@ -24,6 +25,60 @@ const hasExpenses = () =>
   new GraphQLError('The card has expenses, archive it instead', {
     extensions: { code: 'CARD_HAS_EXPENSES', http: { status: 409 } },
   });
+
+const notCredit = () =>
+  new GraphQLError('Only credit cards track payments', {
+    extensions: { code: 'CARD_NOT_CREDIT', http: { status: 409 } },
+  });
+
+const NO_CREDIT_SETTINGS: CreditSettingsFields = {
+  paymentMode: null,
+  statementDay: null,
+  paymentDueDay: null,
+  creditLimit: null,
+  openingBalance: null,
+  balanceSince: null,
+};
+
+const assertDayOfMonth = (value: number | null | undefined, argumentName: string): number => {
+  if (value == null || !Number.isInteger(value) || value < 1 || value > 31) {
+    throw validationError(`${argumentName} must be a day of the month from 1 to 31`, argumentName);
+  }
+  return value;
+};
+
+const assertAbsent = (value: number | null | undefined, argumentName: string) => {
+  if (value != null) {
+    throw validationError(`${argumentName} only applies to the STATEMENT mode`, argumentName);
+  }
+};
+
+const assertAmount = (value: number, argumentName: string, { allowZero }: { allowZero: boolean }) => {
+  if (!Number.isFinite(value) || value < 0 || (!allowZero && value === 0) || value >= 1e10) {
+    throw validationError(`${argumentName} must be ${allowZero ? 'zero or more' : 'greater than zero'}`, argumentName);
+  }
+  return value.toFixed(2);
+};
+
+const statementDays = ({ paymentMode, statementDay, paymentDueDay }: CardCreditSettingsInput) => {
+  if (paymentMode === CardPaymentMode.STATEMENT) {
+    return {
+      statementDay: assertDayOfMonth(statementDay, 'statementDay'),
+      paymentDueDay: assertDayOfMonth(paymentDueDay, 'paymentDueDay'),
+    };
+  }
+  assertAbsent(statementDay, 'statementDay');
+  assertAbsent(paymentDueDay, 'paymentDueDay');
+  return { statementDay: null, paymentDueDay: null };
+};
+
+export const toCreditSettingsFields = (input: CardCreditSettingsInput): CreditSettingsFields => ({
+  paymentMode: input.paymentMode,
+  ...statementDays(input),
+  creditLimit: input.creditLimit == null ? null : assertAmount(input.creditLimit, 'creditLimit', { allowZero: false }),
+  openingBalance: assertAmount(input.openingBalance ?? 0, 'openingBalance', { allowZero: true }),
+  balanceSince: assertIsoDate(input.balanceSince, 'balanceSince'),
+});
 
 const assertLength = (value: string, argumentName: string) => {
   if (value.length > MAX_CARD_TEXT_LENGTH) {
@@ -81,7 +136,7 @@ export class CardService {
   async update(id: string, input: CardInput): Promise<Card> {
     const fields = toFields(input);
     const card = await this.get(id);
-    return card.update(fields);
+    return card.update({ ...fields, ...(fields.isDebit && NO_CREDIT_SETTINGS) });
   }
 
   async archive(id: string): Promise<Card> {
@@ -93,6 +148,15 @@ export class CardService {
   async unarchive(id: string): Promise<Card> {
     const card = await this.get(id);
     return card.update({ archivedAt: null });
+  }
+
+  async setCreditSettings(id: string, input?: CardCreditSettingsInput | null): Promise<Card> {
+    const fields = input ? toCreditSettingsFields(input) : NO_CREDIT_SETTINGS;
+    const card = await this.get(id);
+    if (input && card.isDebit) {
+      throw notCredit();
+    }
+    return card.update(fields);
   }
 
   async delete(id: string): Promise<boolean> {

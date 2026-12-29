@@ -28,6 +28,7 @@ export const cardDto: CardDTO = {
   isDigital: true,
   currency: CurrencyCode.MXN,
   archived: false,
+  creditSettings: null,
 };
 
 export const categoryDto: CategoryDTO = {

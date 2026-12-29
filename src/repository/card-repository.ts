@@ -7,6 +7,11 @@ export type CardFields = Partial<
   Pick<Card, 'bank' | 'alias' | 'isDebit' | 'isDigital' | 'currency'>
 >;
 
+export type CreditSettingsFields = Pick<
+  Card,
+  'paymentMode' | 'statementDay' | 'paymentDueDay' | 'creditLimit' | 'openingBalance' | 'balanceSince'
+>;
+
 export class CardRepository {
   constructor(private userId: string) {}
 

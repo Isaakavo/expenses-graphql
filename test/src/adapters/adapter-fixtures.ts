@@ -13,6 +13,7 @@ export const cardDto = (overrides: Partial<CardDTO> = {}): CardDTO => ({
   isDigital: false,
   currency: CurrencyCode.MXN,
   archived: false,
+  creditSettings: null,
   ...overrides,
 });
 

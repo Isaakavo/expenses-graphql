@@ -1,4 +1,13 @@
-import { CurrencyCode } from '../generated/graphql.js';
+import { CardPaymentMode, CurrencyCode } from '../generated/graphql.js';
+
+export type CardCreditSettingsDTO = {
+  paymentMode: CardPaymentMode;
+  statementDay: number | null;
+  paymentDueDay: number | null;
+  creditLimit: string | null;
+  openingBalance: string;
+  balanceSince: string;
+};
 
 export type CardDTO = {
   id: string;
@@ -9,4 +18,5 @@ export type CardDTO = {
   isDigital: boolean;
   currency: CurrencyCode | null;
   archived: boolean;
-}
+  creditSettings: CardCreditSettingsDTO | null;
+};
