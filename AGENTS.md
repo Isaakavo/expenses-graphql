@@ -14,7 +14,7 @@ client is the Kotlin Multiplatform app in `Isaakavo/expenses-multiplatform`.
 | Change the schema, an error code, a response format, auth or the release order | the app's [`docs/INTEGRATION.md`](https://github.com/Isaakavo/expenses-multiplatform/blob/main/docs/INTEGRATION.md) |
 | Look for where something lives, or touch models, loaders or resolvers | [`docs/architecture.md`](docs/architecture.md) |
 | Add a query, mutation, adapter, MCP tool or error | [`docs/conventions.md`](docs/conventions.md) |
-| Create a migration, touch a model or run anything against a database | [`docs/database.md`](docs/database.md) |
+| Create a migration, touch a model, run anything against a database or back up production | [`docs/database.md`](docs/database.md) |
 | Write tests, or deploy | [`docs/testing-and-deploy.md`](docs/testing-and-deploy.md) |
 | Verify a change before it merges or deploys (or run the `backend-verifier` agent) | [`docs/verification.md`](docs/verification.md) |
 | Add or edit a migration (run the `migration-rehearser` agent) | [`.claude/agents/migration-rehearser.md`](.claude/agents/migration-rehearser.md) |

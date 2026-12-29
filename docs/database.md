@@ -22,6 +22,23 @@ other variables are optional:
 
 Production uses `DATABASE_URL` (Fly.io).
 
+## Production backup
+
+Only the owner downloads production data, and nobody reads it: it is only restored. The connection details stay out
+of this public repository, in a `KEY=VALUE` file of the owner's (or the environment): `PROD_DB_APP` (Fly Postgres
+app), `PROD_DB_USER`, `PROD_DB_NAME` and `PROD_DB_PASSWORD_FILE` (the password alone or as a `.pgpass` line). Run
+
+```bash
+scripts/backup-prod.sh --config <file>
+```
+
+It opens a temporary `fly proxy` (`fly auth login` first), writes a `pg_dump -Fc` to
+`backups/prod-<timestamp>.dump` (ignored by git, mode 600) and closes the proxy; `--out` and `--port` change the
+file and the local port. The dump is what `scripts/start-local.sh --restore` and the `migration-rehearser` agent
+use; when the local `pg_dump` is newer than 16, set `BACKUP_CLIENT_MAJOR=16` or rehearse with
+`REHEARSAL_CLIENT_MAJOR` set to its major version. Claude Code runs it through the `/backup-prod` skill, which only
+starts when asked.
+
 Apply migrations and seeds locally with `pnpm migrate && pnpm seeds`. `pnpm dev` also runs `sequelize.sync()`
 outside production, so a local database can drift from what the migrations produce.
 

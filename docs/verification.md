@@ -73,9 +73,9 @@ Every change that adds or edits a migration is rehearsed before it merges, and a
 `migration-rehearser` agent (`.claude/agents/migration-rehearser.md`) runs the rehearsal and gives a safety
 percentage: below 90 % the change is fixed and rehearsed again until it reaches 100 %.
 
-The owner keeps an up-to-date dump of production in `backups/` (ignored by git); the agent never downloads one.
-`scripts/rehearse-migration.sh backups/<file>.dump` restores it into a throwaway Postgres, migrates, undoes and
-migrates again, and compares row contents and schema.
+The owner keeps an up-to-date dump of production in `backups/` (ignored by git), made with
+`scripts/backup-prod.sh`; the agent never downloads one. `scripts/rehearse-migration.sh backups/<file>.dump`
+restores it into a throwaway Postgres, migrates, undoes and migrates again, and compares row contents and schema.
 
 Never point `pnpm mcp`, `pnpm dev` or the specs at the production database.
 
