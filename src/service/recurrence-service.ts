@@ -3,7 +3,6 @@ import { ExpenseDTO, RecurringSeriesDTO } from '../dto';
 import {
   ExpenseRecurrence as GraphqlExpenseRecurrence,
   FixedExpenseFrequency,
-  GoalRole,
   RecurrenceScope,
 } from '../generated/graphql.js';
 import { Expense, ExpenseRecurrence } from '../models/index.js';
@@ -19,11 +18,20 @@ import {
 } from '../utils/recurrence-utils.js';
 import { conflictError } from '../utils/conflict-error.js';
 import { splitSeriesTemplate } from '../utils/split-installments.js';
-import { AMOUNT_SCALE, formatDecimal, parseDecimal } from '../utils/decimal.js';
 import { formatCurrency } from '../adapters/income-adapter.js';
 import { validationError } from '../utils/validation-error.js';
+import { assertRepetitions } from '../utils/expense-validation.js';
 import {
-  assertRepetitions,
+  centsOf,
+  onlyRestatesAmount,
+  seriesAmountOf,
+  templateAmount,
+  templateOf,
+  versionOf,
+  withAmount,
+  withoutAmount,
+} from '../utils/series-template.js';
+import {
   ExpenseInput,
   ExpensesService,
   SeriesTemplate,
@@ -38,75 +46,6 @@ export type RecurrenceUpdate = {
   frequency?: FixedExpenseFrequency | null;
   count?: number | null;
 };
-
-const centsOf = (value: string | number) => parseDecimal(value, AMOUNT_SCALE);
-
-const toNumber = (cents: bigint) => Number(formatDecimal(cents, AMOUNT_SCALE));
-
-const seriesAmountOf = (expense: Expense) =>
-  centsOf(expense.originalCurrency ? expense.originalTotal : expense.total);
-
-const withAmount = (template: SeriesTemplate, last: Expense, cents: bigint): SeriesTemplate => {
-  const foreign = template.foreignAmount;
-  if (!foreign) {
-    return { ...template, total: toNumber(cents) };
-  }
-  const original = centsOf(last.originalTotal);
-  const total = foreign.fixedRate
-    ? toNumber((2n * cents * centsOf(last.total) + original) / (2n * original))
-    : template.total;
-  return { ...template, total, foreignAmount: { ...foreign, amount: toNumber(cents) } };
-};
-
-const withoutAmount = (input: ExpenseUpdate): ExpenseUpdate =>
-  Object.fromEntries(
-    Object.entries(input).filter(([key]) => key !== 'total' && key !== 'foreignAmount')
-  ) as ExpenseUpdate;
-
-const onlyRestatesAmount = (expense: Expense, input: ExpenseUpdate) => {
-  const foreign = input.foreignAmount;
-  if (foreign === null) return !expense.originalCurrency && sameCents(input.total, expense.total);
-  if (foreign === undefined) {
-    return (expense.originalCurrency && !expense.fixedRate) || sameCents(input.total, expense.total);
-  }
-  return (
-    foreign.currency === expense.originalCurrency &&
-    foreign.fixedRate === Boolean(expense.fixedRate) &&
-    sameCents(foreign.amount, expense.originalTotal) &&
-    (!foreign.fixedRate || sameCents(input.total, expense.total))
-  );
-};
-
-const sameCents = (value: string | number | undefined | null, stored: string | number | null) =>
-  value == null || (stored != null && centsOf(value) === centsOf(stored));
-
-const templateAmount = (template: SeriesTemplate) =>
-  centsOf(template.foreignAmount?.amount ?? template.total);
-
-const versionOf = ({ recurrence, series }: { recurrence: ExpenseRecurrence; series: Expense[] }) =>
-  [
-    recurrence.frequency,
-    ...series.map((expense) => `${expense.id}:${expense.recurrenceIndex}:${expense.updatedAt?.getTime()}`),
-  ].join(',');
-
-const templateOf = (expense: Expense): SeriesTemplate => ({
-  concept: expense.concept,
-  total: Number(expense.total),
-  cardId: expense.cardId ?? undefined,
-  comment: expense.comments ?? undefined,
-  categoryId: '',
-  subCategoryId: expense.subCategoryId,
-  goalId: expense.goalId,
-  goalRole: expense.goalRole as GoalRole | null,
-  savingsFundId: expense.savingsFundId ?? null,
-  foreignAmount: expense.originalCurrency
-    ? {
-      amount: Number(expense.originalTotal),
-      currency: expense.originalCurrency,
-      fixedRate: expense.fixedRate,
-    }
-    : null,
-});
 
 export class RecurrenceService {
   private expenseRepository: ExpenseRepository;

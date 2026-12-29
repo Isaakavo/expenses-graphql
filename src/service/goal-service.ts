@@ -15,7 +15,8 @@ import { CurrencyCode, GoalKind } from '../generated/graphql.js';
 import { AMOUNT_SCALE, formatDecimal, parseDecimal } from '../utils/decimal.js';
 import { assertIsoDate, isoDay } from '../utils/iso-date.js';
 import { validationError } from '../utils/validation-error.js';
-import { convertAmounts } from './currency-conversion.js';
+import { goalNotFound, isValidAmount, MAX_TARGET_AMOUNT } from '../utils/goal-validation.js';
+import { convertAmounts } from '../utils/currency-conversion.js';
 import { formatCurrency } from '../adapters/income-adapter.js';
 import {
   ExchangeRateService,
@@ -25,7 +26,6 @@ import { UserSettingsService } from './user-settings-service.js';
 import { SavingsService } from './savings-service.js';
 
 const MAX_NAME_LENGTH = 100;
-const MAX_TARGET_AMOUNT = 9999999999.99;
 const MAX_COMMENT_LENGTH = 255;
 
 export type GoalServiceInput = {
@@ -44,14 +44,6 @@ export type GoalReimbursementServiceInput = {
   receivedOn: string;
   comment?: string | null;
 };
-
-const goalNotFound = () =>
-  new GraphQLError('Goal not found', {
-    extensions: { code: 'GOAL_NOT_FOUND' },
-  });
-
-const isValidAmount = (amount: number) =>
-  Number.isFinite(amount) && amount > 0 && amount <= MAX_TARGET_AMOUNT;
 
 export class GoalService {
   goalRepository: GoalRepository;

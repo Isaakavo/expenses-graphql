@@ -90,7 +90,7 @@ src/
 │   ├── exchange-rate-repository.ts # exchange_rates reads and idempotent bulk upsert (global table)
 │   ├── foreign-expense-reprice.ts # One UPDATE re-pricing unfixed foreign expenses of all users when newer rates are cached
 │   └── ...
-├── service/                    # Business logic
+├── service/                    # Business logic, one service class per file and nothing else
 │   ├── expenses-service.ts     # Expense CRUD + grouped queries
 │   ├── goal-service.ts         # Goals, reimbursable events, reimbursements
 │   ├── recurrence-service.ts   # Recurring series (create, edit/delete from an occurrence)
@@ -144,7 +144,14 @@ src/
     ├── conflict-error.ts       # conflictError(message) -> CONFLICT GraphQLError
     ├── split-expense.ts, split-installments.ts # Exact cent splits (split expenses, series totals)
     ├── recurrence-utils.ts     # Series dates
+    ├── series-template.ts      # Series amounts, templates and version checks for RecurrenceService
     ├── savings-ledger.ts       # Fund balance math
+    ├── savings-fund.ts         # Savings validators, converters and error codes for SavingsService
+    ├── expense-validation.ts   # Amount, comment and repetition validators for expenses
+    ├── goal-validation.ts      # Goal amount validator and GOAL_NOT_FOUND
+    ├── business-days.ts        # Day shifts and last business day for exchange rates
+    ├── currency-conversion.ts  # Converts amounts with rates resolved through ExchangeRateService
+    ├── iso-date.ts             # yyyy-MM-dd validation
     ├── calculate-total.ts      # Sum utilities
     ├── case-converter.ts       # Snake_case ↔ camelCase (for raw SQL results)
     ├── expenses-utils.ts       # Expense-specific helpers

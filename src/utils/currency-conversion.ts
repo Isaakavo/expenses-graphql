@@ -5,8 +5,8 @@ import {
   convertAmount,
   parseDecimal,
   RATE_SCALE,
-} from '../utils/decimal.js';
-import { ExchangeRateService } from './exchange-rate-service.js';
+} from './decimal.js';
+import type { ExchangeRateService } from '../service/exchange-rate-service.js';
 
 export type ConvertibleAmount = {
   key: string;

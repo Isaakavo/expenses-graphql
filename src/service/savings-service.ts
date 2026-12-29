@@ -1,4 +1,3 @@
-import { GraphQLError } from 'graphql';
 import { Sequelize, Transaction } from 'sequelize';
 import {
   CurrencyCode,
@@ -39,19 +38,35 @@ import {
   accrueInterest,
   balanceOn,
   closedMonthsSince,
-  LedgerLine,
   monthStart,
-  nextMonth,
   summarize,
 } from '../utils/savings-ledger.js';
 import { validationError } from '../utils/validation-error.js';
+import {
+  asLine,
+  byDate,
+  directionOf,
+  fundHasBalance,
+  fundInUse,
+  fundNotStarted,
+  isStarted,
+  normalizeComment,
+  normalizeName,
+  restateFrom,
+  sameRate,
+  sourceOfManual,
+  StartedFund,
+  toCents,
+  toDecimal,
+  toRateFraction,
+} from '../utils/savings-fund.js';
 import {
   applyRates,
   ConvertibleAmount,
   convertAmounts,
   lacksRates,
   resolveRates,
-} from './currency-conversion.js';
+} from '../utils/currency-conversion.js';
 import {
   ExchangeRateService,
   exchangeRateService,
@@ -60,11 +75,6 @@ import { UserSettingsService } from './user-settings-service.js';
 
 const DEFAULT_FUND_NAME = 'Ahorros';
 const SAVINGS_SUB_CATEGORY = 'SAVINGS';
-const MAX_NAME_LENGTH = 100;
-const MAX_AMOUNT = 9999999999.99;
-const MAX_COMMENT_LENGTH = 255;
-const MAX_RATE_PERCENT = 100;
-const RATE_DIGITS = 6;
 const MAX_ACCRUAL_ATTEMPTS = 3;
 
 export type CreateFundInput = {
@@ -132,105 +142,11 @@ export type ExpenseFundLink = {
   savingsFundId?: string | null;
 };
 
-type StartedFund = SavingsFundDTO & { openingBalance: string; openingDate: string };
-
 type FundRows = {
   expenses: FundExpenseRow[];
   reimbursements: FundReimbursementRow[];
   manual: SavingsMovement[];
 };
-
-const fundInUse = (message: string) =>
-  new GraphQLError(message, { extensions: { code: 'SAVINGS_FUND_IN_USE' } });
-
-const fundHasBalance = () =>
-  new GraphQLError('Move the balance to another fund before archiving it', {
-    extensions: { code: 'SAVINGS_FUND_HAS_BALANCE' },
-  });
-
-const fundNotStarted = () =>
-  new GraphQLError('Set the opening balance of the fund first', {
-    extensions: { code: 'SAVINGS_FUND_NOT_STARTED' },
-  });
-
-const isStarted = (fund: SavingsFundDTO): fund is StartedFund =>
-  fund.openingBalance != null && fund.openingDate != null;
-
-const toCents = (value: number, argumentName: string, { allowZero = false } = {}): bigint => {
-  const valid =
-    Number.isFinite(value) && (allowZero ? value >= 0 : value > 0) && value <= MAX_AMOUNT;
-  if (!valid) {
-    throw validationError(
-      `${argumentName} must be ${allowZero ? 'at least 0' : 'greater than 0'} and at most ${MAX_AMOUNT}`,
-      argumentName
-    );
-  }
-  return parseDecimal(value, AMOUNT_SCALE);
-};
-
-const toDecimal = (cents: bigint) => formatDecimal(cents, AMOUNT_SCALE);
-
-const normalizeComment = (comment?: string | null): string | null => {
-  const trimmed = comment?.trim() || null;
-  if (trimmed != null && trimmed.length > MAX_COMMENT_LENGTH) {
-    throw validationError(`comment must be at most ${MAX_COMMENT_LENGTH} characters`, 'comment');
-  }
-  return trimmed;
-};
-
-const normalizeName = (name: string): string => {
-  const trimmed = name.trim();
-  if (trimmed.length < 1 || trimmed.length > MAX_NAME_LENGTH) {
-    throw validationError(`Name must be between 1 and ${MAX_NAME_LENGTH} characters`, 'name');
-  }
-  return trimmed;
-};
-
-const toRateFraction = (percent: number | null): string | null => {
-  if (percent == null) {
-    return null;
-  }
-  if (!Number.isFinite(percent) || percent < 0 || percent > MAX_RATE_PERCENT) {
-    throw validationError(
-      `annualRate must be between 0 and ${MAX_RATE_PERCENT}`,
-      'annualRate'
-    );
-  }
-  return formatDecimal(parseDecimal(percent, RATE_DIGITS - 2), RATE_DIGITS);
-};
-
-const sameRate = (a: string | null, b: string | null) =>
-  a == null || b == null ? a === b : Number(a) === Number(b);
-
-const directionOf = (kind: SavingsMovementKind, direction?: SavingsDirection | null) => {
-  switch (kind) {
-  case SavingsMovementKind.DEPOSIT:
-  case SavingsMovementKind.INTEREST:
-    return SavingsDirection.IN;
-  case SavingsMovementKind.WITHDRAWAL:
-    return SavingsDirection.OUT;
-  case SavingsMovementKind.ADJUSTMENT:
-    if (direction == null) {
-      throw validationError('direction is required for adjustments', 'direction');
-    }
-    return direction;
-  }
-};
-
-const sourceOfManual = (movement: SavingsMovement): SavingsMovementSource =>
-  movement.kind as SavingsMovementSource;
-
-const byDate = (a: SavingsMovementDTO, b: SavingsMovementDTO) =>
-  a.date.localeCompare(b.date) || a.createdAt.getTime() - b.createdAt.getTime();
-
-const asLine = (movement: SavingsMovementDTO): LedgerLine => ({
-  date: movement.date,
-  direction: movement.direction,
-  amount: movement.amount,
-});
-
-const restateFrom = (movement: SavingsMovement, dates: string[]): string =>
-  movement.auto && movement.periodMonth != null ? nextMonth(movement.periodMonth) : monthStart([...dates].sort()[0]);
 
 export class SavingsService {
   fundRepository: SavingsFundRepository;

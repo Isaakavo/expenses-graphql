@@ -1,4 +1,4 @@
-import { addDays, differenceInCalendarDays, format, getDay, parseISO } from 'date-fns';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { GraphQLError } from 'graphql';
 import { fetchFixRates, FixRate } from '../clients/banxico/fx-client.js';
@@ -10,6 +10,8 @@ import {
   parseDecimal,
   RATE_SCALE,
 } from '../utils/decimal.js';
+import { lastBusinessDayOnOrBefore, shiftDays } from '../utils/business-days.js';
+import { validationError } from '../utils/validation-error.js';
 import { repriceForeignExpenses } from '../repository/foreign-expense-reprice.js';
 import {
   ExchangeRateRepository,
@@ -55,14 +57,6 @@ type ExchangeRateServiceOptions = {
 type RateFetcher = (start: string, end: string) => Promise<FixRate[]>;
 type Attempt = { at: number; failed: boolean };
 
-const validationError = (message: string, argumentName: string) =>
-  new GraphQLError(message, { extensions: { code: 'VALIDATION_ERROR', argumentName } });
-
-const isoDate = (date: Date) => format(date, 'yyyy-MM-dd');
-const shiftDays = (date: string, days: number) => isoDate(addDays(parseISO(date), days));
-const isBusinessDay = (date: string) => ![0, 6].includes(getDay(parseISO(date)));
-const lastBusinessDayOnOrBefore = (date: string): string =>
-  isBusinessDay(date) ? date : lastBusinessDayOnOrBefore(shiftDays(date, -1));
 export class ExchangeRateService {
   private repository: ExchangeRateRepository;
   private fetchRates: RateFetcher;
