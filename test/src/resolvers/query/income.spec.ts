@@ -167,8 +167,8 @@ describe('incomesWithExpenses query', () => {
 
     expect(IncomeService).toHaveBeenCalledWith(userId, sequelizeClient);
     expect(ExpensesService).toHaveBeenCalledWith(userId, sequelizeClient);
-    expect(IncomeService.prototype.getIncomeByPeriod).toHaveBeenCalledWith('period-1', '2026-03-01', '2026-03-15');
-    expect(ExpensesService.prototype.getExpensesGroupedExpenses).toHaveBeenCalledWith('period-1', '2026-03-01', '2026-03-15');
+    expect(IncomeService.prototype.getIncomeByPeriod).toHaveBeenCalledWith('period-1', new Date('2026-03-01T00:00:00Z'), new Date('2026-03-15T00:00:00Z'));
+    expect(ExpensesService.prototype.getExpensesGroupedExpenses).toHaveBeenCalledWith('period-1', new Date('2026-03-01T00:00:00Z'), new Date('2026-03-15T00:00:00Z'));
     expect(result.data).toEqual({
       incomesWithExpenses: {
         incomes: [],

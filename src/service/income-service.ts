@@ -12,7 +12,6 @@ import { logger } from '../logger.js';
 import { Income } from '../models';
 import { IncomeRepository } from '../repository/income-repository.js';
 import { PeriodRepository } from '../repository/period-repository.js';
-import { Date as CustomDate } from '../scalars/date.js';
 import { totalsByCurrency } from '../utils/calculate-total.js';
 import { validationError } from '../utils/validation-error.js';
 import { UserSettingsService } from './user-settings-service.js';
@@ -48,15 +47,10 @@ export class IncomeService {
   }
 
   async getIncomeByPeriod(periodId?: string, startDate?: Date, endDate?: Date) {
-    const parsedStartDate = startDate
-      ? CustomDate.parseValue(startDate)
-      : undefined;
-    const parsedEndDate = endDate ? CustomDate.parseValue(endDate) : undefined;
-
     const incomes = await this.incomeRepository.getIncomeByPeriod(
       periodId,
-      parsedStartDate,
-      parsedEndDate
+      startDate,
+      endDate
     );
 
     const incomesTotal = this.calculateTotal(incomes);
@@ -85,15 +79,13 @@ export class IncomeService {
     const { total, paymentDate, comment } = input;
     const currency =
       input.currency ?? (await this.userSettingsService.getDefaultCurrency());
-    const parsedPaymentDay = CustomDate.parseValue(paymentDate);
-    const parsedCreatedAt = CustomDate.parseValue(new Date().toISOString());
     const incomeData = {
       userId: this.userId,
       total,
       currency,
       comment: comment?.trim() ?? '',
-      paymentDate: parsedPaymentDay,
-      createdAt: parsedCreatedAt,
+      paymentDate,
+      createdAt: new Date(),
     };
 
     return adaptIncomeDTO(

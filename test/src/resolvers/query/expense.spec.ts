@@ -80,7 +80,7 @@ describe('expenseById query', () => {
           amount: '$70.00',
           currency: 'USD',
           rate: 17.5,
-          rateDate: new Date('2026-03-14T00:00:00Z'),
+          rateDate: '2026-03-14T00:00:00.000Z',
           rateSource: 'BANXICO_FIX',
           fixedRate: false,
         },
@@ -126,8 +126,8 @@ describe('expensesByCategory query', () => {
     expect(ExpensesService).toHaveBeenCalledWith(userId, sequelizeClient);
     expect(ExpensesService.prototype.getExpensesByCategory).toHaveBeenCalledWith(
       'period-1',
-      '2026-03-01',
-      '2026-03-15',
+      new Date('2026-03-01T00:00:00Z'),
+      new Date('2026-03-15T00:00:00Z'),
       ['sub-1'],
       'card-1'
     );

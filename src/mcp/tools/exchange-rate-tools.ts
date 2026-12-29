@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { CurrencyCode } from '../../generated/graphql.js';
 import { exchangeRateService } from '../../service/exchange-rate-service.js';
 import { textResponse, errorResponse } from '../utils.js';
+import { isValidIsoDate } from '../../utils/iso-date.js';
 
 export function registerExchangeRateTools(server: McpServer) {
   server.registerTool(
@@ -15,10 +16,7 @@ export function registerExchangeRateTools(server: McpServer) {
         quote: z.enum(CurrencyCode).describe('Currency being converted to'),
         date: z
           .string()
-          .regex(/^\d{4}-\d{2}-\d{2}$/)
-          .refine((value) => new Date(`${value}T00:00:00Z`).toISOString().startsWith(value), {
-            message: 'Not a valid calendar date',
-          })
+          .refine(isValidIsoDate, { message: 'Not a valid calendar date (YYYY-MM-DD)' })
           .optional()
           .describe('Date (YYYY-MM-DD), defaults to today'),
       },
