@@ -26,8 +26,9 @@ module.exports = {
            ADD CONSTRAINT cards_payment_mode_since_check
              CHECK (("paymentMode" IS NULL) = ("balanceSince" IS NULL)),
            ADD CONSTRAINT cards_statement_days_check
-             CHECK (CASE WHEN "paymentMode" = 'STATEMENT'
-               THEN "statementDay" IS NOT NULL AND "paymentDueDay" IS NOT NULL
+             CHECK (CASE "paymentMode"
+               WHEN 'STATEMENT' THEN "statementDay" IS NOT NULL AND "paymentDueDay" IS NOT NULL
+               WHEN 'FORTNIGHTLY' THEN ("statementDay" IS NULL) = ("paymentDueDay" IS NULL)
                ELSE "statementDay" IS NULL AND "paymentDueDay" IS NULL END),
            ADD CONSTRAINT cards_credit_amounts_mode_check
              CHECK ("paymentMode" IS NOT NULL OR ("creditLimit" IS NULL AND "openingBalance" IS NULL)),

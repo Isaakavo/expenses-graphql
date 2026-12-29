@@ -72,11 +72,22 @@ describe.skipIf(!url)('add-card-credit-settings migration', () => {
     ]);
   });
 
+  it('accepts both days in the fortnightly mode', async () => {
+    await up();
+
+    await db.query(`UPDATE "Cards" SET "paymentMode" = 'FORTNIGHTLY', "balanceSince" = '2026-12-16', "statementDay" = 12,
+      "paymentDueDay" = 2 WHERE bank = 'BBVA'`);
+
+    expect(await rows('SELECT "statementDay", "paymentDueDay" FROM "Cards" WHERE bank = \'BBVA\'')).toEqual([
+      { statementDay: 12, paymentDueDay: 2 },
+    ]);
+  });
+
   it.each([
     ['an unknown mode', '"paymentMode" = \'WEEKLY\', "balanceSince" = \'2026-12-16\''],
     ['a mode without a start date', '"paymentMode" = \'FORTNIGHTLY\''],
     ['a statement mode without days', '"paymentMode" = \'STATEMENT\', "balanceSince" = \'2026-12-16\', "statementDay" = 5'],
-    ['days in the fortnightly mode', '"paymentMode" = \'FORTNIGHTLY\', "balanceSince" = \'2026-12-16\', "statementDay" = 5'],
+    ['a single day in the fortnightly mode', '"paymentMode" = \'FORTNIGHTLY\', "balanceSince" = \'2026-12-16\', "statementDay" = 5'],
     ['a day out of range', '"paymentMode" = \'STATEMENT\', "balanceSince" = \'2026-12-16\', "statementDay" = 32, "paymentDueDay" = 5'],
     ['a zero limit', '"paymentMode" = \'FORTNIGHTLY\', "balanceSince" = \'2026-12-16\', "creditLimit" = 0'],
     ['a negative prior debt', '"paymentMode" = \'FORTNIGHTLY\', "balanceSince" = \'2026-12-16\', "openingBalance" = -1'],
