@@ -27,6 +27,7 @@ export const cardDto: CardDTO = {
   isDebit: false,
   isDigital: true,
   currency: CurrencyCode.MXN,
+  archived: false,
 };
 
 export const categoryDto: CategoryDTO = {

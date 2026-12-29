@@ -19,9 +19,9 @@ describe('list-cards', () => {
 
     const result = await client.callTool({ name: 'list-cards' });
 
-    expect(findAll).toHaveBeenCalledWith(expect.objectContaining({ where: { userId } }));
+    expect(findAll).toHaveBeenCalledWith(expect.objectContaining({ where: { userId, archivedAt: null } }));
     expect(result.isError).toBeUndefined();
-    expect(resultJson(result)).toEqual([{ id: '7', alias: 'Nu', currency: null }]);
+    expect(resultJson(result)).toEqual([{ id: '7', alias: 'Nu', currency: null, archived: false }]);
   });
 
   it('returns an error response when the query fails', async () => {

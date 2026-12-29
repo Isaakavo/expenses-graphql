@@ -328,6 +328,6 @@ export class GoalRepository {
   }
 
   async cardExists(cardId: string): Promise<boolean> {
-    return (await Card.count({ where: { id: cardId, userId: this.userId } })) > 0;
+    return (await Card.count({ where: { id: cardId, userId: this.userId, archivedAt: null } })) > 0;
   }
 }

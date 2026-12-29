@@ -208,6 +208,7 @@ describe('adaptExpenses', () => {
         isDigital: false,
         isDebit: true,
         currency: null,
+        archived: false,
       },
       category: { id: 'cat-1', name: 'Car', userId: null },
       subCategory: { id: 'sub-1', name: 'Fuel', userId: 'user-1' },

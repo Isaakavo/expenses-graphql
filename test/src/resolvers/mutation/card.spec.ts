@@ -1,4 +1,7 @@
+import { CurrencyCode, GoalKind } from '../../../../src/generated/graphql.js';
 import { Card } from '../../../../src/models/card.js';
+import { Category, Expense, Goal, SubCategory } from '../../../../src/models/index.js';
+import { Period } from '../../../../src/models/periods.js';
 import { useSqliteModels } from '../../repository/sqlite-test-db.js';
 import { execute, userId } from '../graphql-test-server.js';
 
@@ -115,6 +118,102 @@ describe('deleteCard mutation', () => {
     const result = await execute(DELETE, { id: card.id });
 
     expect(result.errors?.[0]).toMatchObject(notFound);
+    await expect(Card.count()).resolves.toBe(1);
+  });
+});
+
+const ARCHIVE = 'mutation Archive($id: ID!) { archiveCard(id: $id) { archived } }';
+const UNARCHIVE = 'mutation Unarchive($id: ID!) { unarchiveCard(id: $id) { archived } }';
+
+const seedExpense = async (cardId: string) => {
+  const category = await Category.create({ name: 'Food' });
+  const subCategory = await SubCategory.create({ name: 'Out', categoryId: category.id });
+  const period = await Period.create({
+    userId,
+    type: 'FORTNIGHTLY',
+    startDate: new Date('2026-12-01T00:00:00Z'),
+    endDate: new Date('2026-12-14T00:00:00Z'),
+  });
+  await Expense.create({
+    userId,
+    periodId: period.id,
+    cardId,
+    concept: 'Lunch',
+    total: 10,
+    currency: CurrencyCode.MXN,
+    payBefore: new Date('2026-12-01T00:00:00Z'),
+    subCategoryId: subCategory.id,
+  });
+};
+
+describe('card archive', () => {
+  it('archives and restores a card without losing its expenses', async () => {
+    const card = await seed();
+    await seedExpense(card.id);
+
+    const archived = await execute(ARCHIVE, { id: card.id });
+    const hidden = await execute('{ cardList { id } }');
+    const all = await execute('{ cardList(includeArchived: true) { id } }');
+    const restored = await execute(UNARCHIVE, { id: card.id });
+
+    expect(archived.data).toEqual({ archiveCard: { archived: true } });
+    expect(hidden.data).toEqual({ cardList: [] });
+    expect(all.data).toEqual({ cardList: [{ id: card.id }] });
+    expect(restored.data).toEqual({ unarchiveCard: { archived: false } });
+    await expect(Expense.count({ where: { cardId: card.id } })).resolves.toBe(1);
+  });
+
+  it('removes the card as the default of its events', async () => {
+    const card = await seed();
+    const goal = await Goal.create({
+      userId,
+      name: 'Trip',
+      kind: GoalKind.REIMBURSABLE,
+      currency: CurrencyCode.MXN,
+      defaultCardId: card.id,
+      startDate: '2026-12-01',
+    });
+
+    await execute(ARCHIVE, { id: card.id });
+
+    await expect(goal.reload()).resolves.toMatchObject({ defaultCardId: null });
+  });
+
+  it('reports an archived card on its expenses', async () => {
+    const card = await seed();
+    await seedExpense(card.id);
+    await execute(ARCHIVE, { id: card.id });
+
+    const result = await execute('{ allExpenses { card { archived } } }');
+
+    expect(result.data).toEqual({ allExpenses: [{ card: { archived: true } }] });
+  });
+
+  it('keeps the first archive date', async () => {
+    const card = await seed();
+    await execute(ARCHIVE, { id: card.id });
+    const { archivedAt } = await card.reload();
+
+    await execute(ARCHIVE, { id: card.id });
+
+    await expect(card.reload()).resolves.toMatchObject({ archivedAt });
+  });
+
+  it('does not archive the card of another user', async () => {
+    const card = await seed({ userId: 'someone-else' });
+
+    const result = await execute(ARCHIVE, { id: card.id });
+
+    expect(result.errors?.[0]).toMatchObject(notFound);
+  });
+
+  it('refuses to delete a card with expenses', async () => {
+    const card = await seed();
+    await seedExpense(card.id);
+
+    const result = await execute(DELETE, { id: card.id });
+
+    expect(result.errors?.[0]).toMatchObject({ extensions: { code: 'CARD_HAS_EXPENSES' } });
     await expect(Card.count()).resolves.toBe(1);
   });
 });
