@@ -15,5 +15,9 @@ export const period: QueryResolvers['period'] = async (
 
   const period = await periodsService.getPeriodBy(startDate, periodId);
 
+  if (!period) {
+    return null;
+  }
+
   return adaptPeriod(period);
 };

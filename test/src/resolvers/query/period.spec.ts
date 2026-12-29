@@ -50,4 +50,15 @@ describe('period query', () => {
     expect(PeriodService.prototype.getPeriodBy).toHaveBeenCalledWith('2026-03-05', 'period-1');
     expect(result.data).toEqual({ period: adaptedPeriod });
   });
+
+  it('returns null when the period does not exist', async () => {
+    vi.mocked(PeriodService.prototype.getPeriodBy).mockResolvedValue(null);
+
+    const result = await execute('query Period($input: FilterInput!) { period(input: $input) { id } }', {
+      input: { periodId: 'missing' },
+    });
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({ period: null });
+  });
 });
