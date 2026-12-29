@@ -191,13 +191,15 @@ describe('IncomeService', () => {
       error.mockRestore();
     });
 
-    it('logs a missing period and rolls back without updating', async () => {
+    it('rejects a payment date without a period as a validation error and rolls back', async () => {
       const error = vi.spyOn(logger, 'error').mockReturnValue(logger);
       vi.mocked(periodRepository.getPeriodBy).mockResolvedValue(null);
 
-      await expect(service.updateIncome(input)).rejects.toThrow();
+      await expect(service.updateIncome(input)).rejects.toMatchObject({
+        message: 'No period found for the payment date',
+        extensions: { code: 'VALIDATION_ERROR', argumentName: 'paymentDate' },
+      });
 
-      expect(error).toHaveBeenCalledWith('No period found for the given payBefore date');
       expect(incomeRepository.updateIncome).not.toHaveBeenCalled();
       expect(transaction.rollback).toHaveBeenCalledTimes(1);
       error.mockRestore();

@@ -55,7 +55,7 @@ export class CategorySettingsRepository {
       throw new Error('Category setting id not found')
     }
 
-    return await this.getCategorySettingByPk(updated[1][0].id)
+    return await this.getCategorySettingByPk(updated[1][0].id, options)
   }
 
   async deleteCategorySetting(categoryId: string) {
@@ -77,6 +77,6 @@ export class CategorySettingsRepository {
       transaction: options.transaction,
     })
 
-    return adaptCategorySettingDTO(setting)
+    return setting ? adaptCategorySettingDTO(setting) : null
   }
 }

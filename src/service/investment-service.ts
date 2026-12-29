@@ -1,3 +1,4 @@
+import {GraphQLError} from 'graphql';
 import {InvestmentRecordInput, InvestmentRepository} from '../repository/investment-repository.js';
 import {Sequelize} from 'sequelize';
 import {fetchTodayUdiValue, UdiDatosResponse} from '../clients/banxico/udi-client.js';
@@ -30,6 +31,12 @@ export class InvestmentService {
   async getAllInvestmentRecords(): Promise<InvestmentDto[]> {
     const investmentFee = await this.investmentRepository.getInvestmentFee(1)
     const investments = await this.investmentRepository.getAllInvestmentRecords();
+
+    if (!investmentFee && investments.length > 0) {
+      throw new GraphQLError('Investment fee record not found', {
+        extensions: { code: 'NOT_FOUND', http: { status: 404 } },
+      });
+    }
 
     return investments.map((investment) => (
       {

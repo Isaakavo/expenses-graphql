@@ -345,7 +345,7 @@ export class ExpenseRepository {
       include: this.relations(),
       transaction: options.transaction,
     });
-    return adaptSingleRawExpenseDTO(expense);
+    return expense ? adaptSingleRawExpenseDTO(expense) : null;
   }
 
   async getSeriesExpenses(recurrenceId: string): Promise<ExpenseDTO[]> {

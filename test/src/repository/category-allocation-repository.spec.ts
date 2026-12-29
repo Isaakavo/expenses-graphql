@@ -148,7 +148,7 @@ describe.skipIf(!postgresUrl)('CategoryAllocationRepository on Postgres', () => 
     it('fails for the allocation of another user', async () => {
       const allocation = await newAllocation(userA, incomeId, sharedCategoryId);
 
-      await expect(repoB.getCategoryAllocationByPk(allocation.id)).rejects.toThrow(TypeError);
+      await expect(repoB.getCategoryAllocationByPk(allocation.id)).resolves.toBeNull();
     });
   });
 });

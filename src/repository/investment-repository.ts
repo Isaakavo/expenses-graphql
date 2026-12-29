@@ -51,6 +51,6 @@ export class InvestmentRepository {
       },
     })
 
-    return adaptInvestmentFeeDTO(investments)
+    return investments ? adaptInvestmentFeeDTO(investments) : null
   }
 }

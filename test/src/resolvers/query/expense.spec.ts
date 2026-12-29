@@ -87,6 +87,15 @@ describe('expenseById query', () => {
       },
     });
   });
+
+  it('returns null when the expense does not exist', async () => {
+    vi.mocked(ExpensesService.prototype.getExpenseById).mockResolvedValue(null);
+
+    const result = await execute('query Expense($id: ID!) { expenseById(id: $id) { id } }', { id: 'missing' });
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({ expenseById: null });
+  });
 });
 
 describe('expensesByCategory query', () => {

@@ -20,7 +20,7 @@ export const validateId = async (
   });
 
   if (!modelToValidate) {
-    logger.info(`Couldnt find card with id ${id}`);
+    logger.info(`Couldnt find ${model.name} with id ${id}`);
     throw NOT_FOUND_GRAPHQL_ERROR(model);
   }
 

@@ -85,6 +85,6 @@ export class CategoryAllocationRepository {
       transaction: options.transaction,
     });
 
-    return adaptIncomeCategoryAllocationDTO(allocation);
+    return allocation ? adaptIncomeCategoryAllocationDTO(allocation) : null;
   }
 }
