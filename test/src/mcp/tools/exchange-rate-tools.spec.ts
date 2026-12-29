@@ -59,6 +59,8 @@ describe('get-exchange-rate', () => {
     });
 
     expect(result.isError).toBe(true);
+    expect(resultText(result)).toContain('Not a valid calendar date');
+    expect(resultText(result)).not.toContain('Invalid time value');
     expect(getRate).not.toHaveBeenCalled();
   });
 

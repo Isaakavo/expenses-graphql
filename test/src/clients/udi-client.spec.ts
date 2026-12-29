@@ -20,7 +20,7 @@ describe('fetchTodayUdiValue', () => {
     expect(createCalls).toEqual([
       [
         {
-          baseURL: 'https://www.banxico.org.mx/SieAPIRest/service/v1/series//SP68257',
+          baseURL: 'https://www.banxico.org.mx/SieAPIRest/service/v1/series/SP68257',
           timeout: 5000,
           headers: { 'Bmx-Token': process.env.BMX_TOKEN },
         },

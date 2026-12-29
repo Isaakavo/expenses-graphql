@@ -23,6 +23,8 @@ const createInput = {
   cardId: 'card-1',
 };
 
+const parsedCreateInput = { ...createInput, payBefore: new Date('2026-03-15T00:00:00Z') };
+
 const updateInput = {
   id: 'exp-1',
   cardId: 'card-1',
@@ -39,7 +41,7 @@ const baseUpdate = {
   comments: 'edited',
   concept: 'Groceries',
   subCategoryId: 'sub-1',
-  payBefore: '2026-03-15',
+  payBefore: new Date('2026-03-15T00:00:00Z'),
 };
 
 describe('createExpense mutation', () => {
@@ -52,7 +54,7 @@ describe('createExpense mutation', () => {
     );
 
     expect(ExpensesService).toHaveBeenCalledWith(userId, sequelizeClient);
-    expect(ExpensesService.prototype.createExpense).toHaveBeenCalledWith(createInput);
+    expect(ExpensesService.prototype.createExpense).toHaveBeenCalledWith(parsedCreateInput);
     expect(result.data).toEqual({ createExpense: { id: 'exp-1', total: '$1,234.50', payBefore: '15 Mar 2026' } });
   });
 
@@ -87,7 +89,7 @@ describe('createSplitExpense mutation', () => {
     );
 
     expect(ExpensesService).toHaveBeenCalledWith(userId, sequelizeClient);
-    expect(ExpensesService.prototype.createSplitExpense).toHaveBeenCalledWith(createInput, reimbursable);
+    expect(ExpensesService.prototype.createSplitExpense).toHaveBeenCalledWith(parsedCreateInput, reimbursable);
     expect(result.data).toEqual({
       createSplitExpense: [
         { id: 'exp-1', goalId: null },

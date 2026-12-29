@@ -80,7 +80,7 @@ describe('IncomeService', () => {
   });
 
   describe('getIncomeByPeriod', () => {
-    it('parses the date range and totals the incomes overall and per currency', async () => {
+    it('forwards the date range and totals the incomes overall and per currency', async () => {
       vi.mocked(incomeRepository.getIncomeByPeriod).mockResolvedValue([
         income('i1', 1000, CurrencyCode.MXN),
         income('i2', 250.5, CurrencyCode.USD),
@@ -89,14 +89,14 @@ describe('IncomeService', () => {
 
       const result = await service.getIncomeByPeriod(
         'period-1',
-        '2026-04-01' as unknown as Date,
-        '2026-04-14' as unknown as Date
+        new Date('2026-04-01T00:00:00Z'),
+        new Date('2026-04-14T00:00:00Z')
       );
 
       expect(incomeRepository.getIncomeByPeriod).toHaveBeenCalledWith(
         'period-1',
-        new Date(2026, 3, 1),
-        new Date(2026, 3, 14)
+        new Date('2026-04-01T00:00:00Z'),
+        new Date('2026-04-14T00:00:00Z')
       );
       expect(result.incomesTotal).toBe(1750.5);
       expect(result.incomesTotalByCurrency).toEqual({ MXN: 1500, USD: 250.5 });

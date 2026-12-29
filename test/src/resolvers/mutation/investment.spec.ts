@@ -22,7 +22,7 @@ describe('createInvestmentRecord mutation', () => {
 
     expect(InvestmentService).toHaveBeenCalledWith(userId, sequelizeClient);
     expect(InvestmentService.prototype.createInvestmentRecord).toHaveBeenCalledWith({
-      purchasedOn: '2026-02-01',
+      purchasedOn: new Date('2026-02-01T00:00:00Z'),
       amount: 1000,
       udiValue: 8.5123,
     });

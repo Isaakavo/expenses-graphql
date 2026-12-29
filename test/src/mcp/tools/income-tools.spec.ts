@@ -171,7 +171,7 @@ describe('create-income', () => {
     expect(IncomeService).toHaveBeenCalledWith(userId, sequelizeClient);
     expect(incomeService.createIncome).toHaveBeenCalledWith({
       total: 1500,
-      paymentDate: '2026-03-15',
+      paymentDate: new Date('2026-03-15T00:00:00Z'),
       comment: 'salary',
     });
     expect(resultJson(result)).toEqual({ id: 'i1', adapted: 'income' });

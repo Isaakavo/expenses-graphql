@@ -54,8 +54,8 @@ export function registerIncomeTools(server: McpServer, userId: string) {
         const incomeService = new IncomeService(userId, sequelizeClient);
         const expenseService = new ExpensesService(userId, sequelizeClient);
 
-        const parsedStart = startDate ? new Date(startDate) as unknown as Date : undefined;
-        const parsedEnd = endDate ? new Date(endDate) as unknown as Date : undefined;
+        const parsedStart = startDate ? new Date(startDate) : undefined;
+        const parsedEnd = endDate ? new Date(endDate) : undefined;
 
         const { incomes, incomesTotal, incomesTotalByCurrency } = await incomeService.getIncomeByPeriod(
           periodId, parsedStart, parsedEnd
@@ -101,7 +101,7 @@ export function registerIncomeTools(server: McpServer, userId: string) {
         const service = new IncomeService(userId, sequelizeClient);
         const income = await service.createIncome({
           total: input.total,
-          paymentDate: input.paymentDate as unknown as Date,
+          paymentDate: new Date(input.paymentDate),
           comment: input.comment,
         });
         return textResponse(adaptSingleIncome(income));

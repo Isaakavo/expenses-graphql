@@ -34,7 +34,7 @@ describe('latestExchangeRate query', () => {
         base: 'USD',
         quote: 'MXN',
         rate: 17.25,
-        rateDate: new Date('2026-12-24T00:00:00Z'),
+        rateDate: '2026-12-24T00:00:00.000Z',
         source: 'BANXICO_FIX',
         stale: true,
       },
@@ -75,8 +75,8 @@ describe('exchangeRates query', () => {
     expect(getRates).toHaveBeenCalledWith('USD', 'MXN', '2026-03-02', '2026-03-03');
     expect(result.data).toEqual({
       exchangeRates: [
-        { rate: 17.1, rateDate: new Date('2026-03-02T00:00:00Z') },
-        { rate: 17.2, rateDate: new Date('2026-03-03T00:00:00Z') },
+        { rate: 17.1, rateDate: '2026-03-02T00:00:00.000Z' },
+        { rate: 17.2, rateDate: '2026-03-03T00:00:00.000Z' },
       ],
     });
   });
