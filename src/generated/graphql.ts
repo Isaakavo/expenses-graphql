@@ -72,6 +72,15 @@ export type CardCreditSettingsInput = {
   statementDay?: InputMaybe<Scalars['Int']['input']>;
 };
 
+export type CardPayment = {
+  __typename?: 'CardPayment';
+  amount: Scalars['String']['output'];
+  cardId: Scalars['ID']['output'];
+  comment?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  paidOn: Scalars['String']['output'];
+};
+
 export enum CardPaymentMode {
   FORTNIGHTLY = 'FORTNIGHTLY',
   STATEMENT = 'STATEMENT'
@@ -458,6 +467,7 @@ export type Mutation = {
   createSavingsFund: SavingsFund;
   createSplitExpense: Array<Expense>;
   deleteCard: Scalars['Boolean']['output'];
+  deleteCardPayment: Scalars['Boolean']['output'];
   deleteCategorySetting: CategorySetting;
   deleteExpense: Scalars['Boolean']['output'];
   deleteGoal: Scalars['Boolean']['output'];
@@ -467,6 +477,7 @@ export type Mutation = {
   deleteSavingsFund: Scalars['Boolean']['output'];
   deleteSavingsMovement: Scalars['Boolean']['output'];
   reconcileSavingsFund?: Maybe<SavingsMovement>;
+  recordCardPayment: CardPayment;
   setCardCreditSettings: Card;
   transferSavings: Array<SavingsMovement>;
   unarchiveCard: Card;
@@ -562,6 +573,11 @@ export type MutationDeleteCardArgs = {
 };
 
 
+export type MutationDeleteCardPaymentArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationDeleteCategorySettingArgs = {
   categoryId: Scalars['ID']['input'];
 };
@@ -605,6 +621,11 @@ export type MutationDeleteSavingsMovementArgs = {
 
 export type MutationReconcileSavingsFundArgs = {
   input: ReconcileSavingsFundInput;
+};
+
+
+export type MutationRecordCardPaymentArgs = {
+  input: RecordCardPaymentInput;
 };
 
 
@@ -711,6 +732,7 @@ export type Query = {
   allInvestmentRecords?: Maybe<Array<InvestmentRecord>>;
   cardById?: Maybe<Card>;
   cardList?: Maybe<Array<Maybe<Card>>>;
+  cardPayments: Array<CardPayment>;
   categoryAllocation?: Maybe<CategoryAllocation>;
   categoryList?: Maybe<Array<Categories>>;
   categorySettings?: Maybe<CategorySettings>;
@@ -743,6 +765,11 @@ export type QueryCardByIdArgs = {
 
 export type QueryCardListArgs = {
   includeArchived?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
+
+export type QueryCardPaymentsArgs = {
+  cardId: Scalars['ID']['input'];
 };
 
 
@@ -815,6 +842,13 @@ export type ReconcileSavingsFundInput = {
   date?: InputMaybe<Scalars['String']['input']>;
   fundId: Scalars['ID']['input'];
   kind: SavingsMovementKind;
+};
+
+export type RecordCardPaymentInput = {
+  amount: Scalars['Float']['input'];
+  cardId: Scalars['ID']['input'];
+  comment?: InputMaybe<Scalars['String']['input']>;
+  paidOn: Scalars['String']['input'];
 };
 
 export enum RecurrenceScope {
@@ -1156,6 +1190,7 @@ export type ResolversTypes = ResolversObject<{
   Card: ResolverTypeWrapper<Card>;
   CardCreditSettings: ResolverTypeWrapper<CardCreditSettings>;
   CardCreditSettingsInput: CardCreditSettingsInput;
+  CardPayment: ResolverTypeWrapper<CardPayment>;
   CardPaymentMode: CardPaymentMode;
   Categories: ResolverTypeWrapper<Categories>;
   Category: Category;
@@ -1207,6 +1242,7 @@ export type ResolversTypes = ResolversObject<{
   Period: ResolverTypeWrapper<Period>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
   ReconcileSavingsFundInput: ReconcileSavingsFundInput;
+  RecordCardPaymentInput: RecordCardPaymentInput;
   RecurrenceScope: RecurrenceScope;
   RecurringSeries: ResolverTypeWrapper<RecurringSeries>;
   ReimbursableShareInput: ReimbursableShareInput;
@@ -1251,6 +1287,7 @@ export type ResolversParentTypes = ResolversObject<{
   Card: Card;
   CardCreditSettings: CardCreditSettings;
   CardCreditSettingsInput: CardCreditSettingsInput;
+  CardPayment: CardPayment;
   Categories: Categories;
   CategoryAllocation: CategoryAllocation;
   CategoryAllocationInput: CategoryAllocationInput;
@@ -1295,6 +1332,7 @@ export type ResolversParentTypes = ResolversObject<{
   Period: Period;
   Query: Record<PropertyKey, never>;
   ReconcileSavingsFundInput: ReconcileSavingsFundInput;
+  RecordCardPaymentInput: RecordCardPaymentInput;
   RecurringSeries: RecurringSeries;
   ReimbursableShareInput: ReimbursableShareInput;
   SavingsFund: SavingsFund;
@@ -1344,6 +1382,14 @@ export type CardCreditSettingsResolvers<ContextType = Context, ParentType extend
   paymentDueDay?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   paymentMode?: Resolver<ResolversTypes['CardPaymentMode'], ParentType, ContextType>;
   statementDay?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+}>;
+
+export type CardPaymentResolvers<ContextType = Context, ParentType extends ResolversParentTypes['CardPayment'] = ResolversParentTypes['CardPayment']> = ResolversObject<{
+  amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  cardId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  comment?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  paidOn?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type CategoriesResolvers<ContextType = Context, ParentType extends ResolversParentTypes['Categories'] = ResolversParentTypes['Categories']> = ResolversObject<{
@@ -1555,6 +1601,7 @@ export type MutationResolvers<ContextType = Context, ParentType extends Resolver
   createSavingsFund?: Resolver<ResolversTypes['SavingsFund'], ParentType, ContextType, RequireFields<MutationCreateSavingsFundArgs, 'input'>>;
   createSplitExpense?: Resolver<Array<ResolversTypes['Expense']>, ParentType, ContextType, RequireFields<MutationCreateSplitExpenseArgs, 'input' | 'reimbursable'>>;
   deleteCard?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteCardArgs, 'id'>>;
+  deleteCardPayment?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteCardPaymentArgs, 'id'>>;
   deleteCategorySetting?: Resolver<ResolversTypes['CategorySetting'], ParentType, ContextType, RequireFields<MutationDeleteCategorySettingArgs, 'categoryId'>>;
   deleteExpense?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteExpenseArgs, 'id'>>;
   deleteGoal?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteGoalArgs, 'id'>>;
@@ -1564,6 +1611,7 @@ export type MutationResolvers<ContextType = Context, ParentType extends Resolver
   deleteSavingsFund?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteSavingsFundArgs, 'id'>>;
   deleteSavingsMovement?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteSavingsMovementArgs, 'id'>>;
   reconcileSavingsFund?: Resolver<Maybe<ResolversTypes['SavingsMovement']>, ParentType, ContextType, RequireFields<MutationReconcileSavingsFundArgs, 'input'>>;
+  recordCardPayment?: Resolver<ResolversTypes['CardPayment'], ParentType, ContextType, RequireFields<MutationRecordCardPaymentArgs, 'input'>>;
   setCardCreditSettings?: Resolver<ResolversTypes['Card'], ParentType, ContextType, RequireFields<MutationSetCardCreditSettingsArgs, 'cardId'>>;
   transferSavings?: Resolver<Array<ResolversTypes['SavingsMovement']>, ParentType, ContextType, RequireFields<MutationTransferSavingsArgs, 'input'>>;
   unarchiveCard?: Resolver<ResolversTypes['Card'], ParentType, ContextType, RequireFields<MutationUnarchiveCardArgs, 'id'>>;
@@ -1601,6 +1649,7 @@ export type QueryResolvers<ContextType = Context, ParentType extends ResolversPa
   allInvestmentRecords?: Resolver<Maybe<Array<ResolversTypes['InvestmentRecord']>>, ParentType, ContextType>;
   cardById?: Resolver<Maybe<ResolversTypes['Card']>, ParentType, ContextType, RequireFields<QueryCardByIdArgs, 'cardId'>>;
   cardList?: Resolver<Maybe<Array<Maybe<ResolversTypes['Card']>>>, ParentType, ContextType, Partial<QueryCardListArgs>>;
+  cardPayments?: Resolver<Array<ResolversTypes['CardPayment']>, ParentType, ContextType, RequireFields<QueryCardPaymentsArgs, 'cardId'>>;
   categoryAllocation?: Resolver<Maybe<ResolversTypes['CategoryAllocation']>, ParentType, ContextType, RequireFields<QueryCategoryAllocationArgs, 'input'>>;
   categoryList?: Resolver<Maybe<Array<ResolversTypes['Categories']>>, ParentType, ContextType>;
   categorySettings?: Resolver<Maybe<ResolversTypes['CategorySettings']>, ParentType, ContextType>;
@@ -1718,6 +1767,7 @@ export type UserSettingsResolvers<ContextType = Context, ParentType extends Reso
 export type Resolvers<ContextType = Context> = ResolversObject<{
   Card?: CardResolvers<ContextType>;
   CardCreditSettings?: CardCreditSettingsResolvers<ContextType>;
+  CardPayment?: CardPaymentResolvers<ContextType>;
   Categories?: CategoriesResolvers<ContextType>;
   CategoryAllocation?: CategoryAllocationResolvers<ContextType>;
   CategorySetting?: CategorySettingResolvers<ContextType>;

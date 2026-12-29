@@ -15,6 +15,8 @@ export { deleteCard } from './card/delete-card.js';
 export { archiveCard } from './card/archive-card.js';
 export { unarchiveCard } from './card/unarchive-card.js';
 export { setCardCreditSettings } from './card/set-card-credit-settings.js';
+export { recordCardPayment } from './card/record-card-payment.js';
+export { deleteCardPayment } from './card/delete-card-payment.js';
 export { createGoal } from './goal/create-goal.js';
 export { updateGoal } from './goal/update-goal.js';
 export { closeGoal } from './goal/close-goal.js';
