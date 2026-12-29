@@ -14,6 +14,7 @@ import { IncomeRepository } from '../repository/income-repository.js';
 import { PeriodRepository } from '../repository/period-repository.js';
 import { Date as CustomDate } from '../scalars/date.js';
 import { totalsByCurrency } from '../utils/calculate-total.js';
+import { validationError } from '../utils/validation-error.js';
 import { UserSettingsService } from './user-settings-service.js';
 
 export type IncomeInput = {
@@ -118,7 +119,7 @@ export class IncomeService {
       );
 
       if (!period) {
-        logger.error('No period found for the given payBefore date');
+        throw validationError('No period found for the payment date', 'paymentDate');
       }
 
       const updated = await this.incomeRepository.updateIncome(

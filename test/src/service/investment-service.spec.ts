@@ -98,6 +98,23 @@ describe('InvestmentService', () => {
     ]);
   });
 
+  it('fails with NOT_FOUND when the user has records but no fee', async () => {
+    vi.mocked(repository.getAllInvestmentRecords).mockResolvedValue([record('inv-1', 1000, 8, 125)]);
+    vi.mocked(repository.getInvestmentFee).mockResolvedValue(null);
+
+    await expect(service.getAllInvestmentRecords()).rejects.toMatchObject({
+      message: 'Investment fee record not found',
+      extensions: { code: 'NOT_FOUND' },
+    });
+  });
+
+  it('returns no records when the user has neither records nor a fee', async () => {
+    vi.mocked(repository.getAllInvestmentRecords).mockResolvedValue([]);
+    vi.mocked(repository.getInvestmentFee).mockResolvedValue(null);
+
+    await expect(service.getAllInvestmentRecords()).resolves.toEqual([]);
+  });
+
   it('values every UDI bought at today’s price', async () => {
     vi.mocked(repository.getAllInvestmentRecords).mockResolvedValue([
       record('inv-1', 1000, 8, 125),

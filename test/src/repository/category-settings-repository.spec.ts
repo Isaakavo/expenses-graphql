@@ -1,3 +1,4 @@
+import { Transaction } from 'sequelize';
 import { CategorySettings } from '../../../src/models/category-settings.js';
 import { Category } from '../../../src/models/category.js';
 import { CategorySettingsRepository } from '../../../src/repository/category-settings-repository.js';
@@ -58,7 +59,7 @@ describe.skipIf(!postgresUrl)('CategorySettingsRepository on Postgres', () => {
 
     expect(setting).toMatchObject({ id: created.id, userId: userA });
     expect(setting.category.name).toBe('Car');
-    await expect(repoB.getCategorySettingByPk(created.id)).rejects.toThrow(TypeError);
+    await expect(repoB.getCategorySettingByPk(created.id)).resolves.toBeNull();
   });
 
   it('updates the percentage of its own setting and returns it', async () => {
@@ -72,6 +73,20 @@ describe.skipIf(!postgresUrl)('CategorySettingsRepository on Postgres', () => {
       { percentage: 0.45 },
       expect.objectContaining({ where: { userId: userA, id: created.id }, returning: true })
     );
+  });
+
+  it('rereads the updated setting inside the same transaction', async () => {
+    const created = await repoA.createCategorySetting({ categoryId: foodId, percentage: 0.3 });
+    const findOne = vi.spyOn(CategorySettings, 'findOne');
+    let used: Transaction | undefined;
+
+    const updated = await db().transaction((transaction) => {
+      used = transaction;
+      return repoA.updateCategorySetting(created.id, 0.6, { transaction });
+    });
+
+    expect(Number(updated.percentage)).toBe(0.6);
+    expect(findOne).toHaveBeenCalledWith(expect.objectContaining({ transaction: used }));
   });
 
   it('does not update the setting of another user', async () => {

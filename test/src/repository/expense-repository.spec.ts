@@ -107,6 +107,11 @@ describe('ExpenseRepository goal spending exclusion', () => {
     expect(found.goalRole).toBe('SPENDING');
   });
 
+  it('getExpenseByPK returns null for an expense of another user', async () => {
+    const spending = await Expense.findOne({ where: { concept: 'spending' } });
+    await expect(new ExpenseRepository(userB, sequelize).getExpenseByPK(spending.id)).resolves.toBeNull();
+  });
+
   it('Goal.expenses (getExpensesByGoalIds) still returns both roles', async () => {
     const goalExpenses = await new GoalRepository(
       userA,

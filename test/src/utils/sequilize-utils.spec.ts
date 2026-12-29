@@ -45,7 +45,7 @@ describe('validateId', () => {
 
     expect(error.message).toBe('Card id not found');
     expect(error.extensions).toEqual({ code: 'NOT_FOUND', http: { status: 404 } });
-    expect(logger.info).toHaveBeenCalledWith('Couldnt find card with id card-9');
+    expect(logger.info).toHaveBeenCalledWith('Couldnt find Card with id card-9');
   });
 });
 

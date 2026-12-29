@@ -10,5 +10,5 @@ export const expenseById: QueryResolvers['expenseById'] = async (_, { id }, cont
   const expensesService = new ExpensesService(userId, context.sequelizeClient);
   const expense = await expensesService.getExpenseById(id);
 
-  return adaptExpensesDTOInput(expense);
+  return expense ? adaptExpensesDTOInput(expense) : null;
 };
