@@ -34,6 +34,7 @@ import {
   exchangeRateService,
 } from './exchange-rate-service.js';
 import { PeriodRepository } from '../repository/period-repository.js';
+import { CardRepository } from '../repository/card-repository.js';
 
 export type ForeignAmountParams = {
   amount: number;
@@ -148,6 +149,7 @@ const parseAmount = (value: number | null | undefined, argumentName: string) => 
 };
 
 export class ExpensesService {
+  private cardRepository = new CardRepository();
   private expenseRepository: ExpenseRepository;
   private periodRepository: PeriodRepository;
   private goalService: GoalService;
@@ -180,6 +182,12 @@ export class ExpensesService {
     }
     if (goalId != null) {
       await this.goalService.assertGoalLinkable(goalId);
+    }
+  }
+
+  private async assertOwnCard(cardId: string | null | undefined) {
+    if (cardId != null && !(await this.cardRepository.ownsCard(this.userId, cardId))) {
+      throw validationError('Card not found', 'cardId');
     }
   }
 
@@ -417,6 +425,7 @@ export class ExpensesService {
 
   private async prepareCreate(input: ExpenseInput) {
     assertCommentLength(input.comments);
+    await this.assertOwnCard(input.cardId);
     await this.assertGoalLink(input);
     const needsPeriod = !input.periodId;
     if (needsPeriod) {
@@ -558,6 +567,9 @@ export class ExpensesService {
     const current = await this.expenseRepository.getExpenseState(id);
     if (!current) {
       throw new Error('Expense id not found');
+    }
+    if (input.cardId !== current.cardId) {
+      await this.assertOwnCard(input.cardId);
     }
     const fields = { ...sentFields, ...(await this.planSavingsFund(current, input)) };
     await this.savingsService.assertLedgerEdit(
@@ -741,6 +753,7 @@ export class ExpensesService {
   async createFixedExpenses(input: FixedExpenseInput) {
     assertCommentLength(input.comment);
     assertRepetitions(input.numberOfRepetitions, 'numberOfRepetitions');
+    await this.assertOwnCard(input.cardId);
     await this.assertGoalLink(input);
     const savingsFundId = await this.savingsService.resolveExpenseFund({
       goalId: input.goalId ?? null,

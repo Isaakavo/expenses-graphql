@@ -47,3 +47,15 @@ describe('CardRepository.findCardByUserId', () => {
     expect(logger.error).toHaveBeenCalledWith('Error finding cards and tags bad where');
   });
 });
+
+describe('CardRepository.ownsCard', () => {
+  useSqliteModels();
+  const repository = new CardRepository();
+
+  it('is true only for the owner of the card', async () => {
+    const card = await Card.create({ userId: userA, bank: 'BBVA', isDebit: true, isDigital: false });
+
+    await expect(repository.ownsCard(userA, card.id)).resolves.toBe(true);
+    await expect(repository.ownsCard(userB, card.id)).resolves.toBe(false);
+  });
+});
