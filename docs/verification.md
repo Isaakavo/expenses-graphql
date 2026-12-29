@@ -69,21 +69,13 @@ returns `[]`. See `test/src/database/savings-restate-postgres.spec.ts`.
 
 ## 6. Rehearse a migration against production data
 
-Run this before deploying a change that adds a migration. It needs Fly access, so the owner runs it on their
-machine.
+Every change that adds or edits a migration is rehearsed before it merges, and again before it deploys. The
+`migration-rehearser` agent (`.claude/agents/migration-rehearser.md`) runs the rehearsal and gives a safety
+percentage: below 90 % the change is fixed and rehearsed again until it reaches 100 %.
 
-1. Take a backup and keep it: `fly proxy 15432:5432 -a expenses-graphql-db`, then
-   `pg_dump -Fc -h localhost -p 15432 -U <user> <db> > backups/<date>-pre-deploy.dump`. The password comes from
-   a file the owner provides, never from shell history.
-2. Restore it into a throwaway Postgres running **the same major version as production**:
-   `pg_restore --no-owner -d <throwaway url> backups/<file>.dump`.
-3. Record the row count of every table:
-   `SELECT relname, n_live_tup FROM pg_stat_user_tables ORDER BY 1` (after `ANALYZE`), or `count(*)` per table.
-4. Run `NODE_ENV=production DATABASE_URL=<throwaway url> npx sequelize-cli db:migrate`, then `db:migrate:undo`
-   and `db:migrate` again. Every step must succeed.
-5. Compare the row counts with step 3. Nothing may be lost.
-6. Start the API against that database (`pnpm dev`) and run the queries the change touches.
-7. Drop the throwaway database.
+The owner keeps an up-to-date dump of production in `backups/` (ignored by git); the agent never downloads one.
+`scripts/rehearse-migration.sh backups/<file>.dump` restores it into a throwaway Postgres, migrates, undoes and
+migrates again, and compares row contents and schema.
 
 Never point `pnpm mcp`, `pnpm dev` or the specs at the production database.
 

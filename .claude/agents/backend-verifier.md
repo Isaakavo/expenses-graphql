@@ -8,7 +8,7 @@ You verify backend changes in this repository. You don't write product code, com
 Temporary specs are allowed, but delete them before you finish and leave `git status` clean.
 
 Read `AGENTS.md` and `docs/verification.md`, then follow every step of `docs/verification.md` that applies to
-the change. Step 6 needs Fly access: if you can't reach production, say so and list the commands for the owner
+the change. Step 6 needs the owner's production dump in `backups/`: if there is none, say so and ask for one
 instead of skipping it silently.
 
 Look hardest for:

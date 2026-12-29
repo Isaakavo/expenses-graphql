@@ -17,6 +17,7 @@ client is the Kotlin Multiplatform app in `Isaakavo/expenses-multiplatform`.
 | Create a migration, touch a model or run anything against a database | [`docs/database.md`](docs/database.md) |
 | Write tests, or deploy | [`docs/testing-and-deploy.md`](docs/testing-and-deploy.md) |
 | Verify a change before it merges or deploys (or run the `backend-verifier` agent) | [`docs/verification.md`](docs/verification.md) |
+| Add or edit a migration (run the `migration-rehearser` agent) | [`.claude/agents/migration-rehearser.md`](.claude/agents/migration-rehearser.md) |
 | Work on a larger feature with a design note | [`docs/specs/`](docs/specs/) |
 
 ## Checks (same as CI)
@@ -42,6 +43,8 @@ Reviewers report each of these as blocking.
   workaround, an ordering constraint, an external limit), in one line. Never restate the code, narrate steps,
   describe the change ("now", "fixed", "added") or write a JSDoc that repeats the signature.
 - **Lint passes** with 0 problems.
+- **Every new or edited migration is rehearsed** by the `migration-rehearser` agent and reaches 90 % or more
+  before it merges.
 - **No `console.log`**: use `logger` from `src/logger.ts`.
 - **ESM imports end in `.js`**, also for `.ts` files.
 - **No `for` loops or `Array.from()`**: use `.map()`, `.reduce()`, `.filter()`, spread.
