@@ -34,6 +34,7 @@ pnpm dev
 
 | Command | Description |
 |---------|-------------|
+| `scripts/start-local.sh` | Start the local Postgres and the backend (`--restore FILE`, `--migrate`, `down`; `--help`) |
 | `pnpm dev` | Start dev server with nodemon (port 4000) |
 | `pnpm watch` | Concurrent: GraphQL codegen + TypeScript compilation + nodemon |
 | `pnpm build` | Production build (codegen, compile, copy assets) |
