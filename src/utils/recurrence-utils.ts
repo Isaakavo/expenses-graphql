@@ -1,11 +1,9 @@
 import { addDays, addMonths } from 'date-fns';
-import { formatInTimeZone } from 'date-fns-tz';
 import { FixedExpenseFrequency, RecurrenceScope } from '../generated/graphql.js';
 import { FORTNIGHTLY_NUMBER_OF_DAYS } from '../repository/period-repository.js';
+import { isoDay } from './iso-date.js';
 
 type SeriesMember = { id: string; recurrenceIndex: number | null };
-
-export const isoDay = (date: Date) => formatInTimeZone(date, 'UTC', 'yyyy-MM-dd');
 
 export const isPast = (date: Date, today: Date) => isoDay(date) < isoDay(today);
 

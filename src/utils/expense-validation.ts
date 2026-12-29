@@ -1,8 +1,7 @@
 import { AMOUNT_SCALE, parseDecimal } from './decimal.js';
+import { MAX_AMOUNT, MAX_COMMENT_LENGTH } from './input-validation.js';
 import { validationError } from './validation-error.js';
 
-const MAX_AMOUNT = 9999999999.99;
-const MAX_COMMENT_LENGTH = 255;
 const MAX_REPETITIONS = 60;
 
 export const assertCommentLength = (comment: string | null | undefined) => {

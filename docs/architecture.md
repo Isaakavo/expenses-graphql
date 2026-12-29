@@ -151,7 +151,8 @@ src/
     ├── goal-validation.ts      # Goal amount validator and GOAL_NOT_FOUND
     ├── business-days.ts        # Day shifts and last business day for exchange rates
     ├── currency-conversion.ts  # Converts amounts with rates resolved through ExchangeRateService
-    ├── iso-date.ts             # yyyy-MM-dd validation
+    ├── iso-date.ts             # yyyy-MM-dd validation and isoDay
+    ├── input-validation.ts     # Shared limits (amount, name, comment) and name/comment normalizers
     ├── calculate-total.ts      # Sum utilities
     ├── case-converter.ts       # Snake_case ↔ camelCase (for raw SQL results)
     ├── expenses-utils.ts       # Expense-specific helpers

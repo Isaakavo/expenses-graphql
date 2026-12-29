@@ -8,11 +8,9 @@ import { SavingsFundDTO, SavingsMovementDTO } from '../dto/index.js';
 import { SavingsMovement } from '../models/savings-movement.js';
 import { AMOUNT_SCALE, formatDecimal, parseDecimal } from './decimal.js';
 import { LedgerLine, monthStart, nextMonth } from './savings-ledger.js';
+import { MAX_AMOUNT } from './input-validation.js';
 import { validationError } from './validation-error.js';
 
-const MAX_NAME_LENGTH = 100;
-const MAX_AMOUNT = 9999999999.99;
-const MAX_COMMENT_LENGTH = 255;
 const MAX_RATE_PERCENT = 100;
 const RATE_DIGITS = 6;
 
@@ -47,22 +45,6 @@ export const toCents = (value: number, argumentName: string, { allowZero = false
 };
 
 export const toDecimal = (cents: bigint) => formatDecimal(cents, AMOUNT_SCALE);
-
-export const normalizeComment = (comment?: string | null): string | null => {
-  const trimmed = comment?.trim() || null;
-  if (trimmed != null && trimmed.length > MAX_COMMENT_LENGTH) {
-    throw validationError(`comment must be at most ${MAX_COMMENT_LENGTH} characters`, 'comment');
-  }
-  return trimmed;
-};
-
-export const normalizeName = (name: string): string => {
-  const trimmed = name.trim();
-  if (trimmed.length < 1 || trimmed.length > MAX_NAME_LENGTH) {
-    throw validationError(`Name must be between 1 and ${MAX_NAME_LENGTH} characters`, 'name');
-  }
-  return trimmed;
-};
 
 export const toRateFraction = (percent: number | null): string | null => {
   if (percent == null) {

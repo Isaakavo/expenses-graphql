@@ -8,7 +8,8 @@ import {
   SeriesAmountMode,
 } from '../generated/graphql.js';
 import { RecurrenceRepository } from '../repository/recurrence-repository.js';
-import { isoDay, sequential, seriesDates } from '../utils/recurrence-utils.js';
+import { sequential, seriesDates } from '../utils/recurrence-utils.js';
+import { isoDay } from '../utils/iso-date.js';
 import { ExpenseRepository } from '../repository/expense-repository.js';
 import { GoalService } from './goal-service.js';
 import { SavingsService } from './savings-service.js';
@@ -31,6 +32,7 @@ import {
   assertRepetitions,
   parseAmount,
 } from '../utils/expense-validation.js';
+import { MAX_AMOUNT } from '../utils/input-validation.js';
 import { ReimbursableShare, splitExpense } from '../utils/split-expense.js';
 import { seriesAmount, splitSeriesTemplate } from '../utils/split-installments.js';
 import {
@@ -216,7 +218,7 @@ export class ExpensesService {
     const original = parseAmount(foreign.amount, 'foreignAmount');
     if (original <= 0n) {
       throw validationError(
-        'foreignAmount amount must be between 0.01 and 9999999999.99',
+        `foreignAmount amount must be between 0.01 and ${MAX_AMOUNT}`,
         'foreignAmount'
       );
     }

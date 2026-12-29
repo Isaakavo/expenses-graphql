@@ -1,6 +1,5 @@
 import { GraphQLError } from 'graphql';
-
-export const MAX_TARGET_AMOUNT = 9999999999.99;
+import { MAX_AMOUNT } from './input-validation.js';
 
 export const goalNotFound = () =>
   new GraphQLError('Goal not found', {
@@ -8,4 +7,4 @@ export const goalNotFound = () =>
   });
 
 export const isValidAmount = (amount: number) =>
-  Number.isFinite(amount) && amount > 0 && amount <= MAX_TARGET_AMOUNT;
+  Number.isFinite(amount) && amount > 0 && amount <= MAX_AMOUNT;

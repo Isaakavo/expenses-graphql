@@ -50,8 +50,6 @@ import {
   fundInUse,
   fundNotStarted,
   isStarted,
-  normalizeComment,
-  normalizeName,
   restateFrom,
   sameRate,
   sourceOfManual,
@@ -60,6 +58,7 @@ import {
   toDecimal,
   toRateFraction,
 } from '../utils/savings-fund.js';
+import { normalizeComment, normalizeName } from '../utils/input-validation.js';
 import {
   applyRates,
   ConvertibleAmount,

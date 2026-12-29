@@ -15,7 +15,8 @@ import { CurrencyCode, GoalKind } from '../generated/graphql.js';
 import { AMOUNT_SCALE, formatDecimal, parseDecimal } from '../utils/decimal.js';
 import { assertIsoDate, isoDay } from '../utils/iso-date.js';
 import { validationError } from '../utils/validation-error.js';
-import { goalNotFound, isValidAmount, MAX_TARGET_AMOUNT } from '../utils/goal-validation.js';
+import { goalNotFound, isValidAmount } from '../utils/goal-validation.js';
+import { MAX_AMOUNT, normalizeComment, normalizeName } from '../utils/input-validation.js';
 import { convertAmounts } from '../utils/currency-conversion.js';
 import { formatCurrency } from '../adapters/income-adapter.js';
 import {
@@ -24,9 +25,6 @@ import {
 } from './exchange-rate-service.js';
 import { UserSettingsService } from './user-settings-service.js';
 import { SavingsService } from './savings-service.js';
-
-const MAX_NAME_LENGTH = 100;
-const MAX_COMMENT_LENGTH = 255;
 
 export type GoalServiceInput = {
   name: string;
@@ -86,7 +84,7 @@ export class GoalService {
     case GoalKind.SAVINGS:
       if (targetAmount == null || !isValidAmount(targetAmount)) {
         throw validationError(
-          `Target amount must be greater than 0 and at most ${MAX_TARGET_AMOUNT}`,
+          `Target amount must be greater than 0 and at most ${MAX_AMOUNT}`,
           'targetAmount'
         );
       }
@@ -98,13 +96,7 @@ export class GoalService {
     input: GoalServiceInput,
     kind: GoalKind
   ): GoalInput {
-    const name = input.name.trim();
-    if (name.length < 1 || name.length > MAX_NAME_LENGTH) {
-      throw validationError(
-        `Name must be between 1 and ${MAX_NAME_LENGTH} characters`,
-        'name'
-      );
-    }
+    const name = normalizeName(input.name);
 
     const targetAmount = this.validateTarget(kind, input.targetAmount);
     const startDate = assertIsoDate(input.startDate, 'startDate');
@@ -173,17 +165,11 @@ export class GoalService {
       : NaN;
     if (!isValidAmount(amount)) {
       throw validationError(
-        `Amount must be greater than 0 and at most ${MAX_TARGET_AMOUNT}`,
+        `Amount must be greater than 0 and at most ${MAX_AMOUNT}`,
         'amount'
       );
     }
-    const comment = input.comment?.trim() || null;
-    if (comment != null && comment.length > MAX_COMMENT_LENGTH) {
-      throw validationError(
-        `comment must be at most ${MAX_COMMENT_LENGTH} characters`,
-        'comment'
-      );
-    }
+    const comment = normalizeComment(input.comment);
 
     return {
       amount,

@@ -10,12 +10,12 @@ import { ExpenseRepository } from '../repository/expense-repository.js';
 import { RecurrenceRepository } from '../repository/recurrence-repository.js';
 import {
   inScope,
-  isoDay,
   isPast,
   sequential,
   seriesDate,
   seriesDates,
 } from '../utils/recurrence-utils.js';
+import { isoDay } from '../utils/iso-date.js';
 import { conflictError } from '../utils/conflict-error.js';
 import { splitSeriesTemplate } from '../utils/split-installments.js';
 import { formatCurrency } from '../adapters/income-adapter.js';
