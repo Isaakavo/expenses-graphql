@@ -31,7 +31,7 @@ pnpm vitest run     # Postgres specs run only with CURRENCY_MIGRATION_TEST_URL s
 ```
 
 Local setup: `docker compose up db -d`, `cp .env.example .env`, `pnpm install`,
-`pnpm migrate`, `pnpm dev` (port 4000).
+`pnpm migrate`, `pnpm dev` (port 4000), or `scripts/start-local.sh` for the database and backend in one step.
 
 ## Hard rules
 
