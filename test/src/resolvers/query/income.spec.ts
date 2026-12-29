@@ -113,6 +113,17 @@ describe('incomeById query', () => {
       },
     });
   });
+
+  it('returns null when the income does not exist', async () => {
+    vi.spyOn(Income, 'findOne').mockResolvedValue(null);
+
+    const result = await execute('query Income($incomeId: ID!) { incomeById(incomeId: $incomeId) { id } }', {
+      incomeId: 'missing',
+    });
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({ incomeById: null });
+  });
 });
 
 describe('incomesGroupedBy query', () => {

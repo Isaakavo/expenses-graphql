@@ -31,5 +31,9 @@ export const incomeById: QueryResolvers['incomeById'] = async (
     ],
   });
 
+  if (!income) {
+    return null;
+  }
+
   return adaptSingleIncome(adaptIncomeDTO(income));
 };
