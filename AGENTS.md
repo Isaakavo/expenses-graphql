@@ -22,7 +22,12 @@ client is the Kotlin Multiplatform app in `Isaakavo/expenses-multiplatform`.
 
 ## Checks (same as CI)
 
-`.github/workflows/ci.yml` runs these on every PR to `master`; run them before asking for review:
+**A runnable backend comes first; CI runs the tests.** When a change is ready, build it, push it and have it
+running so the human can try it from the app. Do not run Vitest or coverage locally unless the human asks for it,
+or CI failed and you are fixing it (then run only what failed). Tests are still written with the change, and the
+migration rehearsal stays mandatory.
+
+`.github/workflows/ci.yml` runs these on every PR to `master`:
 
 ```bash
 pnpm build          # codegen + tsc
