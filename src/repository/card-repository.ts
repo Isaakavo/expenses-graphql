@@ -1,4 +1,6 @@
 import { Card } from '../models/card.js';
+import { Expense } from '../models/expense.js';
+import { Goal } from '../models/goal.js';
 
 export type CardFields = Partial<
   Pick<Card, 'bank' | 'alias' | 'isDebit' | 'isDigital' | 'currency'>
@@ -7,9 +9,9 @@ export type CardFields = Partial<
 export class CardRepository {
   constructor(private userId: string) {}
 
-  async list(): Promise<Card[]> {
+  async list(includeArchived = false): Promise<Card[]> {
     return Card.findAll({
-      where: { userId: this.userId },
+      where: { userId: this.userId, ...(!includeArchived && { archivedAt: null }) },
       order: [
         ['createdAt', 'ASC'],
         ['id', 'ASC'],
@@ -27,6 +29,14 @@ export class CardRepository {
 
   async ownsCard(id: string): Promise<boolean> {
     return (await Card.count({ where: { id, userId: this.userId } })) > 0;
+  }
+
+  async countExpenses(id: string): Promise<number> {
+    return Expense.count({ where: { cardId: id, userId: this.userId } });
+  }
+
+  async clearGoalDefault(id: string): Promise<void> {
+    await Goal.update({ defaultCardId: null }, { where: { defaultCardId: id, userId: this.userId } });
   }
 
   async delete(id: string): Promise<number> {

@@ -177,6 +177,8 @@ type Card {
   isDigital: Boolean
   isDebit: Boolean
   currency: CurrencyCode
+  # Archived cards keep their expenses and are not offered for new ones
+  archived: Boolean!
 }
 
 type TotalByCardId {
@@ -700,7 +702,7 @@ type Query {
   savingsLedger(fundId: ID!): SavingsLedger!
   categorySettings: CategorySettings
   categoryAllocation(input: CategoryAllocationInput!): CategoryAllocation
-  cardList: [Card]
+  cardList(includeArchived: Boolean): [Card]
   cardById(cardId: ID!): Card
   userSettings: UserSettings!
   latestExchangeRate(base: CurrencyCode!, quote: CurrencyCode!): ExchangeRate!
@@ -729,7 +731,10 @@ type Mutation {
   createCard(input: CreateCardInput): Card
   updateCard(input: UpdateCardInput): Card!
   updateUserSettings(input: UpdateUserSettingsInput!): UserSettings!
+  # Fails with CARD_HAS_EXPENSES when the card has expenses; archive it instead
   deleteCard(id: ID!): Boolean!
+  archiveCard(id: ID!): Card!
+  unarchiveCard(id: ID!): Card!
   createGoal(input: CreateGoalInput!): Goal!
   updateGoal(input: UpdateGoalInput!): Goal!
   closeGoal(input: CloseGoalInput!): Goal!
