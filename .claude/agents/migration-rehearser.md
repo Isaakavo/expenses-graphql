@@ -23,7 +23,8 @@ scripts/rehearse-migration.sh backups/<file>.dump
 
 The script restores the dump into a throwaway Postgres (Docker, or an empty local server in
 `REHEARSAL_SERVER_URL`), then migrates, undoes and migrates again, comparing data and schema. Set
-`REHEARSAL_PG_MAJOR` when production is not on Postgres 16.
+`REHEARSAL_PG_MAJOR` when production is not on Postgres 15, and `REHEARSAL_CLIENT_MAJOR` when the dump was made with
+a client newer than 16.
 
 ## 3. Check what the script can't
 

@@ -7,26 +7,39 @@ cd "$(dirname "$0")/.."
 
 db=migration_rehearsal
 work=$(mktemp -d)
-container=""
+server_container=""
+client_container=""
 cleanup() {
-  [[ -n $container ]] && docker rm -f "$container" >/dev/null
+  [[ -n $client_container ]] && docker rm -f "$client_container" >/dev/null
+  [[ -n $server_container ]] && docker rm -f "$server_container" >/dev/null
   rm -rf "$work"
 }
 trap cleanup EXIT
 
+# Restores need a client at least as new as the one that made the dump, whatever version the server runs
+start_client() {
+  client_container=migration-rehearsal-client-$$
+  docker run -d --name "$client_container" --network "$1" "postgres:${REHEARSAL_CLIENT_MAJOR:-16}" sleep infinity >/dev/null
+  pg() { docker exec -i "$client_container" "$@"; }
+}
+
 if [[ -z ${REHEARSAL_SERVER_URL:-} ]]; then
-  container=migration-rehearsal-$$
-  docker run -d --name "$container" -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 \
-    "postgres:${REHEARSAL_PG_MAJOR:-16}" >/dev/null
+  server_container=migration-rehearsal-$$
+  docker run -d --name "$server_container" -e POSTGRES_PASSWORD=postgres -p 127.0.0.1::5432 \
+    "postgres:${REHEARSAL_PG_MAJOR:-15}" >/dev/null
   server=postgres://postgres:postgres@127.0.0.1:5432
-  node_server=postgres://postgres:postgres@$(docker port "$container" 5432/tcp | head -1)
-  pg() { docker exec -i "$container" "$@"; }
+  node_server=postgres://postgres:postgres@$(docker port "$server_container" 5432/tcp | head -1)
+  start_client "container:$server_container"
   until pg pg_isready -h 127.0.0.1 -q; do sleep 1; done
 else
   server=${REHEARSAL_SERVER_URL%/}
   [[ $server =~ @(127\.0\.0\.1|localhost)(:[0-9]+)?$ ]] || { echo "Refusing a server that is not local"; exit 2; }
   node_server=$server
-  pg() { "$@"; }
+  if docker info >/dev/null 2>&1; then
+    start_client host
+  else
+    pg() { "$@"; }
+  fi
 fi
 
 query() { pg psql -X -qAt -v ON_ERROR_STOP=1 "$server/$1" -c "$2"; }
