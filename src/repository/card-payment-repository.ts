@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import { CardPayment } from '../models/card-payment.js';
 
 export type CardPaymentFields = Pick<CardPayment, 'cardId' | 'amount' | 'paidOn' | 'comment'>;
@@ -11,6 +12,16 @@ export class CardPaymentRepository {
       order: [
         ['paidOn', 'DESC'],
         ['createdAt', 'DESC'],
+      ],
+    });
+  }
+
+  async listUntil(cardIds: string[], until: string): Promise<CardPayment[]> {
+    return CardPayment.findAll({
+      where: { userId: this.userId, cardId: cardIds, paidOn: { [Op.lte]: until } },
+      order: [
+        ['paidOn', 'ASC'],
+        ['createdAt', 'ASC'],
       ],
     });
   }
