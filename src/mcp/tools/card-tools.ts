@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { adaptCard } from '../../adapters/income-adapter.js';
-import { Card } from '../../models/index.js';
+import { adaptCardDTO } from '../../adapters/card-adapter.js';
+import { CardService } from '../../service/card-service.js';
 import { textResponse, errorResponse } from '../utils.js';
 
 export function registerCardTools(server: McpServer, userId: string) {
@@ -9,8 +9,8 @@ export function registerCardTools(server: McpServer, userId: string) {
     { description: 'List all payment cards' },
     async () => {
       try {
-        const cards = await Card.findAll({ where: { userId } });
-        return textResponse(cards.map((card) => adaptCard(card)));
+        const cards = await new CardService(userId).list();
+        return textResponse(cards.map(adaptCardDTO));
       } catch (error) {
         return errorResponse(error.message);
       }

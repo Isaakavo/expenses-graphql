@@ -149,7 +149,7 @@ const parseAmount = (value: number | null | undefined, argumentName: string) => 
 };
 
 export class ExpensesService {
-  private cardRepository = new CardRepository();
+  private cardRepository: CardRepository;
   private expenseRepository: ExpenseRepository;
   private periodRepository: PeriodRepository;
   private goalService: GoalService;
@@ -162,6 +162,7 @@ export class ExpensesService {
   sequelize: Sequelize;
 
   constructor(userId: string, sequelize?: Sequelize) {
+    this.cardRepository = new CardRepository(userId);
     this.expenseRepository = new ExpenseRepository(userId, sequelize);
     this.periodRepository = new PeriodRepository(userId, sequelize);
     this.goalService = new GoalService(userId, sequelize);
@@ -186,7 +187,7 @@ export class ExpensesService {
   }
 
   private async assertOwnCard(cardId: string | null | undefined) {
-    if (cardId != null && !(await this.cardRepository.ownsCard(this.userId, cardId))) {
+    if (cardId != null && !(await this.cardRepository.ownsCard(cardId))) {
       throw validationError('Card not found', 'cardId');
     }
   }

@@ -9,6 +9,7 @@ export class Card extends Model {
   public isDebit!: boolean;
   public isDigital!: boolean;
   public currency!: CurrencyCode | null;
+  public archivedAt!: Date | null;
 }
 
 export const initCardModel = (sequelize: Sequelize) => {
@@ -40,6 +41,10 @@ export const initCardModel = (sequelize: Sequelize) => {
       },
       currency: {
         type: DataTypes.CHAR(3),
+        allowNull: true,
+      },
+      archivedAt: {
+        type: DataTypes.DATE,
         allowNull: true,
       },
     },

@@ -3,7 +3,6 @@ vi.mock('../../../src/logger.js', () => ({
 }));
 
 import {
-  adaptCard,
   adaptExpenses,
   adaptExpensesDTOInput,
   adaptIncome,
@@ -16,7 +15,6 @@ import {
 import { IncomeDTO } from '../../../src/dto/index.js';
 import { CurrencyCode, Fortnight, GoalRole } from '../../../src/generated/graphql.js';
 import { logger } from '../../../src/logger.js';
-import { Card } from '../../../src/models/card.js';
 import { Expense } from '../../../src/models/index.js';
 import {
   cardDto,
@@ -177,7 +175,7 @@ describe('adaptExpenses', () => {
       comments: 'full tank',
       createdAt,
       updatedAt,
-      card: { ...cardDto(), id: 3, currency: undefined },
+      card: { ...cardDto(), id: '3', currency: undefined },
       sub_category: {
         id: 'sub-1',
         name: 'Fuel',
@@ -210,6 +208,7 @@ describe('adaptExpenses', () => {
         isDigital: false,
         isDebit: true,
         currency: null,
+        archived: false,
       },
       category: { id: 'cat-1', name: 'Car', userId: null },
       subCategory: { id: 'sub-1', name: 'Fuel', userId: 'user-1' },
@@ -294,18 +293,5 @@ describe('adaptExpensesDTOInput', () => {
   it('logs the message and returns undefined when the expense has no category', () => {
     expect(adaptExpensesDTOInput(expenseDto({ category: undefined }))).toBeUndefined();
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('Cannot read properties of undefined'));
-  });
-});
-
-describe('adaptCard', () => {
-  it('maps a card model with a string id', () => {
-    const card = { ...cardDto(), id: 5 } as unknown as Card;
-
-    expect(adaptCard(card)).toEqual({ ...cardDto(), id: '5' });
-  });
-
-  it('logs and returns undefined for a missing card', () => {
-    expect(adaptCard(null)).toBeUndefined();
-    expect(logger.error).toHaveBeenCalledWith(expect.any(TypeError));
   });
 });

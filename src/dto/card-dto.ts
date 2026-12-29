@@ -8,4 +8,5 @@ export type CardDTO = {
   isDebit: boolean;
   isDigital: boolean;
   currency: CurrencyCode | null;
+  archived: boolean;
 }

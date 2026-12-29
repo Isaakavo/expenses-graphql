@@ -1,24 +1,6 @@
-import { GraphQLError } from 'graphql';
-import { adaptCard } from '../../../adapters/index.js';
+import { adaptCardDTO } from '../../../adapters/card-adapter.js';
 import { QueryResolvers } from '../../../generated/graphql.js';
-import { Card } from '../../../models/index.js';
+import { CardService } from '../../../service/card-service.js';
 
-export const cardById: QueryResolvers['cardById'] = async (_, input, context) => {
-  const { cardId } = input;
-  const {
-    user: { userId },
-  } = context;
-
-  const card = await Card.findOne({
-    where: {
-      id: cardId,
-      userId,
-    },
-  });
-
-  if (!card) {
-    throw new GraphQLError('The card id doesnt exists');
-  }
-
-  return adaptCard(card);
-};
+export const cardById: QueryResolvers['cardById'] = async (_, { cardId }, { user: { userId } }) =>
+  adaptCardDTO(await new CardService(userId).get(cardId));

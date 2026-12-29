@@ -1,122 +1,219 @@
-import { GraphQLError } from 'graphql';
-import { Card } from '../../../../src/models/index.js';
-import { logger } from '../../../../src/logger.js';
-import { CurrencyCode } from '../../../../src/generated/graphql.js';
-import { deleteElement, updateElement, validateId } from '../../../../src/utils/sequilize-utils.js';
+import { CurrencyCode, GoalKind } from '../../../../src/generated/graphql.js';
+import { Card } from '../../../../src/models/card.js';
+import { Category, Expense, Goal, SubCategory } from '../../../../src/models/index.js';
+import { Period } from '../../../../src/models/periods.js';
+import { useSqliteModels } from '../../repository/sqlite-test-db.js';
 import { execute, userId } from '../graphql-test-server.js';
 
-vi.mock('../../../../src/utils/sequilize-utils.js');
 vi.mock('../../../../src/logger.js', () => ({ logger: { info: vi.fn(), error: vi.fn() } }));
 
-const buildCard = (currency: CurrencyCode | null = null) =>
-  Card.build({ id: 'card-1', userId, bank: 'BBVA', alias: 'Main', isDebit: true, isDigital: false, currency });
+const CREATE =
+  'mutation Create($input: CreateCardInput) { createCard(input: $input) { id bank alias isDebit isDigital currency } }';
+const UPDATE =
+  'mutation Update($input: UpdateCardInput) { updateCard(input: $input) { id bank alias isDebit currency } }';
+const DELETE = 'mutation Delete($id: ID!) { deleteCard(id: $id) }';
 
-const notFound = () => new GraphQLError('Card id not found', { extensions: { code: 'NOT_FOUND' } });
-
-beforeEach(() => {
-  vi.restoreAllMocks();
-  vi.clearAllMocks();
+const invalid = (argumentName: string) => ({
+  extensions: { code: 'VALIDATION_ERROR', argumentName },
 });
+const notFound = { extensions: { code: 'NOT_FOUND' } };
+
+useSqliteModels();
+
+const seed = (overrides: Partial<Pick<Card, 'userId'>> = {}) =>
+  Card.create({ userId, bank: 'BBVA', alias: 'Main', isDebit: true, isDigital: false, ...overrides });
 
 describe('createCard mutation', () => {
-  const CREATE_MUTATION = 'mutation Create($input: CreateCardInput) { createCard(input: $input) { id bank alias isDebit isDigital } }';
-
-  it('creates the card for the user', async () => {
-    const create = vi.spyOn(Card, 'create').mockResolvedValue(buildCard());
-
-    const result = await execute(CREATE_MUTATION, {
-      input: { bank: 'BBVA', alias: 'Main', isDebit: true, isDigital: false },
+  it('creates a trimmed card with its currency for the user', async () => {
+    const result = await execute(CREATE, {
+      input: { bank: ' BBVA ', alias: ' Main ', isDebit: true, isDigital: false, currency: 'USD' },
     });
 
-    expect(create).toHaveBeenCalledWith({ userId, alias: 'Main', bank: 'BBVA', isDebit: true, isDigital: false });
-    expect(result.data).toEqual({
-      createCard: { id: 'card-1', bank: 'BBVA', alias: 'Main', isDebit: true, isDigital: false },
-    });
-  });
-
-  it('rejects an empty bank without creating anything', async () => {
-    const create = vi.spyOn(Card, 'create');
-
-    const result = await execute(CREATE_MUTATION, { input: { bank: '' } });
-
-    expect(create).not.toHaveBeenCalled();
-    expect(result.errors?.[0]).toMatchObject({ message: 'You need to pass a bank value', path: ['createCard'] });
-    expect(logger.error).toHaveBeenCalledWith('Error creating card You need to pass a bank value');
-  });
-
-  it('logs and rethrows database errors', async () => {
-    vi.spyOn(Card, 'create').mockRejectedValue(new Error('connection lost'));
-
-    const result = await execute(CREATE_MUTATION, { input: { bank: 'BBVA' } });
-
-    expect(result.errors?.[0].message).toBe('connection lost');
-    expect(logger.error).toHaveBeenCalledWith('Error creating card connection lost');
-    expect(logger.error).toHaveBeenCalledWith('[createCard] connection lost', expect.anything());
-  });
-});
-
-describe('updateCard mutation', () => {
-  const UPDATE_MUTATION = 'mutation Update($input: UpdateCardInput) { updateCard(input: $input) { id bank currency } }';
-
-  it('updates the card scoped to the user and sets the currency when sent', async () => {
-    vi.mocked(updateElement).mockResolvedValue([buildCard(CurrencyCode.USD)]);
-
-    const result = await execute(UPDATE_MUTATION, {
-      input: { id: 'card-1', bank: 'BBVA', alias: 'Main', isDebit: true, isDigital: false, currency: 'USD' },
-    });
-
-    expect(updateElement).toHaveBeenCalledWith(Card, userId, 'card-1', {
+    expect(result.data?.createCard).toMatchObject({
       bank: 'BBVA',
       alias: 'Main',
       isDebit: true,
       isDigital: false,
       currency: 'USD',
     });
-    expect(result.data).toEqual({ updateCard: { id: 'card-1', bank: 'BBVA', currency: 'USD' } });
+    await expect(Card.findOne()).resolves.toMatchObject({ userId });
   });
 
-  it('leaves the currency untouched when it is not sent', async () => {
-    vi.mocked(updateElement).mockResolvedValue([buildCard()]);
+  it('stores a blank alias as null', async () => {
+    const result = await execute(CREATE, { input: { bank: 'Nu', alias: '  ' } });
 
-    await execute(UPDATE_MUTATION, { input: { id: 'card-1', bank: 'BBVA' } });
+    expect(result.data?.createCard).toMatchObject({ alias: null, currency: null });
+  });
 
-    expect(vi.mocked(updateElement).mock.calls[0][3]).toEqual({
-      bank: 'BBVA',
-      alias: undefined,
-      isDebit: undefined,
-      isDigital: undefined,
+  it.each([
+    ['bank', { bank: ' ' }],
+    ['bank', { bank: 'a'.repeat(51) }],
+    ['alias', { bank: 'BBVA', alias: 'a'.repeat(51) }],
+  ])('rejects an invalid %s without creating anything', async (argumentName, input) => {
+    const result = await execute(CREATE, { input });
+
+    expect(result.errors?.[0]).toMatchObject(invalid(argumentName));
+    await expect(Card.count()).resolves.toBe(0);
+  });
+});
+
+describe('updateCard mutation', () => {
+  it('changes only the sent fields', async () => {
+    const card = await seed();
+
+    const result = await execute(UPDATE, { input: { id: card.id, bank: 'Nu', currency: 'USD' } });
+
+    expect(result.data?.updateCard).toEqual({
+      id: card.id,
+      bank: 'Nu',
+      alias: 'Main',
+      isDebit: true,
+      currency: 'USD',
     });
   });
 
-  it('surfaces NOT_FOUND when the card does not belong to the user', async () => {
-    vi.mocked(updateElement).mockRejectedValue(notFound());
+  it('keeps the stored currency when it is omitted or null', async () => {
+    const card = await seed();
+    await execute(UPDATE, { input: { id: card.id, bank: 'BBVA', currency: 'MXN' } });
 
-    const result = await execute(UPDATE_MUTATION, { input: { id: 'other', bank: 'BBVA' } });
+    await execute(UPDATE, { input: { id: card.id, bank: 'BBVA' } });
+    const result = await execute(UPDATE, { input: { id: card.id, bank: 'BBVA', currency: null } });
 
-    expect(result.errors?.[0]).toMatchObject({ path: ['updateCard'], extensions: { code: 'NOT_FOUND' } });
+    expect(result.data?.updateCard).toMatchObject({ currency: 'MXN' });
+  });
+
+  it('clears the alias with an empty string and changes the type', async () => {
+    const card = await seed();
+
+    const result = await execute(UPDATE, {
+      input: { id: card.id, bank: 'BBVA', alias: '', isDebit: false, isDigital: true },
+    });
+
+    expect(result.data?.updateCard).toMatchObject({ alias: null, isDebit: false });
+  });
+
+  it('does not touch the card of another user', async () => {
+    const card = await seed({ userId: 'someone-else' });
+
+    const result = await execute(UPDATE, { input: { id: card.id, bank: 'Nu' } });
+
+    expect(result.errors?.[0]).toMatchObject(notFound);
+    await expect(Card.findByPk(card.id)).resolves.toMatchObject({ bank: 'BBVA' });
   });
 });
 
 describe('deleteCard mutation', () => {
-  const DELETE_MUTATION = 'mutation Delete($id: ID!) { deleteCard(id: $id) }';
+  it('deletes the card of the user', async () => {
+    const card = await seed();
 
-  it('validates ownership and deletes the card', async () => {
-    vi.mocked(validateId).mockResolvedValue(buildCard());
-    vi.mocked(deleteElement).mockResolvedValue(true);
+    const result = await execute(DELETE, { id: card.id });
 
-    const result = await execute(DELETE_MUTATION, { id: 'card-1' });
-
-    expect(validateId).toHaveBeenCalledWith(Card, userId, 'card-1');
-    expect(deleteElement).toHaveBeenCalledWith(Card, userId, 'card-1');
     expect(result.data).toEqual({ deleteCard: true });
+    await expect(Card.count()).resolves.toBe(0);
   });
 
-  it('surfaces NOT_FOUND without deleting when the card does not belong to the user', async () => {
-    vi.mocked(validateId).mockRejectedValue(notFound());
+  it('does not delete the card of another user', async () => {
+    const card = await seed({ userId: 'someone-else' });
 
-    const result = await execute(DELETE_MUTATION, { id: 'other' });
+    const result = await execute(DELETE, { id: card.id });
 
-    expect(deleteElement).not.toHaveBeenCalled();
-    expect(result.errors?.[0]).toMatchObject({ path: ['deleteCard'], extensions: { code: 'NOT_FOUND' } });
+    expect(result.errors?.[0]).toMatchObject(notFound);
+    await expect(Card.count()).resolves.toBe(1);
+  });
+});
+
+const ARCHIVE = 'mutation Archive($id: ID!) { archiveCard(id: $id) { archived } }';
+const UNARCHIVE = 'mutation Unarchive($id: ID!) { unarchiveCard(id: $id) { archived } }';
+
+const seedExpense = async (cardId: string) => {
+  const category = await Category.create({ name: 'Food' });
+  const subCategory = await SubCategory.create({ name: 'Out', categoryId: category.id });
+  const period = await Period.create({
+    userId,
+    type: 'FORTNIGHTLY',
+    startDate: new Date('2026-12-01T00:00:00Z'),
+    endDate: new Date('2026-12-14T00:00:00Z'),
+  });
+  await Expense.create({
+    userId,
+    periodId: period.id,
+    cardId,
+    concept: 'Lunch',
+    total: 10,
+    currency: CurrencyCode.MXN,
+    payBefore: new Date('2026-12-01T00:00:00Z'),
+    subCategoryId: subCategory.id,
+  });
+};
+
+describe('card archive', () => {
+  it('archives and restores a card without losing its expenses', async () => {
+    const card = await seed();
+    await seedExpense(card.id);
+
+    const archived = await execute(ARCHIVE, { id: card.id });
+    const hidden = await execute('{ cardList { id } }');
+    const all = await execute('{ cardList(includeArchived: true) { id } }');
+    const restored = await execute(UNARCHIVE, { id: card.id });
+
+    expect(archived.data).toEqual({ archiveCard: { archived: true } });
+    expect(hidden.data).toEqual({ cardList: [] });
+    expect(all.data).toEqual({ cardList: [{ id: card.id }] });
+    expect(restored.data).toEqual({ unarchiveCard: { archived: false } });
+    await expect(Expense.count({ where: { cardId: card.id } })).resolves.toBe(1);
+  });
+
+  it('removes the card as the default of its events', async () => {
+    const card = await seed();
+    const goal = await Goal.create({
+      userId,
+      name: 'Trip',
+      kind: GoalKind.REIMBURSABLE,
+      currency: CurrencyCode.MXN,
+      defaultCardId: card.id,
+      startDate: '2026-12-01',
+    });
+
+    await execute(ARCHIVE, { id: card.id });
+
+    await expect(goal.reload()).resolves.toMatchObject({ defaultCardId: null });
+  });
+
+  it('reports an archived card on its expenses', async () => {
+    const card = await seed();
+    await seedExpense(card.id);
+    await execute(ARCHIVE, { id: card.id });
+
+    const result = await execute('{ allExpenses { card { archived } } }');
+
+    expect(result.data).toEqual({ allExpenses: [{ card: { archived: true } }] });
+  });
+
+  it('keeps the first archive date', async () => {
+    const card = await seed();
+    await execute(ARCHIVE, { id: card.id });
+    const { archivedAt } = await card.reload();
+
+    await execute(ARCHIVE, { id: card.id });
+
+    await expect(card.reload()).resolves.toMatchObject({ archivedAt });
+  });
+
+  it('does not archive the card of another user', async () => {
+    const card = await seed({ userId: 'someone-else' });
+
+    const result = await execute(ARCHIVE, { id: card.id });
+
+    expect(result.errors?.[0]).toMatchObject(notFound);
+  });
+
+  it('refuses to delete a card with expenses', async () => {
+    const card = await seed();
+    await seedExpense(card.id);
+
+    const result = await execute(DELETE, { id: card.id });
+
+    expect(result.errors?.[0]).toMatchObject({ extensions: { code: 'CARD_HAS_EXPENSES' } });
+    await expect(Card.count()).resolves.toBe(1);
   });
 });

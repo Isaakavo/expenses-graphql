@@ -3,7 +3,9 @@ import { cardDto } from './adapter-fixtures.js';
 
 describe('adaptCardDTO', () => {
   it('keeps only the card fields', () => {
-    expect(adaptCardDTO({ ...cardDto(), createdAt: new Date() })).toEqual(cardDto());
+    const row = { ...cardDto(), createdAt: new Date() };
+
+    expect(adaptCardDTO(row)).toEqual(cardDto());
   });
 
   it('defaults a missing currency to null', () => {

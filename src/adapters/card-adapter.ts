@@ -1,6 +1,8 @@
-import { CardDTO } from '../dto';
+import { CardDTO } from '../dto/card-dto.js';
 
-export const adaptCardDTO = (card): CardDTO => {
+type CardSource = Omit<CardDTO, 'archived'> & { archivedAt?: Date | null };
+
+export const adaptCardDTO = (card: CardSource): CardDTO => {
   return {
     id: card.id,
     userId: card.userId,
@@ -9,5 +11,6 @@ export const adaptCardDTO = (card): CardDTO => {
     isDebit: card.isDebit,
     isDigital: card.isDigital,
     currency: card.currency ?? null,
+    archived: card.archivedAt != null,
   };
 };
