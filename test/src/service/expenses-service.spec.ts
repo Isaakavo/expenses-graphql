@@ -52,6 +52,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   service = new ExpensesService(userId, mockSequelize);
   Object.assign(service, {
+    cardRepository: { ownsCard: vi.fn().mockResolvedValue(true) },
     userSettingsService: {
       getDefaultCurrency: vi.fn().mockResolvedValue(CurrencyCode.USD),
     },
@@ -1130,3 +1131,35 @@ describe('deleteExpense', () => {
   });
 });
 
+describe('card ownership', () => {
+  const current = { id: 'e-1', cardId: 'card-own' };
+
+  beforeEach(() => {
+    Object.assign(service, {
+      cardRepository: { ownsCard: vi.fn().mockResolvedValue(false) },
+      expenseRepository: { getExpenseState: vi.fn().mockResolvedValue(current) },
+    });
+  });
+
+  const notFound = {
+    extensions: { code: 'VALIDATION_ERROR', argumentName: 'cardId' },
+  };
+
+  it('rejects a new expense on a card of another user', async () => {
+    await expect(
+      service.createExpense({ ...baseFixedInput, cardId: 'card-other', periodId: 'period-1' })
+    ).rejects.toMatchObject(notFound);
+  });
+
+  it('rejects a new series on a card of another user', async () => {
+    await expect(
+      service.createFixedExpenses({ ...baseFixedInput, cardId: 'card-other' })
+    ).rejects.toMatchObject(notFound);
+  });
+
+  it('rejects moving an expense to a card of another user', async () => {
+    await expect(
+      service.planUpdate('e-1', { cardId: 'card-other' })
+    ).rejects.toMatchObject(notFound);
+  });
+});
