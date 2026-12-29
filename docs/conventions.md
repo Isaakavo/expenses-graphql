@@ -16,6 +16,8 @@ are repeated in [`AGENTS.md`](../AGENTS.md).
    - Never use `for` loops or `Array.from()`
    - Use `formatCurrency()` from `income-adapter.ts` for money formatting
 5. **Service**: Thin pass-through with date parsing if needed
+   - A service file holds only its class: validators, converters and error factories that use neither `this` nor
+     a repository go in `src/utils/`
 6. **Resolver**: Create in `src/resolvers/query/<feature>/<name>.ts`
    - Extract `userId` and `sequelizeClient` from context
    - Delegate to service

@@ -46,6 +46,9 @@ Reviewers report each of these as blocking.
 - **Every new or edited migration is rehearsed** by the `migration-rehearser` agent and reaches 90 % or more
   before it merges.
 - **No `console.log`**: use `logger` from `src/logger.ts`.
+- **No duplicated helpers.** Before adding a helper or constant, search `src/utils/` for one that already does it.
+  When the same helper or constant appears in more than one file, move it to one shared file in `src/utils/` and
+  import it everywhere. Service files hold only their class.
 - **ESM imports end in `.js`**, also for `.ts` files.
 - **No `for` loops or `Array.from()`**: use `.map()`, `.reduce()`, `.filter()`, spread.
 - **`sequelize.sync()` runs only outside production.** Keep the `NODE_ENV !== 'production'` guard in

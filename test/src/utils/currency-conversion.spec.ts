@@ -4,7 +4,7 @@ import {
   ConvertibleAmount,
   lacksRates,
   resolveRates,
-} from '../../../src/service/currency-conversion.js';
+} from '../../../src/utils/currency-conversion.js';
 import { ExchangeRateService } from '../../../src/service/exchange-rate-service.js';
 
 const { MXN, USD } = CurrencyCode;
