@@ -228,7 +228,7 @@ export class IncomeRepository {
           t
         );
         income = await Income.create(
-          { ...incomeData, periodId: period.id },
+          { ...incomeData, userId: this.userId, periodId: period.id },
           { transaction: t }
         );
         // Expenses created before the first income carry the fallback default
