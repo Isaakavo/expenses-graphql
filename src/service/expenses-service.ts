@@ -8,7 +8,8 @@ import {
   SeriesAmountMode,
 } from '../generated/graphql.js';
 import { RecurrenceRepository } from '../repository/recurrence-repository.js';
-import { isoDay, sequential, seriesDates } from '../utils/recurrence-utils.js';
+import { sequential, seriesDates } from '../utils/recurrence-utils.js';
+import { isoDay } from '../utils/iso-date.js';
 import { ExpenseRepository } from '../repository/expense-repository.js';
 import { GoalService } from './goal-service.js';
 import { SavingsService } from './savings-service.js';
@@ -26,6 +27,12 @@ import {
 } from '../utils/decimal.js';
 import { conflictError } from '../utils/conflict-error.js';
 import { validationError } from '../utils/validation-error.js';
+import {
+  assertCommentLength,
+  assertRepetitions,
+  parseAmount,
+} from '../utils/expense-validation.js';
+import { MAX_AMOUNT } from '../utils/input-validation.js';
 import { ReimbursableShare, splitExpense } from '../utils/split-expense.js';
 import { seriesAmount, splitSeriesTemplate } from '../utils/split-installments.js';
 import {
@@ -106,28 +113,7 @@ type ForeignPlan = {
 export type Conversion = { total: number; columns: ForeignColumns };
 
 const MANUAL_SOURCE = 'MANUAL';
-const MAX_AMOUNT = 9999999999.99;
 const MAX_RATE = 10n ** BigInt(18);
-const MAX_COMMENT_LENGTH = 255;
-export const MAX_REPETITIONS = 60;
-
-const assertCommentLength = (comment: string | null | undefined) => {
-  if (comment != null && comment.length > MAX_COMMENT_LENGTH) {
-    throw validationError(
-      `comment must be at most ${MAX_COMMENT_LENGTH} characters`,
-      'comment'
-    );
-  }
-};
-
-export const assertRepetitions = (count: number, argumentName: string) => {
-  if (!Number.isInteger(count) || count < 1 || count > MAX_REPETITIONS) {
-    throw validationError(
-      `${argumentName} must be between 1 and ${MAX_REPETITIONS}`,
-      argumentName
-    );
-  }
-};
 
 const DOMESTIC_COLUMNS: ForeignColumns = {
   originalTotal: null,
@@ -136,16 +122,6 @@ const DOMESTIC_COLUMNS: ForeignColumns = {
   rateDate: null,
   rateSource: null,
   fixedRate: false,
-};
-
-const parseAmount = (value: number | null | undefined, argumentName: string) => {
-  if (!Number.isFinite(value) || Math.abs(value) > MAX_AMOUNT) {
-    throw validationError(
-      `${argumentName} must be a number up to ${MAX_AMOUNT}`,
-      argumentName
-    );
-  }
-  return parseDecimal(value, AMOUNT_SCALE);
 };
 
 export class ExpensesService {
@@ -242,7 +218,7 @@ export class ExpensesService {
     const original = parseAmount(foreign.amount, 'foreignAmount');
     if (original <= 0n) {
       throw validationError(
-        'foreignAmount amount must be between 0.01 and 9999999999.99',
+        `foreignAmount amount must be between 0.01 and ${MAX_AMOUNT}`,
         'foreignAmount'
       );
     }
