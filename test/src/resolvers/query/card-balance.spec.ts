@@ -131,6 +131,14 @@ describe('cardBalances query', () => {
     expect(result.data?.cardBalances).toEqual({ cards: [], totals: [] });
   });
 
+  it('uses the default currency for a card without one', async () => {
+    await trackedCard({ currency: null });
+
+    const result = await execute(BALANCES, { today: '2026-12-20' });
+
+    expect(result.data?.cardBalances).toMatchObject({ totals: [{ currency: 'USD', toPay: '$0.00' }] });
+  });
+
   it('rejects an invalid today', async () => {
     const result = await execute(BALANCES, { today: '20/12/2026' });
 

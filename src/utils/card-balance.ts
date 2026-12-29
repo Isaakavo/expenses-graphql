@@ -110,7 +110,7 @@ export const cardBalance = <P extends BalancePayment>(
   const convertible = priced.filter((charge): charge is { day: string; cents: number } => charge.cents != null);
   const chargedBy = (until: string) => sum(convertible.filter((charge) => charge.day <= until).map((c) => c.cents));
 
-  const paid = payments.filter((payment) => payment.paidOn <= today);
+  const paid = payments.filter((payment) => payment.paidOn >= card.balanceSince && payment.paidOn <= today);
   const paidCents = sum(paid.map((payment) => toCents(payment.amount)));
   const lastPayment = latestPayment(paid);
 
@@ -126,7 +126,7 @@ export const cardBalance = <P extends BalancePayment>(
     )
   );
   const scheduled = sum(convertible.filter((charge) => charge.day > today).map((charge) => charge.cents));
-  const creditUsed = owed + scheduled;
+  const creditUsed = Math.max(0, balance + scheduled);
   const limit = card.creditLimit == null ? null : toCents(card.creditLimit);
 
   const statement = statementOf(card, today, (cycle) => ({

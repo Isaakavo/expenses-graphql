@@ -256,7 +256,7 @@ type CardCreditSettings {
   creditLimit: String
   # Owed before balanceSince
   openingBalance: String!
-  # yyyy-MM-dd; expenses dated before it are left out of the balance
+  # yyyy-MM-dd; expenses and payments dated before it are left out of the balance
   balanceSince: String!
 }
 

@@ -69,6 +69,42 @@ describe('cardBalance in the fortnightly mode', () => {
     expect(result).toMatchObject({ toPay: 1000, lastPayment: null });
   });
 
+  it('ignores payments from before tracking started', () => {
+    const result = cardBalance(
+      { ...fortnightly, openingBalance: '500.00', balanceSince: '2026-12-16' },
+      [charge('2026-12-20', '100.00')],
+      [{ paidOn: '2026-12-10', amount: '300.00' }],
+      '2026-12-22'
+    );
+
+    expect(result).toMatchObject({ toPay: 60000, lastPayment: null });
+  });
+
+  it('takes the latest payment whatever their order', () => {
+    const latest = { paidOn: '2026-12-15', amount: '10.00' };
+
+    const result = cardBalance(fortnightly, [], [latest, { paidOn: '2026-12-05', amount: '10.00' }], '2026-12-22');
+
+    expect(result.lastPayment).toBe(latest);
+  });
+
+  it('reads a missing prior debt as zero', () => {
+    const result = cardBalance({ ...fortnightly, openingBalance: null }, [charge('2026-12-03', '10.00')], [], '2026-12-06');
+
+    expect(result.toPay).toBe(1000);
+  });
+
+  it('nets an overpayment against future installments', () => {
+    const result = cardBalance(
+      { ...fortnightly, creditLimit: '1000.00' },
+      [charge('2027-01-03', '100.00')],
+      [{ paidOn: '2026-12-05', amount: '200.00' }],
+      '2026-12-06'
+    );
+
+    expect(result).toMatchObject({ balance: -20000, creditUsed: 0, availableCredit: 100000 });
+  });
+
   it('counts future installments only against the credit limit', () => {
     const result = cardBalance(
       { ...fortnightly, creditLimit: '1000.00' },
