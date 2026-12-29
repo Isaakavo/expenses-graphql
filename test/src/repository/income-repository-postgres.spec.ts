@@ -113,6 +113,12 @@ describe.skipIf(!postgresUrl)('IncomeRepository on Postgres', () => {
   });
 
   describe('createIncome', () => {
+    it('saves the income for the repository user, whatever the input says', async () => {
+      const created = await repoA.createIncome({ userId: userB, total: 1000, currency: MXN, paymentDate: day('2026-10-01') });
+
+      expect((await Income.findByPk(created.id)).userId).toBe(userA);
+    });
+
     it('updates an allocation whose amount no longer matches the income total', async () => {
       const category = await Category.create({ userId: null, name: 'Food' });
       await CategorySettings.create({ userId: userA, categoryId: category.id, percentage: 0.25 });
