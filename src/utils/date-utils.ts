@@ -2,7 +2,10 @@ import {
   addMonths,
   addWeeks,
   endOfMonth,
+  format,
+  getDaysInMonth,
   isWithinInterval,
+  parseISO,
   startOfMonth,
 } from 'date-fns';
 import { Fortnight } from '../generated/graphql.js';
@@ -31,3 +34,9 @@ export const calculateNumberOfMonthWeeks = (
   startDate: Date,
   frequency: number
 ) => addMonths(startDate, frequency);
+
+// A day past the month's end falls on its last day
+export const dayOfMonth = (monthStart: Date, day: number) =>
+  format(new Date(monthStart.getFullYear(), monthStart.getMonth(), Math.min(day, getDaysInMonth(monthStart))), 'yyyy-MM-dd');
+
+export const monthOf = (isoDay: string) => startOfMonth(parseISO(isoDay));

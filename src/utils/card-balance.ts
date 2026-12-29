@@ -1,5 +1,6 @@
-import { addMonths, format, getDaysInMonth, parseISO } from 'date-fns';
+import { addMonths } from 'date-fns';
 import { CardPaymentMode, CurrencyCode } from '../generated/graphql.js';
+import { dayOfMonth, monthOf } from './date-utils.js';
 import { AMOUNT_SCALE, parseDecimal } from './decimal.js';
 
 export type BalanceCard = {
@@ -59,14 +60,6 @@ const chargeInCardCurrency = (charge: BalanceCharge, currency: CurrencyCode): nu
     return toCents(charge.originalTotal);
   }
   return charge.currency === currency ? toCents(charge.total) : null;
-};
-
-const dayOfMonth = (monthStart: Date, day: number) =>
-  format(new Date(monthStart.getFullYear(), monthStart.getMonth(), Math.min(day, getDaysInMonth(monthStart))), 'yyyy-MM-dd');
-
-const monthOf = (isoDay: string) => {
-  const date = parseISO(isoDay);
-  return new Date(date.getFullYear(), date.getMonth(), 1);
 };
 
 export const statementCycle = (today: string, statementDay: number, paymentDueDay: number): StatementCycle => {
