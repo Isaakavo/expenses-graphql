@@ -1,4 +1,4 @@
-import { Transaction } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { Card } from '../models/card.js';
 import { Expense } from '../models/expense.js';
 import { Goal } from '../models/goal.js';
@@ -12,6 +12,11 @@ export type CreditSettingsFields = Pick<
   'paymentMode' | 'statementDay' | 'paymentDueDay' | 'creditLimit' | 'openingBalance' | 'balanceSince'
 >;
 
+export type CardCharge = Pick<
+  Expense,
+  'cardId' | 'payBefore' | 'total' | 'currency' | 'originalTotal' | 'originalCurrency'
+>;
+
 export class CardRepository {
   constructor(private userId: string) {}
 
@@ -22,6 +27,24 @@ export class CardRepository {
         ['createdAt', 'ASC'],
         ['id', 'ASC'],
       ],
+    });
+  }
+
+  async listTrackedCredit(): Promise<Card[]> {
+    return Card.findAll({
+      where: { userId: this.userId, archivedAt: null, paymentMode: { [Op.ne]: null } },
+      order: [
+        ['createdAt', 'ASC'],
+        ['id', 'ASC'],
+      ],
+    });
+  }
+
+  async chargesSince(cardIds: string[], since: Date): Promise<CardCharge[]> {
+    return Expense.findAll({
+      attributes: ['cardId', 'payBefore', 'total', 'currency', 'originalTotal', 'originalCurrency'],
+      where: { userId: this.userId, cardId: cardIds, payBefore: { [Op.gte]: since } },
+      raw: true,
     });
   }
 

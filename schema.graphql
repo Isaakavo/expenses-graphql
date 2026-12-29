@@ -201,6 +201,53 @@ type CardPayment {
   comment: String
 }
 
+# Amounts in the card currency, as of the client's today
+type CardBalance {
+  card: Card!
+  currency: CurrencyCode!
+  # Owed up to today; negative when overpaid
+  balance: String!
+  # FORTNIGHTLY: what is owed; STATEMENT: what the last statement still asks for
+  toPay: String!
+  # Charged after the last payment
+  newCharges: String!
+  # Owed from before the last payment
+  carriedOver: String!
+  lastPayment: CardPayment
+  # Expenses dated after today, such as future 0% installments; they count only against the limit
+  scheduled: String!
+  creditUsed: String!
+  # Null without a credit limit
+  availableCredit: String
+  # Percentage, e.g. 42.5 for 42.5%
+  usedPercentage: Float
+  # STATEMENT mode only
+  statement: CardStatement
+  # Expenses in another currency without a stored conversion, left out
+  pendingRateCount: Int!
+}
+
+type CardStatement {
+  # yyyy-MM-dd
+  closedOn: String!
+  dueOn: String!
+  nextClosingOn: String!
+  amountDue: String!
+  # Charged since closedOn
+  currentCycle: String!
+}
+
+type CardBalanceTotal {
+  currency: CurrencyCode!
+  toPay: String!
+}
+
+type CardBalances {
+  # Active credit cards with credit settings
+  cards: [CardBalance!]!
+  totals: [CardBalanceTotal!]!
+}
+
 type CardCreditSettings {
   paymentMode: CardPaymentMode!
   # Day of the month; null in FORTNIGHTLY mode
@@ -758,6 +805,8 @@ type Query {
   cardById(cardId: ID!): Card
   # Newest first
   cardPayments(cardId: ID!): [CardPayment!]!
+  # today: the client's yyyy-MM-dd
+  cardBalances(today: String!): CardBalances!
   userSettings: UserSettings!
   latestExchangeRate(base: CurrencyCode!, quote: CurrencyCode!): ExchangeRate!
   exchangeRates(base: CurrencyCode!, quote: CurrencyCode!, startDate: Date!, endDate: Date!): [ExchangeRate!]!

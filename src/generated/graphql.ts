@@ -53,6 +53,35 @@ export type Card = {
   userId: Scalars['ID']['output'];
 };
 
+export type CardBalance = {
+  __typename?: 'CardBalance';
+  availableCredit?: Maybe<Scalars['String']['output']>;
+  balance: Scalars['String']['output'];
+  card: Card;
+  carriedOver: Scalars['String']['output'];
+  creditUsed: Scalars['String']['output'];
+  currency: CurrencyCode;
+  lastPayment?: Maybe<CardPayment>;
+  newCharges: Scalars['String']['output'];
+  pendingRateCount: Scalars['Int']['output'];
+  scheduled: Scalars['String']['output'];
+  statement?: Maybe<CardStatement>;
+  toPay: Scalars['String']['output'];
+  usedPercentage?: Maybe<Scalars['Float']['output']>;
+};
+
+export type CardBalanceTotal = {
+  __typename?: 'CardBalanceTotal';
+  currency: CurrencyCode;
+  toPay: Scalars['String']['output'];
+};
+
+export type CardBalances = {
+  __typename?: 'CardBalances';
+  cards: Array<CardBalance>;
+  totals: Array<CardBalanceTotal>;
+};
+
 export type CardCreditSettings = {
   __typename?: 'CardCreditSettings';
   balanceSince: Scalars['String']['output'];
@@ -85,6 +114,15 @@ export enum CardPaymentMode {
   FORTNIGHTLY = 'FORTNIGHTLY',
   STATEMENT = 'STATEMENT'
 }
+
+export type CardStatement = {
+  __typename?: 'CardStatement';
+  amountDue: Scalars['String']['output'];
+  closedOn: Scalars['String']['output'];
+  currentCycle: Scalars['String']['output'];
+  dueOn: Scalars['String']['output'];
+  nextClosingOn: Scalars['String']['output'];
+};
 
 export type Categories = {
   __typename?: 'Categories';
@@ -730,6 +768,7 @@ export type Query = {
   __typename?: 'Query';
   allExpenses?: Maybe<Array<Maybe<Expense>>>;
   allInvestmentRecords?: Maybe<Array<InvestmentRecord>>;
+  cardBalances: CardBalances;
   cardById?: Maybe<Card>;
   cardList?: Maybe<Array<Maybe<Card>>>;
   cardPayments: Array<CardPayment>;
@@ -755,6 +794,11 @@ export type Query = {
   savingsLedger: SavingsLedger;
   udiValue: UdiValue;
   userSettings: UserSettings;
+};
+
+
+export type QueryCardBalancesArgs = {
+  today: Scalars['String']['input'];
 };
 
 
@@ -1188,10 +1232,14 @@ export type ResolversTypes = ResolversObject<{
   AllExpensesByDateRangeInput: AllExpensesByDateRangeInput;
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
   Card: ResolverTypeWrapper<Card>;
+  CardBalance: ResolverTypeWrapper<CardBalance>;
+  CardBalanceTotal: ResolverTypeWrapper<CardBalanceTotal>;
+  CardBalances: ResolverTypeWrapper<CardBalances>;
   CardCreditSettings: ResolverTypeWrapper<CardCreditSettings>;
   CardCreditSettingsInput: CardCreditSettingsInput;
   CardPayment: ResolverTypeWrapper<CardPayment>;
   CardPaymentMode: CardPaymentMode;
+  CardStatement: ResolverTypeWrapper<CardStatement>;
   Categories: ResolverTypeWrapper<Categories>;
   Category: Category;
   CategoryAllocation: ResolverTypeWrapper<CategoryAllocation>;
@@ -1285,9 +1333,13 @@ export type ResolversParentTypes = ResolversObject<{
   AllExpensesByDateRangeInput: AllExpensesByDateRangeInput;
   Boolean: Scalars['Boolean']['output'];
   Card: Card;
+  CardBalance: CardBalance;
+  CardBalanceTotal: CardBalanceTotal;
+  CardBalances: CardBalances;
   CardCreditSettings: CardCreditSettings;
   CardCreditSettingsInput: CardCreditSettingsInput;
   CardPayment: CardPayment;
+  CardStatement: CardStatement;
   Categories: Categories;
   CategoryAllocation: CategoryAllocation;
   CategoryAllocationInput: CategoryAllocationInput;
@@ -1375,6 +1427,32 @@ export type CardResolvers<ContextType = Context, ParentType extends ResolversPar
   userId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
 }>;
 
+export type CardBalanceResolvers<ContextType = Context, ParentType extends ResolversParentTypes['CardBalance'] = ResolversParentTypes['CardBalance']> = ResolversObject<{
+  availableCredit?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  balance?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  card?: Resolver<ResolversTypes['Card'], ParentType, ContextType>;
+  carriedOver?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  creditUsed?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  currency?: Resolver<ResolversTypes['CurrencyCode'], ParentType, ContextType>;
+  lastPayment?: Resolver<Maybe<ResolversTypes['CardPayment']>, ParentType, ContextType>;
+  newCharges?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  pendingRateCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  scheduled?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  statement?: Resolver<Maybe<ResolversTypes['CardStatement']>, ParentType, ContextType>;
+  toPay?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  usedPercentage?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
+}>;
+
+export type CardBalanceTotalResolvers<ContextType = Context, ParentType extends ResolversParentTypes['CardBalanceTotal'] = ResolversParentTypes['CardBalanceTotal']> = ResolversObject<{
+  currency?: Resolver<ResolversTypes['CurrencyCode'], ParentType, ContextType>;
+  toPay?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type CardBalancesResolvers<ContextType = Context, ParentType extends ResolversParentTypes['CardBalances'] = ResolversParentTypes['CardBalances']> = ResolversObject<{
+  cards?: Resolver<Array<ResolversTypes['CardBalance']>, ParentType, ContextType>;
+  totals?: Resolver<Array<ResolversTypes['CardBalanceTotal']>, ParentType, ContextType>;
+}>;
+
 export type CardCreditSettingsResolvers<ContextType = Context, ParentType extends ResolversParentTypes['CardCreditSettings'] = ResolversParentTypes['CardCreditSettings']> = ResolversObject<{
   balanceSince?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   creditLimit?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -1390,6 +1468,14 @@ export type CardPaymentResolvers<ContextType = Context, ParentType extends Resol
   comment?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   paidOn?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type CardStatementResolvers<ContextType = Context, ParentType extends ResolversParentTypes['CardStatement'] = ResolversParentTypes['CardStatement']> = ResolversObject<{
+  amountDue?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  closedOn?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  currentCycle?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  dueOn?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  nextClosingOn?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type CategoriesResolvers<ContextType = Context, ParentType extends ResolversParentTypes['Categories'] = ResolversParentTypes['Categories']> = ResolversObject<{
@@ -1647,6 +1733,7 @@ export type PeriodResolvers<ContextType = Context, ParentType extends ResolversP
 export type QueryResolvers<ContextType = Context, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = ResolversObject<{
   allExpenses?: Resolver<Maybe<Array<Maybe<ResolversTypes['Expense']>>>, ParentType, ContextType>;
   allInvestmentRecords?: Resolver<Maybe<Array<ResolversTypes['InvestmentRecord']>>, ParentType, ContextType>;
+  cardBalances?: Resolver<ResolversTypes['CardBalances'], ParentType, ContextType, RequireFields<QueryCardBalancesArgs, 'today'>>;
   cardById?: Resolver<Maybe<ResolversTypes['Card']>, ParentType, ContextType, RequireFields<QueryCardByIdArgs, 'cardId'>>;
   cardList?: Resolver<Maybe<Array<Maybe<ResolversTypes['Card']>>>, ParentType, ContextType, Partial<QueryCardListArgs>>;
   cardPayments?: Resolver<Array<ResolversTypes['CardPayment']>, ParentType, ContextType, RequireFields<QueryCardPaymentsArgs, 'cardId'>>;
@@ -1766,8 +1853,12 @@ export type UserSettingsResolvers<ContextType = Context, ParentType extends Reso
 
 export type Resolvers<ContextType = Context> = ResolversObject<{
   Card?: CardResolvers<ContextType>;
+  CardBalance?: CardBalanceResolvers<ContextType>;
+  CardBalanceTotal?: CardBalanceTotalResolvers<ContextType>;
+  CardBalances?: CardBalancesResolvers<ContextType>;
   CardCreditSettings?: CardCreditSettingsResolvers<ContextType>;
   CardPayment?: CardPaymentResolvers<ContextType>;
+  CardStatement?: CardStatementResolvers<ContextType>;
   Categories?: CategoriesResolvers<ContextType>;
   CategoryAllocation?: CategoryAllocationResolvers<ContextType>;
   CategorySetting?: CategorySettingResolvers<ContextType>;

@@ -1,6 +1,9 @@
-import { CardCreditSettingsDTO, CardDTO, CardPaymentDTO } from '../dto/card-dto.js';
+import { CardBalanceDTO, CardBalancesDTO, CardCreditSettingsDTO, CardDTO, CardPaymentDTO } from '../dto/card-dto.js';
+import { CardStatement, CurrencyCode } from '../generated/graphql.js';
 import { Card } from '../models/card.js';
 import { CardPayment } from '../models/card-payment.js';
+import { CardBalanceResult } from '../service/card-balance-service.js';
+import { CardStatementCents } from '../utils/card-balance.js';
 import { formatCurrency } from './income-adapter.js';
 
 type CreditColumns = Partial<
@@ -42,3 +45,44 @@ export const adaptCardPayment = (payment: CardPayment): CardPaymentDTO => ({
   paidOn: payment.paidOn,
   comment: payment.comment ?? null,
 });
+
+const money = (cents: number) => formatCurrency(cents / 100);
+
+const adaptStatement = (statement: CardStatementCents | null): CardStatement | null =>
+  statement && {
+    closedOn: statement.closedOn,
+    dueOn: statement.dueOn,
+    nextClosingOn: statement.nextClosingOn,
+    amountDue: money(statement.amountDue),
+    currentCycle: money(statement.currentCycle),
+  };
+
+export const adaptCardBalance = (balance: CardBalanceResult): CardBalanceDTO => ({
+  card: adaptCardDTO(balance.card),
+  currency: balance.currency,
+  balance: money(balance.balance),
+  toPay: money(balance.toPay),
+  newCharges: money(balance.newCharges),
+  carriedOver: money(balance.carriedOver),
+  lastPayment: balance.lastPayment && adaptCardPayment(balance.lastPayment),
+  scheduled: money(balance.scheduled),
+  creditUsed: money(balance.creditUsed),
+  availableCredit: balance.availableCredit == null ? null : money(balance.availableCredit),
+  usedPercentage: balance.usedFraction == null ? null : Math.round(balance.usedFraction * 10000) / 100,
+  statement: adaptStatement(balance.statement),
+  pendingRateCount: balance.pendingRateCount,
+});
+
+export const adaptCardBalances = (balances: CardBalanceResult[]): CardBalancesDTO => {
+  const toPayByCurrency = balances.reduce<Partial<Record<CurrencyCode, number>>>(
+    (totals, balance) => ({ ...totals, [balance.currency]: (totals[balance.currency] ?? 0) + balance.toPay }),
+    {}
+  );
+  return {
+    cards: balances.map(adaptCardBalance),
+    totals: Object.entries(toPayByCurrency).map(([currency, cents]) => ({
+      currency: currency as CurrencyCode,
+      toPay: money(cents),
+    })),
+  };
+};

@@ -1,4 +1,4 @@
-import { CardPaymentMode, CurrencyCode } from '../generated/graphql.js';
+import { CardPaymentMode, CardStatement, CurrencyCode } from '../generated/graphql.js';
 
 export type CardCreditSettingsDTO = {
   paymentMode: CardPaymentMode;
@@ -27,4 +27,25 @@ export type CardPaymentDTO = {
   amount: string;
   paidOn: string;
   comment: string | null;
+};
+
+export type CardBalanceDTO = {
+  card: CardDTO;
+  currency: CurrencyCode;
+  balance: string;
+  toPay: string;
+  newCharges: string;
+  carriedOver: string;
+  lastPayment: CardPaymentDTO | null;
+  scheduled: string;
+  creditUsed: string;
+  availableCredit: string | null;
+  usedPercentage: number | null;
+  statement: CardStatement | null;
+  pendingRateCount: number;
+};
+
+export type CardBalancesDTO = {
+  cards: CardBalanceDTO[];
+  totals: { currency: CurrencyCode; toPay: string }[];
 };
