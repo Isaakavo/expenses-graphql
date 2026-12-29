@@ -22,6 +22,7 @@ module.exports = {
           amount: { type: Sequelize.DECIMAL(12, 2), allowNull: false },
           paid_on: { type: Sequelize.DATEONLY, allowNull: false },
           comment: { type: Sequelize.STRING(255), allowNull: true },
+          period_id: { type: Sequelize.UUID, allowNull: true },
           created_at: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.fn('NOW') },
           updated_at: { type: Sequelize.DATE, allowNull: false, defaultValue: Sequelize.fn('NOW') },
         },

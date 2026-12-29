@@ -48,8 +48,8 @@ describe.skipIf(!url)('add-card-payments migration', () => {
     await up();
     await insertPayment(150.25);
 
-    expect(await rows('SELECT user_id, amount, paid_on, comment FROM card_payments')).toEqual([
-      { user_id: 'user-1', amount: '150.25', paid_on: '2026-12-15', comment: null },
+    expect(await rows('SELECT user_id, amount, paid_on, comment, period_id FROM card_payments')).toEqual([
+      { user_id: 'user-1', amount: '150.25', paid_on: '2026-12-15', comment: null, period_id: null },
     ]);
     await db.query('DELETE FROM "Cards"');
     expect(await rows('SELECT id FROM card_payments')).toEqual([]);
