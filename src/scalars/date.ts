@@ -1,31 +1,33 @@
-import { GraphQLScalarType, Kind } from 'graphql';
-import { parseISO } from 'date-fns';
+import { GraphQLError, GraphQLScalarType, Kind } from 'graphql';
+import { isValid, parseISO } from 'date-fns';
 
-export const Date = new GraphQLScalarType({
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+const parseDate = (value: unknown): globalThis.Date => {
+  if (typeof value !== 'string') {
+    throw new GraphQLError('Date must be an ISO 8601 string');
+  }
+  const parsed = parseISO(DATE_ONLY.test(value) ? `${value}T00:00:00Z` : value);
+  if (!isValid(parsed)) {
+    throw new GraphQLError(`Date is not a valid ISO 8601 date: ${value}`);
+  }
+  return parsed;
+};
+
+export const Date = new GraphQLScalarType<globalThis.Date, string>({
   name: 'Date',
-  description: 'Scalar type for Date',
+  description: 'ISO 8601 date; a date without time is midnight UTC',
 
-  // Convierte el valor enviado desde el cliente en la forma de entrada del tipo escalar.
-  parseValue(value: string) {
-    // Aquí puedes hacer cualquier validación o transformación necesaria para manejar las fechas enviadas desde el cliente.
-    // En este ejemplo, simplemente convertimos el valor a una fecha de JavaScript.
-    return parseISO(value);
+  parseValue: parseDate,
+
+  serialize(value) {
+    return value instanceof globalThis.Date ? value.toISOString() : String(value);
   },
 
-  // Convierte el valor recibido como argumento de consulta en la forma de salida del tipo escalar.
-  serialize(value: Date) {
-    // Aquí puedes hacer cualquier transformación necesaria para mostrar las fechas en la respuesta.
-    // En este ejemplo, simplemente devolvemos la fecha en formato ISO.
-    return value.toISOString();
-  },
-
-  // Convierte el valor recibido en una representación literal para su uso en una consulta GraphQL.
   parseLiteral(ast) {
-    if (ast.kind === Kind.STRING) {
-      // Aquí puedes hacer cualquier validación o transformación necesaria para manejar las fechas literales en la consulta.
-      // En este ejemplo, simplemente convertimos la cadena a una fecha de JavaScript.
-      return parseISO(ast.value);
+    if (ast.kind !== Kind.STRING) {
+      throw new GraphQLError('Date must be an ISO 8601 string');
     }
-    return null;
+    return parseDate(ast.value);
   },
 });

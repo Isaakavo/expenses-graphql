@@ -24,7 +24,7 @@ describe('createIncome mutation', () => {
     );
 
     expect(IncomeService).toHaveBeenCalledWith(userId, sequelizeClient);
-    expect(IncomeService.prototype.createIncome).toHaveBeenCalledWith(input);
+    expect(IncomeService.prototype.createIncome).toHaveBeenCalledWith({ ...input, paymentDate: new Date('2026-03-20T00:00:00Z') });
     expect(result.data).toEqual({
       createIncome: {
         id: 'income-1',
@@ -57,7 +57,7 @@ describe('updateIncome mutation', () => {
       total: 21000,
       currency: 'USD',
       comment: 'raise',
-      paymentDate: '2026-03-10',
+      paymentDate: new Date('2026-03-10T00:00:00Z'),
     });
     expect(result.data).toEqual({
       updateIncome: {

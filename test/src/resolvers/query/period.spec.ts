@@ -47,7 +47,7 @@ describe('period query', () => {
     );
 
     expect(PeriodService).toHaveBeenCalledWith(userId, sequelizeClient);
-    expect(PeriodService.prototype.getPeriodBy).toHaveBeenCalledWith('2026-03-05', 'period-1');
+    expect(PeriodService.prototype.getPeriodBy).toHaveBeenCalledWith(new Date('2026-03-05T00:00:00Z'), 'period-1');
     expect(result.data).toEqual({ period: adaptedPeriod });
   });
 

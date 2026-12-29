@@ -1,7 +1,6 @@
 import { adaptExpensesDTOInput } from '../../../adapters/income-adapter.js';
 import { MutationResolvers } from '../../../generated/graphql.js';
 import { ExpensesService } from '../../../service/expenses-service.js';
-import { Date as CustomDate } from '../../../scalars/date.js';
 
 export const createFixedExpense: MutationResolvers['createFixedExpense'] =
   async (_, { input }, { user: { userId }, sequelizeClient }) => {
@@ -11,7 +10,7 @@ export const createFixedExpense: MutationResolvers['createFixedExpense'] =
       concept: input.concept,
       total: input.total,
       cardId: input.cardId,
-      payBefore: CustomDate.parseValue(input.payBefore),
+      payBefore: input.payBefore,
       comment: input.comment,
       categoryId: input.categoryId,
       subCategoryId: input.subCategoryId,
