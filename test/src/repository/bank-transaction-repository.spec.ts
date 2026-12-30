@@ -109,7 +109,7 @@ describe('BankTransactionRepository', () => {
       (await owner.listPendingReviewInWindow(account.id, '2026-12-15', '2026-12-21')).map(
         (row) => row.providerTransactionId
       )
-    ).toEqual(['txn-3']);
+    ).toEqual(['txn-on', 'txn-3']);
     await expect(stranger.listPendingReviewInWindow(account.id, '2026-12-01', '2026-12-31')).resolves.toEqual(
       []
     );
