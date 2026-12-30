@@ -55,5 +55,6 @@ describe('getBankProvider', () => {
     expect(() => getBankProvider('plaid')).toThrow('Unknown bank provider');
     process.env.BANK_PROVIDER = 'plaid';
     expect(() => getBankProvider()).toThrow('Unknown bank provider');
+    expect(() => getBankProvider('constructor')).toThrow('Unknown bank provider');
   });
 });

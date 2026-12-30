@@ -55,4 +55,28 @@ describe('resolveRedirect', () => {
       resolveRedirect('https://bridge.simplefin.org/simplefin', 'https://example.com/steal')
     ).toThrow('SimpleFIN URL must be https on a SimpleFIN host');
   });
+
+  it('keeps credentials on a relative redirect and copies them onto an absolute same-host redirect', () => {
+    expect(
+      resolveRedirect(
+        'https://user:pass@bridge.simplefin.org/simplefin/accounts',
+        '/simplefin/next'
+      )
+    ).toBe('https://user:pass@bridge.simplefin.org/simplefin/next');
+    expect(
+      resolveRedirect(
+        'https://user:pass@bridge.simplefin.org/simplefin/accounts',
+        'https://bridge.simplefin.org/simplefin/next'
+      )
+    ).toBe('https://user:pass@bridge.simplefin.org/simplefin/next');
+  });
+
+  it('does not copy credentials onto a redirect to the other Bridge host', () => {
+    expect(
+      resolveRedirect(
+        'https://user:pass@bridge.simplefin.org/simplefin',
+        'https://beta-bridge.simplefin.org/simplefin'
+      )
+    ).toBe('https://beta-bridge.simplefin.org/simplefin');
+  });
 });

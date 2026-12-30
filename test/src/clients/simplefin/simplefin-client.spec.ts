@@ -66,6 +66,37 @@ describe('claimAccessUrl', () => {
       status: 500,
     });
   });
+
+  it('rejects a claim that returns a non-SimpleFIN access URL', async () => {
+    const http = vi.fn(async () => ({
+      status: 200,
+      location: null,
+      data: 'http://bridge.simplefin.org/simplefin',
+    }));
+    await expect(claimAccessUrl(token, transport({ post: http }))).rejects.toThrow(
+      'SimpleFIN URL must be https on a SimpleFIN host'
+    );
+    const other = vi.fn(async () => ({
+      status: 200,
+      location: null,
+      data: 'https://evil.example/simplefin',
+    }));
+    await expect(claimAccessUrl(token, transport({ post: other }))).rejects.toThrow(
+      'SimpleFIN URL must be https on a SimpleFIN host'
+    );
+  });
+
+  it('does not send a second request when a redirect leaves the allowlist', async () => {
+    const post = vi.fn(async () => ({
+      status: 302,
+      location: 'https://example.com/steal',
+      data: null,
+    }));
+    await expect(claimAccessUrl(token, transport({ post }))).rejects.toThrow(
+      'SimpleFIN URL must be https on a SimpleFIN host'
+    );
+    expect(post).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('fetchAccounts', () => {
@@ -134,9 +165,27 @@ describe('fetchAccounts', () => {
     expect(looping).toHaveBeenCalledTimes(4);
   });
 
+  it('does not call get when the stored access URL is not allowed', async () => {
+    const get = vi.fn(async () => ({
+      status: 200,
+      location: null,
+      data: { errlist: [], accounts: [] },
+    }));
+    await expect(
+      fetchAccounts('https://evil.example/simplefin', null, transport({ get }))
+    ).rejects.toThrow('SimpleFIN URL must be https on a SimpleFIN host');
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it('uses axios when no transport is passed', async () => {
-    axiosGet.mockImplementation(async (_url, config: { validateStatus: (status: number) => boolean }) => {
+    axiosGet.mockImplementation(async (_url, config: {
+      validateStatus: (status: number) => boolean;
+      maxRedirects: number;
+      timeout: number;
+    }) => {
       expect(config.validateStatus(200)).toBe(true);
+      expect(config.maxRedirects).toBe(0);
+      expect(config.timeout).toBe(15000);
       return {
         status: 200,
         headers: { location: '' },
@@ -154,16 +203,28 @@ describe('fetchAccounts', () => {
 describe('claimAccessUrl with axios', () => {
   it('reads a redirect location from axios', async () => {
     axiosPost
-      .mockImplementationOnce(async (_url, _body, config: { validateStatus: (status: number) => boolean }) => {
+      .mockImplementationOnce(async (_url, _body, config: {
+        validateStatus: (status: number) => boolean;
+        maxRedirects: number;
+        timeout: number;
+      }) => {
         expect(config.validateStatus(302)).toBe(true);
+        expect(config.maxRedirects).toBe(0);
+        expect(config.timeout).toBe(15000);
         return {
           status: 302,
           headers: { location: 'https://bridge.simplefin.org/simplefin/claim/next' },
           data: null,
         };
       })
-      .mockImplementationOnce(async (_url, _body, config: { validateStatus: (status: number) => boolean }) => {
+      .mockImplementationOnce(async (_url, _body, config: {
+        validateStatus: (status: number) => boolean;
+        maxRedirects: number;
+        timeout: number;
+      }) => {
         expect(config.validateStatus(200)).toBe(true);
+        expect(config.maxRedirects).toBe(0);
+        expect(config.timeout).toBe(15000);
         return {
           status: 200,
           headers: {},

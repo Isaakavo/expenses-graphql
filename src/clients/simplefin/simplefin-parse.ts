@@ -42,16 +42,25 @@ const asString = (value: unknown): string | null =>
 const asNumber = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
+const AMOUNT_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
+
 export const sanitizeSimplefinMessage = (message: string): string =>
   message
     .replace(/https?:\/\/\S+/gi, '')
-    .replace(/[^\s/]+:[^\s/]+@[^\s]+/g, '')
+    .replace(/\b(?:www\.)?(?:bridge|beta-bridge)\.simplefin\.org\S*/gi, '')
+    .replace(/\S+@\S+/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 200);
 
+export const isSimplefinAmount = (amount: string): boolean =>
+  AMOUNT_PATTERN.test(amount.trim());
+
 export const amountToCents = (amount: string): bigint => {
   const trimmed = amount.trim();
+  if (!isSimplefinAmount(trimmed)) {
+    throw new Error('SimpleFIN amount is not a decimal');
+  }
   const negative = trimmed.startsWith('-');
   const unsigned = negative || trimmed.startsWith('+') ? trimmed.slice(1) : trimmed;
   const cents = parseDecimal(unsigned, AMOUNT_SCALE);
@@ -68,7 +77,7 @@ const parseError = (value: unknown): SimplefinError | null => {
     return null;
   }
   return {
-    code,
+    code: sanitizeSimplefinMessage(code),
     message: sanitizeSimplefinMessage(message),
     connectionId: asString(value.conn_id),
     accountId: asString(value.account_id),
@@ -83,7 +92,13 @@ const parseTransaction = (value: unknown): SimplefinTransaction | null => {
   const amount = asString(value.amount);
   const description = asString(value.description);
   const posted = asNumber(value.posted);
-  if (id == null || amount == null || description == null || posted == null) {
+  if (
+    id == null ||
+    amount == null ||
+    description == null ||
+    posted == null ||
+    !isSimplefinAmount(amount)
+  ) {
     return null;
   }
   const transactedAt = asNumber(value.transacted_at);
@@ -117,7 +132,8 @@ const parseAccount = (value: unknown): SimplefinAccount | null => {
     connectionId == null ||
     currency == null ||
     balance == null ||
-    balanceDate == null
+    balanceDate == null ||
+    !isSimplefinAmount(balance)
   ) {
     return null;
   }

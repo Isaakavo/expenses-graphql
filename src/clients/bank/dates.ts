@@ -1,5 +1,5 @@
-import { addDays, format, parseISO } from 'date-fns';
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
+import { shiftDays } from '../../utils/business-days.js';
 import { CivilDate } from './types.js';
 
 export const BANK_TIME_ZONE = 'America/Los_Angeles';
@@ -31,9 +31,6 @@ export const syncRangeStart = (
   if (syncedThrough == null) {
     return importStartDate;
   }
-  const overlapped = format(
-    addDays(parseISO(syncedThrough), -SYNC_OVERLAP_DAYS),
-    'yyyy-MM-dd'
-  );
+  const overlapped = shiftDays(syncedThrough, -SYNC_OVERLAP_DAYS);
   return overlapped > importStartDate ? overlapped : importStartDate;
 };

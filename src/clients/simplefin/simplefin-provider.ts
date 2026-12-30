@@ -8,6 +8,7 @@ import {
 import { SimplefinUrlError } from './simplefin-url.js';
 import { civilWindows } from './simplefin-dates.js';
 import { unixAtBankMidnight, bankCivilDate } from '../bank/dates.js';
+import { logger } from '../../logger.js';
 import { BankProvider } from '../bank/bank-provider.js';
 import { BankProviderFailure } from '../bank/errors.js';
 import { toBankAccountError } from '../bank/normalize-error.js';
@@ -26,6 +27,7 @@ const asFailure = (error: unknown, claim: boolean): never => {
     throw new BankProviderFailure('INVALID_CONNECT', 'Bank connection request is not valid');
   }
   if (error instanceof SimplefinHttpError) {
+    logger.warn(`Bank provider request failed with status ${error.status}`);
     if (claim && error.status === 403) {
       throw new BankProviderFailure('SETUP_TOKEN_REJECTED', 'Bank setup token was rejected');
     }
@@ -37,6 +39,7 @@ const asFailure = (error: unknown, claim: boolean): never => {
     }
     throw new BankProviderFailure('REQUEST_FAILED', 'Bank request failed');
   }
+  logger.warn('Bank provider request failed');
   throw new BankProviderFailure('REQUEST_FAILED', 'Bank request failed');
 };
 

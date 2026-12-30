@@ -1,25 +1,4 @@
-import {
-  accountWindows,
-  civilWindows,
-} from '../../../../src/clients/simplefin/simplefin-dates.js';
-import { unixAtBankMidnight } from '../../../../src/clients/bank/dates.js';
-
-describe('accountWindows', () => {
-  it('returns no window when the range is empty', () => {
-    expect(accountWindows(100, 100)).toEqual([]);
-  });
-
-  it('splits a long range into 85-day windows with an exclusive end', () => {
-    const start = unixAtBankMidnight('2026-01-01');
-    const end = unixAtBankMidnight('2026-04-15');
-    const windows = accountWindows(start, end);
-    expect(windows.length).toBeGreaterThan(1);
-    expect(windows[0].startDate).toBe(start);
-    expect(windows[windows.length - 1].endDate).toBe(end);
-    expect(windows[0].endDate - windows[0].startDate).toBe(85 * 24 * 60 * 60);
-    expect(windows[1].startDate).toBe(windows[0].endDate);
-  });
-});
+import { civilWindows } from '../../../../src/clients/simplefin/simplefin-dates.js';
 
 describe('civilWindows', () => {
   it('returns no window when the range is empty', () => {
@@ -34,10 +13,29 @@ describe('civilWindows', () => {
   });
 
   it('splits a long range into 85-day civil windows', () => {
-    const windows = civilWindows('2026-01-01', '2026-04-15');
-    expect(windows.length).toBeGreaterThan(1);
-    expect(windows[0]).toEqual({ startOn: '2026-01-01', endOnExclusive: '2026-03-27' });
-    expect(windows[windows.length - 1].endOnExclusive).toBe('2026-04-15');
-    expect(windows[1].startOn).toBe(windows[0].endOnExclusive);
+    expect(civilWindows('2026-01-01', '2026-04-15')).toEqual([
+      { startOn: '2026-01-01', endOnExclusive: '2026-03-27' },
+      { startOn: '2026-03-27', endOnExclusive: '2026-04-15' },
+    ]);
+  });
+
+  it('keeps an exact multiple of 85 days as whole windows', () => {
+    expect(civilWindows('2026-01-01', '2026-06-20')).toEqual([
+      { startOn: '2026-01-01', endOnExclusive: '2026-03-27' },
+      { startOn: '2026-03-27', endOnExclusive: '2026-06-20' },
+    ]);
+  });
+
+  it('counts calendar days across the spring DST change', () => {
+    expect(civilWindows('2026-03-01', '2026-06-01')).toEqual([
+      { startOn: '2026-03-01', endOnExclusive: '2026-05-25' },
+      { startOn: '2026-05-25', endOnExclusive: '2026-06-01' },
+    ]);
+  });
+
+  it('includes a leap day in the civil range', () => {
+    expect(civilWindows('2028-02-01', '2028-03-01')).toEqual([
+      { startOn: '2028-02-01', endOnExclusive: '2028-03-01' },
+    ]);
   });
 });

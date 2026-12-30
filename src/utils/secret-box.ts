@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 const KEY_VERSION = 1;
 const IV_BYTES = 12;
+const AUTH_TAG_BYTES = 16;
 
 export type SealedSecret = {
   ciphertext: string;
@@ -24,7 +25,7 @@ const readKey = (): Buffer => {
 
 export const sealSecret = (plain: string): SealedSecret => {
   const iv = randomBytes(IV_BYTES);
-  const cipher = createCipheriv('aes-256-gcm', readKey(), iv);
+  const cipher = createCipheriv('aes-256-gcm', readKey(), iv, { authTagLength: AUTH_TAG_BYTES });
   const ciphertext = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
   return {
     ciphertext: ciphertext.toString('base64'),
@@ -38,12 +39,17 @@ export const openSecret = (sealed: SealedSecret): string => {
   if (sealed.keyVersion !== KEY_VERSION) {
     throw new Error('Unsupported bank secret key version');
   }
+  const authTag = Buffer.from(sealed.authTag, 'base64');
+  if (authTag.length !== AUTH_TAG_BYTES) {
+    throw new Error('Bank secret auth tag is not valid');
+  }
   const decipher = createDecipheriv(
     'aes-256-gcm',
     readKey(),
-    Buffer.from(sealed.iv, 'base64')
+    Buffer.from(sealed.iv, 'base64'),
+    { authTagLength: AUTH_TAG_BYTES }
   );
-  decipher.setAuthTag(Buffer.from(sealed.authTag, 'base64'));
+  decipher.setAuthTag(authTag);
   return Buffer.concat([
     decipher.update(Buffer.from(sealed.ciphertext, 'base64')),
     decipher.final(),

@@ -14,9 +14,8 @@ export const configuredBankProviderId = (): string => {
 export const getBankProvider = (
   id: string = configuredBankProviderId()
 ): BankProvider => {
-  const create = registry[id];
-  if (create == null) {
+  if (!Object.prototype.hasOwnProperty.call(registry, id)) {
     throw new BankProviderFailure('UNKNOWN_PROVIDER', 'Unknown bank provider');
   }
-  return create();
+  return registry[id]();
 };

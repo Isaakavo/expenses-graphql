@@ -27,7 +27,13 @@ export const claimUrlFromSetupToken = (setupToken: string): string => {
 };
 
 export const resolveRedirect = (current: string, location: string): string => {
-  const next = new URL(location, current).toString();
-  assertSimplefinUrl(next);
-  return next;
+  const from = assertSimplefinUrl(current);
+  const next = new URL(location, current);
+  if (next.username === '' && next.password === '' && next.hostname === from.hostname) {
+    next.username = from.username;
+    next.password = from.password;
+  }
+  const resolved = next.toString();
+  assertSimplefinUrl(resolved);
+  return resolved;
 };

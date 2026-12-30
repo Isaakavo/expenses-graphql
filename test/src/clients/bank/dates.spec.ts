@@ -7,9 +7,10 @@ import {
 
 describe('bankCivilDate', () => {
   it('uses the Los Angeles civil day across the UTC boundary', () => {
-    // 2026-12-30 07:30 UTC is still 2026-12-29 in Los Angeles (UTC-8).
     expect(bankCivilDate(Date.parse('2026-12-30T07:30:00Z') / 1000)).toBe('2026-12-29');
     expect(bankCivilDate(Date.parse('2026-12-30T08:30:00Z') / 1000)).toBe('2026-12-30');
+    expect(bankCivilDate(Date.parse('2026-07-15T06:30:00Z') / 1000)).toBe('2026-07-14');
+    expect(bankCivilDate(Date.parse('2026-07-15T07:30:00Z') / 1000)).toBe('2026-07-15');
   });
 });
 
@@ -38,5 +39,17 @@ describe('syncRangeStart', () => {
 describe('unixAtBankMidnight', () => {
   it('returns midnight in Los Angeles', () => {
     expect(unixAtBankMidnight('2026-12-30')).toBe(Date.parse('2026-12-30T08:00:00Z') / 1000);
+  });
+
+  it('uses a 23-hour day when Pacific time springs forward', () => {
+    expect(unixAtBankMidnight('2026-03-08')).toBe(Date.parse('2026-03-08T08:00:00Z') / 1000);
+    expect(unixAtBankMidnight('2026-03-09')).toBe(Date.parse('2026-03-09T07:00:00Z') / 1000);
+    expect(unixAtBankMidnight('2026-03-09') - unixAtBankMidnight('2026-03-08')).toBe(23 * 60 * 60);
+  });
+
+  it('uses a 25-hour day when Pacific time falls back', () => {
+    expect(unixAtBankMidnight('2026-11-01')).toBe(Date.parse('2026-11-01T07:00:00Z') / 1000);
+    expect(unixAtBankMidnight('2026-11-02')).toBe(Date.parse('2026-11-02T08:00:00Z') / 1000);
+    expect(unixAtBankMidnight('2026-11-02') - unixAtBankMidnight('2026-11-01')).toBe(25 * 60 * 60);
   });
 });

@@ -4,7 +4,7 @@ Status: design for bank import. No sync job, tables or GraphQL fields ship in th
 
 The backend talks to a bank provider interface. SimpleFIN Bridge is the first adapter. Later sync, inbox and connection code depend on the shared types and `getBankProvider()`, not on SimpleFIN request details. Adding another provider means a new adapter plus a factory registration.
 
-The app backend pulls US account activity from the configured provider when the app opens and the last successful sync is older than 24 hours, and when the user taps Sync now. Movements land in a review inbox grouped by pay period. Each one is linked to an existing expense, card payment or income only after the user confirms, or recorded with the forms that already exist. The only automatic money change is a confirmed pending expense whose posted amount differs. The provider credential stays on the backend, encrypted. The app does not move money.
+The app backend pulls US account activity from the configured provider when the app opens and the last successful sync is older than 24 hours, and when the user taps Sync now. Movements land in a review inbox grouped by pay period. Each one is linked to an existing expense, card payment or income only after the user confirms, or recorded with the forms that already exist. The only automatic money change is a confirmed pending expense whose posted amount differs. The provider credential stays on the backend, encrypted. It never goes to GraphQL or logs. The app does not move money.
 
 ## Provider boundary
 
@@ -13,6 +13,7 @@ Callers outside `src/clients/simplefin/` import from `src/clients/bank/`:
 - Normalized accounts, transactions, errors, civil dates and signed cents.
 - `BankProvider`: `connect`, `fetchAccounts` and `planWindows`.
 - `getBankProvider()`, which returns the adapter named by `BANK_PROVIDER` (SimpleFIN when unset).
+- `planWindows` splits a civil-date range. The end is exclusive, so a sync that should include today passes tomorrow in `America/Los_Angeles`.
 
 Connection stays provider-specific at the edge. SimpleFIN connect takes a setup token and returns an opaque credential. A later provider can add another connect shape without changing account fetch or the inbox.
 
@@ -45,7 +46,7 @@ Bank of America debit and the Wells Fargo, Bank of America and Chase credit card
 - `errlist` messages are shown only after sanitizing: strip URLs and `user:password@` credentials, collapse whitespace, keep 200 characters.
 - `/accounts` 402 means payment required. `/accounts` 403 means the access was revoked. A claim 403 means the setup token is missing or already used.
 - A pending transaction may have `posted = 0`. The civil date uses `transacted_at` when it is present and positive, otherwise `posted` when it is positive, otherwise the inbox asks for a date.
-- Amounts are decimal strings. Positive means money entered the account. Matching uses cents.
+- Amounts are decimal strings matching `^[+-]?(\d+(\.\d*)?|\.\d+)$`. A transaction or account with any other amount is skipped. Positive means money entered the account. Matching uses cents. An absolute redirect on the same host keeps the access URL credentials.
 - A transaction id is unique within its account.
 
 ## Data, added in the migration PR
@@ -61,13 +62,15 @@ Bank of America debit and the Wells Fargo, Bank of America and Chase credit card
 
 `syncBankIfStale` does nothing when the last sync is newer than 24 hours, the connection is `REVOKED` or `PAYMENT_REQUIRED`, or another sync holds the lease.
 
-The lease is a conditional update of `sync_lease_until` to 30 seconds ahead. Each provider request renews it. One GraphQL call makes at most two account fetches and at most 20 seconds of work, then returns `moreRemaining`.
+The lease is a conditional update of `sync_lease_until` to 30 seconds ahead. Each provider request renews it. One GraphQL call makes at most two account fetches and at most 20 seconds of work, then returns `moreRemaining`. `planWindows` uses an exclusive end, so a range that includes today ends tomorrow in `America/Los_Angeles`.
 
 Outside `NODE_ENV=production`, real provider calls run only when `BANK_SYNC_ALLOW_REAL=true`.
 
 Manual sync requires 30 minutes since the previous manual sync and at most 15 manual syncs that day.
 
-A posted transaction updates the pending row with the same id, or the single pending row on that account with the same amount and normalized description in the last 7 days. A confirmed expense whose posted amount changed is updated in the same database transaction. If the new amount fails expense validation, the expense stays and the inbox row returns to review.
+A posted transaction updates the pending row with the same id, or the single pending row on that account with the same amount and normalized description in the last 7 days. A confirmed expense whose posted amount changed is updated in the same database transaction. If the new amount fails expense validation, the expense stays and the inbox row returns to review. A pending row that was still `TO_REVIEW` and no longer arrives becomes `REMOVED`.
+
+Run errors: `/accounts` 403 sets `REVOKED`. 402 sets `PAYMENT_REQUIRED`. `con.*` sets `NEEDS_ATTENTION` so the user can sign in again in the Bridge. `act.*` leaves a warning on that account and the other accounts continue. `gen.auth` sets `REVOKED`. `gen.api` is logged without the access URL and sets `NEEDS_ATTENTION`.
 
 ## Later GraphQL
 

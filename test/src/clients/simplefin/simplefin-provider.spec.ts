@@ -5,6 +5,7 @@ import {
   createSimplefinProvider,
   normalizeAccountSet,
 } from '../../../../src/clients/simplefin/simplefin-provider.js';
+import { logger } from '../../../../src/logger.js';
 
 const token = Buffer.from('https://bridge.simplefin.org/simplefin/claim/demo').toString('base64');
 const access = { credential: 'https://user:pass@bridge.simplefin.org/simplefin' };
@@ -230,5 +231,29 @@ describe('createSimplefinProvider', () => {
     expect(provider.planWindows('2026-01-01', '2026-01-10')).toEqual([
       { startOn: '2026-01-01', endOnExclusive: '2026-01-10' },
     ]);
+  });
+
+  it('does not leak credentials when the transport rejects', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const provider = createSimplefinProvider(
+      transport({
+        get: async () => {
+          throw new Error('timeout for https://user:pass@bridge.simplefin.org/simplefin');
+        },
+      })
+    );
+    try {
+      await provider.fetchAccounts(access, { mode: 'balances' });
+      throw new Error('expected fetch to fail');
+    } catch (error) {
+      expect(error).toBeInstanceOf(BankProviderFailure);
+      const failure = error as BankProviderFailure;
+      expect(failure.code).toBe('REQUEST_FAILED');
+      expect(failure.message).toBe('Bank request failed');
+      expect(failure.stack ?? '').not.toContain('user:pass');
+      expect('cause' in failure).toBe(false);
+    }
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('user:pass');
+    warn.mockRestore();
   });
 });
