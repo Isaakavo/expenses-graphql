@@ -188,6 +188,12 @@ export type CategorySettings = {
   settings?: Maybe<Array<CategoryType>>;
 };
 
+export type CategorySuggestion = {
+  __typename?: 'CategorySuggestion';
+  category: CategoryType;
+  subCategory: SubCategory;
+};
+
 export type CategorySum = {
   __typename?: 'CategorySum';
   allocated: Scalars['String']['output'];
@@ -790,6 +796,7 @@ export type Query = {
   categoryAllocation?: Maybe<CategoryAllocation>;
   categoryList?: Maybe<Array<Categories>>;
   categorySettings?: Maybe<CategorySettings>;
+  categorySuggestion?: Maybe<CategorySuggestion>;
   exchangeRates: Array<ExchangeRate>;
   expenseById?: Maybe<Expense>;
   expensesByCategory: Array<ExpensesByCategory>;
@@ -835,6 +842,11 @@ export type QueryCardPaymentsArgs = {
 
 export type QueryCategoryAllocationArgs = {
   input: CategoryAllocationInput;
+};
+
+
+export type QueryCategorySuggestionArgs = {
+  concept: Scalars['String']['input'];
 };
 
 
@@ -1271,6 +1283,7 @@ export type ResolversTypes = ResolversObject<{
   CategoryAllocationInput: CategoryAllocationInput;
   CategorySetting: ResolverTypeWrapper<CategorySetting>;
   CategorySettings: ResolverTypeWrapper<CategorySettings>;
+  CategorySuggestion: ResolverTypeWrapper<CategorySuggestion>;
   CategorySum: ResolverTypeWrapper<CategorySum>;
   CategoryType: ResolverTypeWrapper<CategoryType>;
   CloseGoalInput: CloseGoalInput;
@@ -1372,6 +1385,7 @@ export type ResolversParentTypes = ResolversObject<{
   CategoryAllocationInput: CategoryAllocationInput;
   CategorySetting: CategorySetting;
   CategorySettings: CategorySettings;
+  CategorySuggestion: CategorySuggestion;
   CategorySum: CategorySum;
   CategoryType: CategoryType;
   CloseGoalInput: CloseGoalInput;
@@ -1535,6 +1549,11 @@ export type CategorySettingResolvers<ContextType = Context, ParentType extends R
 export type CategorySettingsResolvers<ContextType = Context, ParentType extends ResolversParentTypes['CategorySettings'] = ResolversParentTypes['CategorySettings']> = ResolversObject<{
   percentageTotal?: Resolver<ResolversTypes['Float'], ParentType, ContextType>;
   settings?: Resolver<Maybe<Array<ResolversTypes['CategoryType']>>, ParentType, ContextType>;
+}>;
+
+export type CategorySuggestionResolvers<ContextType = Context, ParentType extends ResolversParentTypes['CategorySuggestion'] = ResolversParentTypes['CategorySuggestion']> = ResolversObject<{
+  category?: Resolver<ResolversTypes['CategoryType'], ParentType, ContextType>;
+  subCategory?: Resolver<ResolversTypes['SubCategory'], ParentType, ContextType>;
 }>;
 
 export type CategorySumResolvers<ContextType = Context, ParentType extends ResolversParentTypes['CategorySum'] = ResolversParentTypes['CategorySum']> = ResolversObject<{
@@ -1777,6 +1796,7 @@ export type QueryResolvers<ContextType = Context, ParentType extends ResolversPa
   categoryAllocation?: Resolver<Maybe<ResolversTypes['CategoryAllocation']>, ParentType, ContextType, RequireFields<QueryCategoryAllocationArgs, 'input'>>;
   categoryList?: Resolver<Maybe<Array<ResolversTypes['Categories']>>, ParentType, ContextType>;
   categorySettings?: Resolver<Maybe<ResolversTypes['CategorySettings']>, ParentType, ContextType>;
+  categorySuggestion?: Resolver<Maybe<ResolversTypes['CategorySuggestion']>, ParentType, ContextType, RequireFields<QueryCategorySuggestionArgs, 'concept'>>;
   exchangeRates?: Resolver<Array<ResolversTypes['ExchangeRate']>, ParentType, ContextType, RequireFields<QueryExchangeRatesArgs, 'base' | 'endDate' | 'quote' | 'startDate'>>;
   expenseById?: Resolver<Maybe<ResolversTypes['Expense']>, ParentType, ContextType, RequireFields<QueryExpenseByIdArgs, 'id'>>;
   expensesByCategory?: Resolver<Array<ResolversTypes['ExpensesByCategory']>, ParentType, ContextType, RequireFields<QueryExpensesByCategoryArgs, 'input'>>;
@@ -1901,6 +1921,7 @@ export type Resolvers<ContextType = Context> = ResolversObject<{
   CategoryAllocation?: CategoryAllocationResolvers<ContextType>;
   CategorySetting?: CategorySettingResolvers<ContextType>;
   CategorySettings?: CategorySettingsResolvers<ContextType>;
+  CategorySuggestion?: CategorySuggestionResolvers<ContextType>;
   CategorySum?: CategorySumResolvers<ContextType>;
   CategoryType?: CategoryTypeResolvers<ContextType>;
   Date?: GraphQLScalarType;

@@ -17,6 +17,7 @@ export { categorySettings } from './category/category-settings.js';
 export { incomesGroupedBy } from './income/incomes-grouped.js';
 export { categoryAllocation } from './category/category-allocation.js';
 export { categoryList } from './category/category-list.js';
+export { categorySuggestion } from './category/category-suggestion.js';
 export { goalsList } from './goal/goals-list.js';
 export { goalById } from './goal/goal-by-id.js';
 export { savingsFunds } from './savings/savings-funds.js';

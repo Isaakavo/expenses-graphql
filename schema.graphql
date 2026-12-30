@@ -85,6 +85,11 @@ type Categories {
   subCategory: [SubCategory!]
 }
 
+type CategorySuggestion {
+  category: CategoryType!
+  subCategory: SubCategory!
+}
+
 type CategorySettings {
   settings: [CategoryType!]
   percentageTotal: Float!
@@ -817,6 +822,7 @@ type Query {
   allExpenses: [Expense]
   expensesByCategory(input: FilterInput!): [ExpensesByCategory!]!
   categoryList: [Categories!]
+  categorySuggestion(concept: String!): CategorySuggestion
   goals: [Goal!]!
   goal(id: ID!): Goal
   savingsFunds(includeArchived: Boolean): [SavingsFund!]!
