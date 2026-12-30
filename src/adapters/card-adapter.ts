@@ -1,5 +1,6 @@
-import { CardCreditSettingsDTO, CardDTO } from '../dto/card-dto.js';
+import { CardCreditSettingsDTO, CardDTO, CardPaymentDTO } from '../dto/card-dto.js';
 import { Card } from '../models/card.js';
+import { CardPayment } from '../models/card-payment.js';
 import { formatCurrency } from './income-adapter.js';
 
 type CreditColumns = Partial<
@@ -33,3 +34,11 @@ export const adaptCardDTO = (card: CardSource): CardDTO => {
     creditSettings: adaptCreditSettings(card),
   };
 };
+
+export const adaptCardPayment = (payment: CardPayment): CardPaymentDTO => ({
+  id: payment.id,
+  cardId: payment.cardId,
+  amount: formatCurrency(Number(payment.amount)),
+  paidOn: payment.paidOn,
+  comment: payment.comment ?? null,
+});

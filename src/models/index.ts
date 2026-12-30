@@ -1,4 +1,5 @@
 export { Card } from './card.js'
+export { CardPayment } from './card-payment.js'
 export { Category } from './category.js'
 export {
   Expense,

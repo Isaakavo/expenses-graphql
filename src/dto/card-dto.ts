@@ -20,3 +20,11 @@ export type CardDTO = {
   archived: boolean;
   creditSettings: CardCreditSettingsDTO | null;
 };
+
+export type CardPaymentDTO = {
+  id: string;
+  cardId: string;
+  amount: string;
+  paidOn: string;
+  comment: string | null;
+};

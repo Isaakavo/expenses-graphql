@@ -190,6 +190,17 @@ enum CardPaymentMode {
   STATEMENT
 }
 
+# Paid to the card; not an expense
+type CardPayment {
+  id: ID!
+  cardId: ID!
+  # In the card currency
+  amount: String!
+  # yyyy-MM-dd
+  paidOn: String!
+  comment: String
+}
+
 type CardCreditSettings {
   paymentMode: CardPaymentMode!
   # Day of the month; null in FORTNIGHTLY mode
@@ -635,6 +646,14 @@ input CardCreditSettingsInput {
   balanceSince: String!
 }
 
+input RecordCardPaymentInput {
+  cardId: ID!
+  amount: Float!
+  # yyyy-MM-dd
+  paidOn: String!
+  comment: String
+}
+
 input UpdateCardInput {
   id: ID!
   alias: String
@@ -737,6 +756,8 @@ type Query {
   categoryAllocation(input: CategoryAllocationInput!): CategoryAllocation
   cardList(includeArchived: Boolean): [Card]
   cardById(cardId: ID!): Card
+  # Newest first
+  cardPayments(cardId: ID!): [CardPayment!]!
   userSettings: UserSettings!
   latestExchangeRate(base: CurrencyCode!, quote: CurrencyCode!): ExchangeRate!
   exchangeRates(base: CurrencyCode!, quote: CurrencyCode!, startDate: Date!, endDate: Date!): [ExchangeRate!]!
@@ -770,6 +791,9 @@ type Mutation {
   unarchiveCard(id: ID!): Card!
   # Null input stops tracking the card's payments; fails with CARD_NOT_CREDIT on a debit card
   setCardCreditSettings(cardId: ID!, input: CardCreditSettingsInput): Card!
+  # Fails with CARD_NOT_TRACKED unless the card has credit settings
+  recordCardPayment(input: RecordCardPaymentInput!): CardPayment!
+  deleteCardPayment(id: ID!): Boolean!
   createGoal(input: CreateGoalInput!): Goal!
   updateGoal(input: UpdateGoalInput!): Goal!
   closeGoal(input: CloseGoalInput!): Goal!

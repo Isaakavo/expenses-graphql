@@ -1,4 +1,5 @@
 import { Card } from './card.js';
+import { CardPayment } from './card-payment.js';
 import {
   CategorySettings
 } from './category-settings.js';
@@ -50,6 +51,16 @@ export const associateModels = () => {
     as: 'defaultCard',
     onDelete: 'SET NULL',
   });
+  Card.hasMany(CardPayment, {
+    foreignKey: 'cardId',
+    as: 'payments',
+    onDelete: 'CASCADE',
+  });
+  CardPayment.belongsTo(Card, {
+    foreignKey: 'cardId',
+    as: 'card',
+  });
+
   Goal.hasMany(GoalReimbursement, {
     foreignKey: 'goalId',
     as: 'reimbursements',

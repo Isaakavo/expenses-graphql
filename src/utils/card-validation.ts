@@ -90,3 +90,11 @@ export const toCardFields = ({ bank, alias, isDebit, isDigital, currency }: Card
     ...(currency && { currency }),
   };
 };
+
+export const assertPaymentAmount = (amount: number) => {
+  const rounded = Number(amount.toFixed(2));
+  if (!Number.isFinite(amount) || rounded <= 0 || rounded >= 1e10) {
+    throw validationError('amount must be greater than zero', 'amount');
+  }
+  return rounded.toFixed(2);
+};

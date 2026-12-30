@@ -1,5 +1,6 @@
 import { Sequelize } from 'sequelize';
 import { initCardModel } from './card.js';
+import { initCardPaymentModel } from './card-payment.js';
 import {
   initUserCategoryAllocationTemplateModel
 } from './category-settings.js';
@@ -25,6 +26,7 @@ export const initModels = (sequelize: Sequelize) => {
   initExpenseRecurrenceModel(sequelize);
   initExpenseModel(sequelize);
   initCardModel(sequelize);
+  initCardPaymentModel(sequelize);
   initIncomeModel(sequelize);
   initCategoryModel(sequelize);
   initSubCategoryModel(sequelize);

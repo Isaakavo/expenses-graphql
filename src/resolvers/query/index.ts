@@ -1,5 +1,6 @@
 export { cardById } from './card/card-by-id.js';
 export { cardList } from './card/card-list.js';
+export { cardPayments } from './card/card-payments.js';
 export { userSettings } from './settings/user-settings.js';
 export { latestExchangeRate } from './exchange-rate/latest-exchange-rate.js';
 export { exchangeRates } from './exchange-rate/exchange-rates.js';
