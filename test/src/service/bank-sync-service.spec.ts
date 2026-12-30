@@ -153,9 +153,9 @@ describe('BankSyncService', () => {
     await expect(BankConnection.findByPk(connected.connection.id)).resolves.toMatchObject({
       syncLeaseUntil: null,
     });
-    expect((await requests.listSince(new Date('2026-12-30T08:00:00Z'))).map((row) => row.kind)).toEqual(
-      ['BACKFILL', 'MANUAL']
-    );
+    expect(
+      (await requests.listSince(new Date('2026-12-30T08:00:00Z'))).map((row) => row.kind).sort()
+    ).toEqual(['BACKFILL', 'MANUAL']);
     expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain(credential);
   });
 
@@ -180,8 +180,45 @@ describe('BankSyncService', () => {
     const second = await sync.syncNow(new Date('2026-12-30T20:01:00Z'));
     expect(second.moreRemaining).toBe(false);
     expect(second.connection.syncedThrough).toBe('2026-12-31');
-    expect(second.connection.lastSyncedAt).not.toBeNull();
+    expect(second.connection.lastSyncedAt).toEqual(new Date('2026-12-30T20:01:00Z'));
     expect((await BankSyncRequest.findAll()).filter((row) => row.kind === 'MANUAL')).toHaveLength(1);
+  });
+
+  it('keeps the previous sync time on a partial run and rate-limits a retry after a failed first sync', async () => {
+    const { connected } = await connectAndMap();
+    await sync.syncNow(now);
+    const syncedAt = (await BankConnection.findByPk(connected.connection.id))?.lastSyncedAt;
+    provider.planWindows.mockReturnValue([
+      { startOn: '2026-12-01', endOnExclusive: '2026-12-16' },
+      { startOn: '2026-12-16', endOnExclusive: '2026-12-24' },
+      { startOn: '2026-12-24', endOnExclusive: '2026-12-31' },
+    ]);
+    await new BankConnectionRepository('user-a').update(connected.connection.id, {
+      syncedThrough: null,
+    });
+    const partial = await sync.syncNow(new Date('2026-12-30T20:31:00Z'));
+    expect(partial.moreRemaining).toBe(true);
+    expect(partial.connection.lastSyncedAt).toEqual(syncedAt);
+    expect(partial.connection.syncContinuationUntil).toEqual(new Date('2026-12-30T20:36:00Z'));
+
+    await new BankConnectionRepository('user-a').update(connected.connection.id, {
+      lastSyncedAt: null,
+      syncedThrough: null,
+      syncContinuationUntil: null,
+      status: 'ACTIVE',
+    });
+    await BankSyncRequest.destroy({ where: {} });
+    provider.fetchAccounts.mockRejectedValue(
+      new BankProviderFailure('REQUEST_FAILED', 'Bank request failed')
+    );
+    await expect(codeOf(sync.syncNow(now))).resolves.toBe('BANK_NEEDS_ATTENTION');
+    await new BankConnectionRepository('user-a').update(connected.connection.id, {
+      status: 'ACTIVE',
+    });
+    provider.fetchAccounts.mockResolvedValue(accountSet());
+    await expect(codeOf(sync.syncNow(new Date('2026-12-30T20:10:00Z')))).resolves.toBe(
+      'BANK_SYNC_RATE_LIMITED'
+    );
   });
 
   it('stops after 20 seconds of work and leaves remaining windows', async () => {
@@ -440,6 +477,7 @@ describe('BankSyncService', () => {
     );
     const attention = await sync.syncNow(now);
     expect(attention.connection.status).toBe('NEEDS_ATTENTION');
+    expect(attention.connection.syncedThrough).toBeNull();
 
     await new BankConnectionRepository('user-a').update(connected.connection.id, {
       status: 'ACTIVE',
@@ -648,8 +686,9 @@ describe('BankSyncService', () => {
     );
 
     const result = await sync.syncNow(now);
-    expect(result.moreRemaining).toBe(true);
+    expect(result.moreRemaining).toBe(false);
     expect(result.connection.status).toBe('NEEDS_ATTENTION');
+    expect(result.connection.syncedThrough).toBeNull();
     expect(result.connection.lastSyncedAt).toBeNull();
 
     await BankSyncRequest.destroy({ where: { kind: 'MANUAL' } });
@@ -658,6 +697,7 @@ describe('BankSyncService', () => {
       syncedThrough: null,
       status: 'ACTIVE',
     });
+    provider.fetchAccounts.mockResolvedValue(accountSet());
     const update = vi.spyOn(BankConnectionRepository.prototype, 'update').mockResolvedValue(null);
     const partial = await sync.syncNow(now);
     expect(partial.moreRemaining).toBe(true);
@@ -666,12 +706,10 @@ describe('BankSyncService', () => {
 
   it('falls back when the connection or transaction row disappears mid-sync', async () => {
     await connectAndMap();
-    const find = vi.spyOn(BankConnectionRepository.prototype, 'find').mockResolvedValue(null);
     const update = vi.spyOn(BankConnectionRepository.prototype, 'update').mockResolvedValue(null);
 
     const missing = await sync.syncNow(now);
     expect(missing.moreRemaining).toBe(false);
-    find.mockRestore();
     update.mockRestore();
 
     await new BankConnectionRepository('user-a').update((await BankConnection.findOne())!.id, {
@@ -682,6 +720,171 @@ describe('BankSyncService', () => {
       moreRemaining: false,
     });
     txnUpdate.mockRestore();
+  });
+
+  it('keeps a pending that is still in the feed when a posted row has the same amount', async () => {
+    const { connected } = await connectAndMap();
+    await BankTransaction.create({
+      userId: 'user-a',
+      accountId: connected.accounts[0].id,
+      providerTransactionId: 'pending-a',
+      amountCents: '-500',
+      currency: 'USD',
+      description: 'Cafe',
+      normalizedDescription: 'cafe',
+      postedOn: '2026-12-28',
+      pending: true,
+      status: 'LINKED',
+    });
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        accounts: [
+          {
+            id: 'chk-1',
+            connectionId: 'conn-1',
+            name: 'Adv Plus Checking',
+            currency: 'USD',
+            balanceCents: 8800n,
+            balanceOn: '2026-12-30',
+            transactions: [
+              movement('pending-a', -500n, 'Cafe', true, '2026-12-28'),
+              movement('posted-b', -500n, 'Cafe', false, '2026-12-28'),
+            ],
+          },
+        ],
+      })
+    );
+
+    await sync.syncNow(now);
+    const rows = await BankTransaction.findAll({ order: [['providerTransactionId', 'ASC']] });
+    expect(rows.map((row) => row.providerTransactionId)).toEqual(['pending-a', 'posted-b']);
+    expect(rows[0]).toMatchObject({ pending: true, status: 'LINKED' });
+    expect(rows[1]).toMatchObject({ pending: false, status: 'TO_REVIEW' });
+  });
+
+  it('does not remove pendings or advance the watermark when delivery failed', async () => {
+    const { connected } = await connectAndMap();
+    await BankTransaction.create({
+      userId: 'user-a',
+      accountId: connected.accounts[0].id,
+      providerTransactionId: 'keep-1',
+      amountCents: '-500',
+      currency: 'USD',
+      description: 'Keep',
+      normalizedDescription: 'keep',
+      postedOn: '2026-12-20',
+      pending: true,
+      status: 'TO_REVIEW',
+    });
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        errors: [
+          {
+            scope: 'general',
+            code: 'gen.auth',
+            message: 'Access revoked',
+            connectionId: null,
+            accountId: null,
+          },
+        ],
+        accounts: [
+          {
+            id: 'chk-1',
+            connectionId: 'conn-1',
+            name: 'Adv Plus Checking',
+            currency: 'USD',
+            balanceCents: 1n,
+            balanceOn: '2026-12-30',
+            transactions: [],
+          },
+        ],
+      })
+    );
+    await expect(codeOf(sync.syncNow(now))).resolves.toBe('BANK_CONNECTION_REVOKED');
+    await expect(
+      BankTransaction.findOne({ where: { providerTransactionId: 'keep-1' } })
+    ).resolves.toMatchObject({ status: 'TO_REVIEW' });
+    await expect(BankConnection.findByPk(connected.connection.id)).resolves.toMatchObject({
+      syncedThrough: null,
+    });
+
+    await new BankConnectionRepository('user-a').update(connected.connection.id, {
+      status: 'ACTIVE',
+      lastSyncedAt: null,
+      syncedThrough: null,
+    });
+    await BankSyncRequest.destroy({ where: { kind: 'MANUAL' } });
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        errors: [
+          {
+            scope: 'account',
+            code: 'act.failed',
+            message: 'Card unavailable',
+            connectionId: 'conn-1',
+            accountId: 'chk-1',
+          },
+        ],
+        accounts: [
+          {
+            id: 'chk-1',
+            connectionId: 'conn-1',
+            name: 'Adv Plus Checking',
+            currency: 'USD',
+            balanceCents: 1n,
+            balanceOn: '2026-12-30',
+            transactions: [],
+          },
+        ],
+      })
+    );
+    const held = await sync.syncNow(now);
+    expect(held.connection.syncedThrough).toBeNull();
+    await expect(
+      BankTransaction.findOne({ where: { providerTransactionId: 'keep-1' } })
+    ).resolves.toMatchObject({ status: 'TO_REVIEW' });
+  });
+
+  it('does not write a disconnected connection back to active', async () => {
+    const { connected } = await connectAndMap();
+    await BankTransaction.create({
+      userId: 'user-a',
+      accountId: connected.accounts[0].id,
+      providerTransactionId: 'linked-1',
+      amountCents: '-500',
+      currency: 'USD',
+      description: 'Linked',
+      normalizedDescription: 'linked',
+      postedOn: '2026-12-20',
+      pending: false,
+      status: 'LINKED',
+    });
+    provider.fetchAccounts.mockImplementation(async () => {
+      await connections.disconnect(false);
+      return accountSet();
+    });
+
+    const result = await sync.syncNow(now);
+    expect(result.connection.status).toBe('REVOKED');
+    await expect(BankConnection.findByPk(connected.connection.id)).resolves.toMatchObject({
+      status: 'REVOKED',
+      credentialCiphertext: 'revoked',
+    });
+
+    await BankConnection.destroy({ where: {} });
+    await BankAccount.destroy({ where: {} });
+    await BankTransaction.destroy({ where: {} });
+    await BankSyncRequest.destroy({ where: {} });
+    provider.fetchAccounts.mockReset();
+    provider.fetchAccounts.mockResolvedValue(accountSet());
+    const again = await connectAndMap();
+    provider.fetchAccounts.mockImplementation(async () => {
+      await connections.disconnect(false);
+      return accountSet();
+    });
+    const removed = await sync.syncNow(new Date('2026-12-30T21:00:00Z'));
+    expect(removed.connection.id).toBe(again.connected.connection.id);
+    await expect(BankConnection.count()).resolves.toBe(0);
   });
 
   it('rejects an unreadable credential', async () => {

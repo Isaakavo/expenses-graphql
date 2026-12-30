@@ -17,6 +17,7 @@ export class BankConnection extends Model {
   public lastSyncedAt!: Date | null;
   public lastErrors!: string | null;
   public syncLeaseUntil!: Date | null;
+  public syncContinuationUntil!: Date | null;
   public createdAt!: Date;
   public updatedAt!: Date;
 }
@@ -87,6 +88,11 @@ export const initBankConnectionModel = (sequelize: Sequelize) => {
         type: DataTypes.DATE,
         allowNull: true,
         field: 'sync_lease_until',
+      },
+      syncContinuationUntil: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        field: 'sync_continuation_until',
       },
     },
     {

@@ -16,11 +16,8 @@ import { BankTransactionRepository } from '../repository/bank-transaction-reposi
 import { CardRepository } from '../repository/card-repository.js';
 import { assertBankConnectAvailable } from '../utils/bank-access.js';
 import { bankAccountKind, isSupportedBankCurrency } from '../utils/bank-account-kind.js';
-import {
-  isUniqueViolation,
-  statusAfterBankFetch,
-  UNREVIEWED_BANK_STATUSES,
-} from '../utils/bank-connection.js';
+import { isUniqueViolation, UNREVIEWED_BANK_STATUSES } from '../utils/bank-connection.js';
+import { bankFetchFailure } from '../utils/bank-fetch-failure.js';
 import {
   bankAccountNotFound,
   bankNeedsAttention,
@@ -112,7 +109,11 @@ export class BankConnectionService {
         recorded.id,
         failure ? httpStatusForBankFailure(failure.code) : null
       );
-      await this.recordFetchFailure(connection.id, error);
+      const recordedFailure = bankFetchFailure(error);
+      await this.connections.update(connection.id, {
+        status: recordedFailure.status,
+        lastErrors: recordedFailure.lastErrors,
+      });
     }
     if (fetched) {
       try {
@@ -280,14 +281,6 @@ export class BankConnectionService {
           transaction
         );
       }
-    });
-  }
-
-  private async recordFetchFailure(connectionId: string, error: unknown): Promise<void> {
-    const failure = error instanceof BankProviderFailure ? error : null;
-    await this.connections.update(connectionId, {
-      status: failure ? statusAfterBankFetch(failure.code) : 'NEEDS_ATTENTION',
-      lastErrors: writeLastErrors([failure?.message ?? 'Bank request failed']),
     });
   }
 

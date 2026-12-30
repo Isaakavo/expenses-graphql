@@ -19,7 +19,7 @@ import { BankSyncRequestRepository } from '../repository/bank-sync-request-repos
 import { BankTransactionRepository } from '../repository/bank-transaction-repository.js';
 import { assertBankConnectAvailable } from '../utils/bank-access.js';
 import { bankAccountKind, isSupportedBankCurrency } from '../utils/bank-account-kind.js';
-import { statusAfterBankFetch } from '../utils/bank-connection.js';
+import { bankFetchFailure } from '../utils/bank-fetch-failure.js';
 import {
   bankConnectionRevoked,
   bankNeedsAttention,
@@ -37,6 +37,8 @@ import {
   MANUAL_SYNC_LIMIT,
   MAX_FETCHES_PER_CALL,
   SYNC_WORK_MS,
+  continuationOpen,
+  continuationUntil,
   fetchKindForCall,
   httpStatusForBankFailure,
   leaseUntil,
@@ -70,7 +72,7 @@ export class BankSyncService {
   async syncNow(now: Date = new Date()): Promise<BankSyncOutcome> {
     assertBankConnectAvailable();
     const connection = await this.requireSyncable();
-    const continuation = await this.isContinuation(connection);
+    const continuation = continuationOpen(connection.syncContinuationUntil, now);
     await this.assertBudget(now, continuation);
 
     const acquired = await this.connections.tryAcquireLease(
@@ -99,17 +101,6 @@ export class BankSyncService {
       throw bankConnectionRevoked();
     }
     throw bankNotConnected();
-  }
-
-  private async isContinuation(connection: BankConnection): Promise<boolean> {
-    if (connection.lastSyncedAt != null) {
-      return false;
-    }
-    if (connection.syncedThrough != null) {
-      return true;
-    }
-    const lastManual = await this.requests.lastOfKind('MANUAL');
-    return lastManual != null && lastManual.connectionId === connection.id;
   }
 
   private async assertBudget(now: Date, continuation: boolean): Promise<void> {
@@ -152,24 +143,36 @@ export class BankSyncService {
       0,
       fetchLimit,
       continuation,
+      startedAt,
       Date.now()
     );
 
-    const stored = (await this.connections.find(connection.id)) ?? connection;
+    const stored = await this.connections.find(connection.id);
+    if (!stored || !this.isLive(stored)) {
+      return this.outcome(stored ?? connection, progress.moreRemaining);
+    }
     if (progress.moreRemaining) {
       const partial = await this.connections.update(connection.id, {
-        lastSyncedAt: null,
         lastErrors: writeLastErrors(progress.messages),
-        ...(progress.status && { status: progress.status }),
+        syncContinuationUntil: continuationUntil(startedAt),
       });
       return this.outcome(partial ?? stored, true);
     }
     const finished = await this.connections.update(connection.id, {
-      lastSyncedAt: new Date(),
       lastErrors: writeLastErrors(progress.messages),
+      syncContinuationUntil: null,
+      ...(progress.completed && { lastSyncedAt: startedAt }),
       status: progress.status ?? (progress.messages.length > 0 ? stored.status : 'ACTIVE'),
     });
     return this.outcome(finished ?? stored, false);
+  }
+
+  private isLive(connection: BankConnection): boolean {
+    return (
+      connection.status === 'ACTIVE' ||
+      connection.status === 'NEEDS_ATTENTION' ||
+      connection.status === 'PAYMENT_REQUIRED'
+    );
   }
 
   private async fetchWindows(
@@ -179,13 +182,19 @@ export class BankSyncService {
     index: number,
     fetchesLeft: number,
     continuation: boolean,
+    now: Date,
     startedMs: number
-  ): Promise<{ moreRemaining: boolean; messages: string[]; status: BankConnection['status'] | null }> {
+  ): Promise<{
+    moreRemaining: boolean;
+    completed: boolean;
+    messages: string[];
+    status: BankConnection['status'] | null;
+  }> {
     if (index >= windows.length) {
-      return { moreRemaining: false, messages: [], status: null };
+      return { moreRemaining: false, completed: true, messages: [], status: null };
     }
     if (fetchesLeft <= 0 || Date.now() - startedMs >= SYNC_WORK_MS) {
-      return { moreRemaining: true, messages: [], status: null };
+      return { moreRemaining: true, completed: false, messages: [], status: null };
     }
 
     const window = windows[index];
@@ -193,13 +202,24 @@ export class BankSyncService {
       connection,
       credential,
       window,
-      fetchKindForCall(continuation, index)
+      fetchKindForCall(continuation, index),
+      now
     );
     const outcome = outcomeForBankErrors(fetched.errors);
     if (outcome.logApiError) {
       logger.error('Bank provider reported a general API error');
     }
-    await this.applyFetch(connection, fetched, outcome.skipAccountIds, window);
+    const holdDelivery =
+      outcome.status != null ||
+      (await this.skippedMappedAccount(connection, outcome.skipAccountIds));
+    await this.applyFetch(
+      connection,
+      fetched,
+      outcome.skipAccountIds,
+      window,
+      now,
+      outcome.status != null
+    );
     await this.storeHistoryFrom(connection, fetched);
     if (outcome.status === 'REVOKED' || outcome.status === 'NEEDS_ATTENTION') {
       await this.connections.update(connection.id, {
@@ -210,6 +230,14 @@ export class BankSyncService {
     if (outcome.status === 'REVOKED') {
       throw bankConnectionRevoked();
     }
+    if (holdDelivery) {
+      return {
+        moreRemaining: false,
+        completed: false,
+        messages: outcome.messages,
+        status: outcome.status,
+      };
+    }
 
     await this.connections.update(connection.id, { syncedThrough: window.endOnExclusive });
     const next = await this.fetchWindows(
@@ -219,26 +247,42 @@ export class BankSyncService {
       index + 1,
       fetchesLeft - 1,
       continuation,
+      now,
       startedMs
     );
     return {
       moreRemaining: next.moreRemaining,
+      completed: next.completed,
       messages: [...outcome.messages, ...next.messages],
       status: outcome.status ?? next.status,
     };
+  }
+
+  private async skippedMappedAccount(
+    connection: BankConnection,
+    skipAccountIds: string[]
+  ): Promise<boolean> {
+    const stored = await this.accounts.listForConnection(connection.id);
+    return stored.some(
+      (account) =>
+        account.cardId != null &&
+        account.importEnabled &&
+        skipAccountIds.includes(account.providerAccountId)
+    );
   }
 
   private async fetchWindow(
     connection: BankConnection,
     credential: string,
     window: BankDateWindow,
-    kind: 'MANUAL' | 'BACKFILL' | 'DAILY'
+    kind: 'MANUAL' | 'BACKFILL' | 'DAILY',
+    now: Date
   ): Promise<BankAccountSet> {
-    await this.connections.renewLease(connection.id, leaseUntil(new Date()));
+    await this.connections.renewLease(connection.id, leaseUntil(now));
     const recorded = await this.requests.create({
       connectionId: connection.id,
       kind,
-      requestedAt: new Date(),
+      requestedAt: now,
     });
     try {
       const fetched = await getBankProvider().fetchAccounts(
@@ -271,8 +315,14 @@ export class BankSyncService {
     connection: BankConnection,
     fetched: BankAccountSet,
     skipAccountIds: string[],
-    window: BankDateWindow
+    window: BankDateWindow,
+    now: Date,
+    holdRemoval: boolean
   ): Promise<void> {
+    const live = await this.connections.find(connection.id);
+    if (!live || !this.isLive(live)) {
+      return;
+    }
     const stored = await this.accounts.listForConnection(connection.id);
     await fetched.accounts.reduce(async (previous, remote) => {
       await previous;
@@ -301,20 +351,32 @@ export class BankSyncService {
       ) {
         return;
       }
-      await this.upsertAccountTransactions(account, remote.transactions, window);
+      await this.upsertAccountTransactions(
+        account,
+        remote.transactions,
+        window,
+        now,
+        holdRemoval
+      );
     }, Promise.resolve());
   }
 
   private async upsertAccountTransactions(
     account: BankAccount,
     incoming: BankAccountSet['accounts'][number]['transactions'],
-    window: BankDateWindow
+    window: BankDateWindow,
+    now: Date,
+    holdRemoval: boolean
   ): Promise<void> {
+    const incomingIds = incoming.map((remote) => remote.id);
     const seen = await incoming.reduce(async (previous, remote) => {
       const ids = await previous;
-      const row = await this.upsertTransaction(account, remote, bankToday());
+      const row = await this.upsertTransaction(account, remote, bankToday(now), incomingIds);
       return row ? [...ids, row.providerTransactionId] : ids;
     }, Promise.resolve([] as string[]));
+    if (holdRemoval) {
+      return;
+    }
 
     const pending = await this.transactions.listPendingReviewInWindow(
       account.id,
@@ -332,7 +394,8 @@ export class BankSyncService {
   private async upsertTransaction(
     account: BankAccount,
     remote: BankAccountSet['accounts'][number]['transactions'][number],
-    today: string
+    today: string,
+    incomingIds: string[]
   ): Promise<BankTransaction | null> {
     const normalized = normalizeConcept(remote.description);
     const amountCents = remote.amountCents.toString();
@@ -348,7 +411,13 @@ export class BankSyncService {
       });
     }
     if (!remote.pending) {
-      const match = await this.matchingPending(account.id, amountCents, normalized, today);
+      const match = await this.matchingPending(
+        account.id,
+        amountCents,
+        normalized,
+        today,
+        incomingIds
+      );
       if (match) {
         return this.transactions.update(match.id, {
           providerTransactionId: remote.id,
@@ -378,11 +447,13 @@ export class BankSyncService {
     accountId: string,
     amountCents: string,
     normalizedDescription: string,
-    today: string
+    today: string,
+    incomingIds: string[]
   ): Promise<BankTransaction | null> {
     const pending = (await this.transactions.listPendingReview(accountId, pendingMatchSince(today)))
       .filter(
         (row) =>
+          !incomingIds.includes(row.providerTransactionId) &&
           String(row.amountCents) === amountCents &&
           row.normalizedDescription === normalizedDescription
       );
@@ -413,14 +484,12 @@ export class BankSyncService {
   }
 
   private async recordFetchFailure(connectionId: string, error: unknown): Promise<void> {
-    const failure = error instanceof BankProviderFailure ? error : null;
+    const recorded = bankFetchFailure(error);
     await this.connections.update(connectionId, {
-      status: failure ? statusAfterBankFetch(failure.code) : 'NEEDS_ATTENTION',
-      lastErrors: writeLastErrors([failure?.message ?? 'Bank request failed']),
+      status: recorded.status,
+      lastErrors: recorded.lastErrors,
     });
-    logger.error(
-      failure ? `Bank sync failed ${failure.code}` : 'Bank sync failed'
-    );
+    logger.error(recorded.failure ? `Bank sync failed ${recorded.failure.code}` : 'Bank sync failed');
   }
 
   private async outcome(

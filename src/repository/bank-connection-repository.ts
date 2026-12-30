@@ -14,7 +14,12 @@ export type BankConnectionCreate = Pick<
   Partial<
     Pick<
       BankConnection,
-      'syncedThrough' | 'historyDeliveredFrom' | 'lastSyncedAt' | 'lastErrors' | 'syncLeaseUntil'
+      | 'syncedThrough'
+      | 'historyDeliveredFrom'
+      | 'lastSyncedAt'
+      | 'lastErrors'
+      | 'syncLeaseUntil'
+      | 'syncContinuationUntil'
     >
   >;
 
@@ -32,6 +37,7 @@ export type BankConnectionUpdate = Partial<
     | 'lastSyncedAt'
     | 'lastErrors'
     | 'syncLeaseUntil'
+    | 'syncContinuationUntil'
   >
 >;
 

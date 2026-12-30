@@ -1,5 +1,7 @@
 import { BankAccountError } from '../../../src/clients/bank/types.js';
 import {
+  continuationOpen,
+  continuationUntil,
   fetchKindForCall,
   httpStatusForBankFailure,
   leaseUntil,
@@ -83,6 +85,14 @@ describe('bank sync helpers', () => {
     expect(leaseUntil(new Date('2026-12-30T20:00:00Z')).toISOString()).toBe(
       '2026-12-30T20:00:30.000Z'
     );
+  });
+
+  it('keeps a continuation open for five minutes', () => {
+    const now = new Date('2026-12-30T20:00:00Z');
+    expect(continuationUntil(now).toISOString()).toBe('2026-12-30T20:05:00.000Z');
+    expect(continuationOpen(continuationUntil(now), new Date('2026-12-30T20:04:59Z'))).toBe(true);
+    expect(continuationOpen(continuationUntil(now), new Date('2026-12-30T20:05:00Z'))).toBe(false);
+    expect(continuationOpen(null, now)).toBe(false);
   });
 
   it('looks back seven days for a pending match', () => {

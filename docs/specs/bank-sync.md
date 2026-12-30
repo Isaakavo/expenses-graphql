@@ -53,7 +53,7 @@ Bank of America debit and the Wells Fargo, Bank of America and Chase credit card
 
 `user_id` is `varchar(255)`, same as `expenses` and `card_payments`. Every query is scoped by `userId`.
 
-- `bank_connections`: sealed provider credential, `key_version`, `import_start_date`, status (`ACTIVE`, `NEEDS_ATTENTION`, `REVOKED`, `PAYMENT_REQUIRED`), `synced_through`, `history_delivered_from`, `last_synced_at`, sanitized `last_errors`, `sync_lease_until`.
+- `bank_connections`: sealed provider credential, `key_version`, `import_start_date`, status (`ACTIVE`, `NEEDS_ATTENTION`, `REVOKED`, `PAYMENT_REQUIRED`), `synced_through`, `history_delivered_from`, `last_synced_at`, sanitized `last_errors`, `sync_lease_until`, `sync_continuation_until`.
 - `bank_sync_requests`: each provider account fetch, with kind `DAILY`, `MANUAL` or `BACKFILL`.
 - `bank_accounts`: provider account mapped to one debit or credit card. No savings fund mapping in this version.
 - `bank_transactions`: signed cents, currency, description, civil date, pending flag, status, suggestion, optional pair, and at most one link to an expense, card payment or income. Unique on account plus provider transaction id.
@@ -64,9 +64,9 @@ Bank of America debit and the Wells Fargo, Bank of America and Chase credit card
 
 The lease is a conditional update of `sync_lease_until` to 30 seconds ahead when it is null or expired. If no row updates, the call returns `BANK_SYNC_IN_PROGRESS`. Each provider request renews the lease. The lease is cleared when the call finishes.
 
-One GraphQL call makes at most two account fetches and at most 20 seconds of work, then returns `moreRemaining` when windows remain. The window starts at `max(import_start_date, synced_through - 5 days)` and ends tomorrow in `America/Los_Angeles`, exclusive. `planWindows` splits that range into 85-day slices, oldest first. After a slice completes, `synced_through` advances to that slice end.
+One GraphQL call makes at most two account fetches and at most 20 seconds of work, then returns `moreRemaining` when windows remain. The window starts at `max(import_start_date, synced_through - 5 days)` and ends tomorrow in `America/Los_Angeles`, exclusive. `planWindows` splits that range into 85-day slices, oldest first. After a slice completes, `synced_through` advances to that slice end. It does not advance when the fetch has a general or connection error, or when an `act.*` error skipped a mapped import-enabled account.
 
-`bank_sync_requests` records every `/accounts` fetch, including balances-only and the connect listing. The setup-token claim is not recorded. The daily budget is 20 fetches per civil day in `America/Los_Angeles`. A new manual sync needs 30 minutes since the previous manual sync and at most 15 manual syncs that day. A continuation that only finishes remaining windows after `moreRemaining` is not a new manual sync and is not blocked by the 30-minute rule. It still spends the daily request budget. Over either cap the call returns `BANK_SYNC_RATE_LIMITED`.
+`bank_sync_requests` records every `/accounts` fetch, including balances-only and the connect listing. The setup-token claim is not recorded. The daily budget is 20 fetches per civil day in `America/Los_Angeles`. A new manual sync needs 30 minutes since the previous manual sync and at most 15 manual syncs that day. A continuation that only finishes remaining windows after `moreRemaining` is not a new manual sync and is not blocked by the 30-minute rule. That continuation is allowed only while `sync_continuation_until` is still in the future; the marker lasts five minutes and a partial run does not clear `last_synced_at`. It still spends the daily request budget. Over either cap the call returns `BANK_SYNC_RATE_LIMITED`.
 
 Outside `NODE_ENV=production`, real provider calls run only when `BANK_SYNC_ALLOW_REAL=true`. Otherwise `syncBankNow` returns `BANK_SYNC_UNAVAILABLE` and spends no quota. A missing or invalid `BANK_SECRET_KEY` is also `BANK_SYNC_UNAVAILABLE`.
 

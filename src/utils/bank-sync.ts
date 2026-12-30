@@ -11,8 +11,15 @@ export const DAILY_ACCOUNT_FETCH_LIMIT = 20;
 export const MANUAL_SYNC_LIMIT = 15;
 export const MANUAL_SYNC_GAP_MS = 30 * 60 * 1000;
 export const PENDING_MATCH_DAYS = 7;
+export const SYNC_CONTINUATION_MS = 5 * 60 * 1000;
 
 export const leaseUntil = (now: Date): Date => new Date(now.getTime() + SYNC_LEASE_MS);
+
+export const continuationUntil = (now: Date): Date =>
+  new Date(now.getTime() + SYNC_CONTINUATION_MS);
+
+export const continuationOpen = (until: Date | null, now: Date): boolean =>
+  until != null && until.getTime() > now.getTime();
 
 export const pendingMatchSince = (today: CivilDate): CivilDate =>
   shiftDays(today, -PENDING_MATCH_DAYS);
