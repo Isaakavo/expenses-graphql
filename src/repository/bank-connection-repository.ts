@@ -44,6 +44,20 @@ export class BankConnectionRepository {
     });
   }
 
+  async findCurrent(): Promise<BankConnection | null> {
+    const live = await this.findLive();
+    if (live) {
+      return live;
+    }
+    return BankConnection.findOne({
+      where: { userId: this.userId },
+      order: [
+        ['updatedAt', 'DESC'],
+        ['createdAt', 'DESC'],
+      ],
+    });
+  }
+
   async find(id: string): Promise<BankConnection | null> {
     return BankConnection.findOne({ where: { id, userId: this.userId } });
   }

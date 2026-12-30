@@ -114,4 +114,42 @@ export class BankTransactionRepository {
   async delete(id: string): Promise<number> {
     return BankTransaction.destroy({ where: { id, userId: this.userId } });
   }
+
+  async ignoreReviewBefore(accountIds: string[], before: string): Promise<number> {
+    if (accountIds.length === 0) {
+      return 0;
+    }
+    const [updated] = await BankTransaction.update(
+      { status: 'IGNORED' },
+      {
+        where: {
+          userId: this.userId,
+          accountId: { [Op.in]: accountIds },
+          status: 'TO_REVIEW',
+          postedOn: { [Op.lt]: before },
+        },
+      }
+    );
+    return updated;
+  }
+
+  async deleteForAccounts(
+    accountIds: string[],
+    statuses?: BankTransactionStatus[]
+  ): Promise<number> {
+    if (accountIds.length === 0) {
+      return 0;
+    }
+    return BankTransaction.destroy({
+      where: {
+        userId: this.userId,
+        accountId: { [Op.in]: accountIds },
+        ...(statuses && { status: { [Op.in]: statuses } }),
+      },
+    });
+  }
+
+  async countForAccount(accountId: string): Promise<number> {
+    return BankTransaction.count({ where: { userId: this.userId, accountId } });
+  }
 }

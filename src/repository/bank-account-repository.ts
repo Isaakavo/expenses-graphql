@@ -36,6 +36,12 @@ export class BankAccountRepository {
     });
   }
 
+  async findByCardId(connectionId: string, cardId: string): Promise<BankAccount | null> {
+    return BankAccount.findOne({
+      where: { userId: this.userId, connectionId, cardId },
+    });
+  }
+
   async create(fields: BankAccountCreate): Promise<BankAccount> {
     return BankAccount.create({ ...fields, userId: this.userId });
   }
@@ -43,6 +49,10 @@ export class BankAccountRepository {
   async update(id: string, fields: BankAccountUpdate): Promise<BankAccount | null> {
     const account = await BankAccount.findOne({ where: { id, userId: this.userId } });
     return account && account.update(fields);
+  }
+
+  async delete(id: string): Promise<number> {
+    return BankAccount.destroy({ where: { id, userId: this.userId } });
   }
 
   async deleteForConnection(connectionId: string): Promise<number> {

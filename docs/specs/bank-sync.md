@@ -72,9 +72,11 @@ A posted transaction updates the pending row with the same id, or the single pen
 
 Run errors: `/accounts` 403 sets `REVOKED`. 402 sets `PAYMENT_REQUIRED`. `con.*` sets `NEEDS_ATTENTION` so the user can sign in again in the Bridge. `act.*` leaves a warning on that account and the other accounts continue. `gen.auth` sets `REVOKED`. `gen.api` is logged without the access URL and sets `NEEDS_ATTENTION`.
 
-## Later GraphQL
+## GraphQL
 
-Additive queries: `bankConnection`, `bankInbox`, `bankInboxCount`.
+`bankConnection`, `connectSimplefin`, `updateBankImportStart`, `updateBankAccount` and `disconnectBank` ship with the connection PR. Inbox queries and the remaining mutations stay in later PRs.
+
+Additive queries still to come: `bankInbox`, `bankInboxCount`.
 
 Additive mutations: `connectSimplefin`, `updateBankImportStart`, `updateBankAccount`, `syncBankNow`, `syncBankIfStale`, `confirmBankMatch`, `confirmBankIncome`, `confirmBankRefund`, `dismissBankMatch`, `unlinkBankTransaction`, `ignoreBankTransaction`, `restoreBankTransaction`, `disconnectBank`.
 

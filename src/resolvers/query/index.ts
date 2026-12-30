@@ -22,6 +22,7 @@ export { goalsList } from './goal/goals-list.js';
 export { goalById } from './goal/goal-by-id.js';
 export { savingsFunds } from './savings/savings-funds.js';
 export { savingsLedger } from './savings/savings-ledger.js';
+export { bankConnection } from './bank/bank-connection.js';
 export { periodsList } from './period/periods-list.js';
 export { period } from './period/period.js'
 export { allInvestmentRecords } from './investment/all-investment-records.js'

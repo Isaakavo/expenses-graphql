@@ -59,8 +59,12 @@ describe('BankAccountRepository', () => {
     await expect(
       owner.update(account.id, { cardId: card.id, importEnabled: false, balanceCents: '1250' })
     ).resolves.toMatchObject({ cardId: card.id, importEnabled: false, balanceCents: '1250' });
+    await expect(owner.findByCardId(connection.id, card.id)).resolves.toMatchObject({ id: account.id });
+    await expect(stranger.findByCardId(connection.id, card.id)).resolves.toBeNull();
+    await expect(stranger.delete(account.id)).resolves.toBe(0);
+    await expect(owner.delete(account.id)).resolves.toBe(1);
     await expect(stranger.deleteForConnection(connection.id)).resolves.toBe(0);
-    await expect(owner.deleteForConnection(connection.id)).resolves.toBe(1);
+    await expect(owner.deleteForConnection(connection.id)).resolves.toBe(0);
     await expect(BankAccount.count()).resolves.toBe(0);
   });
 });

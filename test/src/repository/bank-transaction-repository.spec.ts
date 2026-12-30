@@ -157,4 +157,25 @@ describe('BankTransactionRepository', () => {
     expect(linked.matchExpenseId).toBeNull();
     expect(linked.suggestedSubcategoryId).toBeNull();
   });
+
+  it('ignores earlier review rows and deletes by status only for the owner', async () => {
+    const account = await setup();
+    await owner.create(movement(account.id, 'txn-old', '2026-12-01'));
+    await owner.create(movement(account.id, 'txn-new', '2026-12-20'));
+    await owner.create({ ...movement(account.id, 'txn-linked', '2026-12-01'), status: 'LINKED' });
+
+    await expect(owner.ignoreReviewBefore([], '2026-12-10')).resolves.toBe(0);
+    await expect(stranger.ignoreReviewBefore([account.id], '2026-12-10')).resolves.toBe(0);
+    await expect(owner.ignoreReviewBefore([account.id], '2026-12-10')).resolves.toBe(1);
+    await expect(owner.findByProviderTransactionId(account.id, 'txn-old')).resolves.toMatchObject({
+      status: 'IGNORED',
+    });
+    await expect(owner.countForAccount(account.id)).resolves.toBe(3);
+    await expect(stranger.countForAccount(account.id)).resolves.toBe(0);
+    await expect(owner.deleteForAccounts([], ['IGNORED'])).resolves.toBe(0);
+    await expect(stranger.deleteForAccounts([account.id], ['IGNORED'])).resolves.toBe(0);
+    await expect(owner.deleteForAccounts([account.id], ['IGNORED'])).resolves.toBe(1);
+    await expect(owner.deleteForAccounts([account.id])).resolves.toBe(2);
+    await expect(BankTransaction.count()).resolves.toBe(0);
+  });
 });

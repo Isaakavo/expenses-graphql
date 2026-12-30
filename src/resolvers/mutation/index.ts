@@ -31,6 +31,10 @@ export { deleteCategorySetting } from './category/delete-category-setting.js';
 export { updateCategorySetting } from './category/update-category-setting.js';
 export { updateCategoryAllocation } from './category/update-category-allocation.js'
 export { createInvestmentRecord } from './investment/create-investment-record.js'
+export { connectSimplefin } from './bank/connect-simplefin.js';
+export { updateBankImportStart } from './bank/update-bank-import-start.js';
+export { updateBankAccount } from './bank/update-bank-account.js';
+export { disconnectBank } from './bank/disconnect-bank.js';
 export { createSavingsFund } from './savings/create-savings-fund.js';
 export { updateSavingsFund } from './savings/update-savings-fund.js';
 export { archiveSavingsFund } from './savings/archive-savings-fund.js';
