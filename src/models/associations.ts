@@ -1,3 +1,7 @@
+import { BankAccount } from './bank-account.js';
+import { BankConnection } from './bank-connection.js';
+import { BankSyncRequest } from './bank-sync-request.js';
+import { BankTransaction } from './bank-transaction.js';
 import { Card } from './card.js';
 import { CardPayment } from './card-payment.js';
 import {
@@ -59,6 +63,59 @@ export const associateModels = () => {
   CardPayment.belongsTo(Card, {
     foreignKey: 'cardId',
     as: 'card',
+  });
+
+  BankConnection.hasMany(BankSyncRequest, {
+    foreignKey: 'connectionId',
+    as: 'syncRequests',
+    onDelete: 'CASCADE',
+  });
+  BankSyncRequest.belongsTo(BankConnection, {
+    foreignKey: 'connectionId',
+    as: 'connection',
+  });
+  BankConnection.hasMany(BankAccount, {
+    foreignKey: 'connectionId',
+    as: 'accounts',
+    onDelete: 'CASCADE',
+  });
+  BankAccount.belongsTo(BankConnection, {
+    foreignKey: 'connectionId',
+    as: 'connection',
+  });
+  BankAccount.belongsTo(Card, {
+    foreignKey: 'cardId',
+    as: 'card',
+    onDelete: 'SET NULL',
+  });
+  Card.hasMany(BankAccount, {
+    foreignKey: 'cardId',
+    as: 'bankAccounts',
+    onDelete: 'SET NULL',
+  });
+  BankAccount.hasMany(BankTransaction, {
+    foreignKey: 'accountId',
+    as: 'transactions',
+    onDelete: 'CASCADE',
+  });
+  BankTransaction.belongsTo(BankAccount, {
+    foreignKey: 'accountId',
+    as: 'account',
+  });
+  BankTransaction.belongsTo(Expense, {
+    foreignKey: 'expenseId',
+    as: 'expense',
+    onDelete: 'SET NULL',
+  });
+  BankTransaction.belongsTo(CardPayment, {
+    foreignKey: 'cardPaymentId',
+    as: 'cardPayment',
+    onDelete: 'SET NULL',
+  });
+  BankTransaction.belongsTo(Income, {
+    foreignKey: 'incomeId',
+    as: 'income',
+    onDelete: 'SET NULL',
   });
 
   Goal.hasMany(GoalReimbursement, {

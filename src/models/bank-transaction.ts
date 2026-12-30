@@ -1,0 +1,162 @@
+import { DataTypes, Model, Sequelize } from 'sequelize';
+
+export type BankTransactionStatus =
+  | 'TO_REVIEW'
+  | 'LINKED'
+  | 'IMPORTED'
+  | 'IGNORED'
+  | 'REMOVED'
+  | 'NEEDS_DATE';
+
+export type BankSuggestedKind =
+  | 'EXPENSE'
+  | 'CARD_PAYMENT'
+  | 'INCOME'
+  | 'REFUND'
+  | 'SAVINGS_TRANSFER'
+  | 'OTHER_INFLOW';
+
+export class BankTransaction extends Model {
+  public id!: string;
+  public userId!: string;
+  public accountId!: string;
+  public providerTransactionId!: string;
+  // BIGINT columns are returned as strings, DATEONLY as 'yyyy-MM-dd'
+  public amountCents!: string;
+  public currency!: string;
+  public description!: string;
+  public normalizedDescription!: string;
+  public postedOn!: string | null;
+  public pending!: boolean;
+  public status!: BankTransactionStatus;
+  public suggestedKind!: BankSuggestedKind | null;
+  public suggestedCategoryId!: string | null;
+  public suggestedSubcategoryId!: string | null;
+  public pairId!: string | null;
+  public expenseId!: string | null;
+  public cardPaymentId!: string | null;
+  public incomeId!: string | null;
+  public matchExpenseId!: string | null;
+  public confirmedAmountCents!: string | null;
+  public createdAt!: Date;
+  public updatedAt!: Date;
+}
+
+export const initBankTransactionModel = (sequelize: Sequelize) => {
+  BankTransaction.init(
+    {
+      id: {
+        type: DataTypes.UUID,
+        defaultValue: DataTypes.UUIDV4,
+        primaryKey: true,
+      },
+      userId: {
+        type: DataTypes.STRING(255),
+        allowNull: false,
+        field: 'user_id',
+      },
+      accountId: {
+        type: DataTypes.UUID,
+        allowNull: false,
+        field: 'account_id',
+      },
+      providerTransactionId: {
+        type: DataTypes.STRING(255),
+        allowNull: false,
+        field: 'provider_transaction_id',
+      },
+      amountCents: {
+        type: DataTypes.BIGINT,
+        allowNull: false,
+        field: 'amount_cents',
+      },
+      currency: {
+        type: DataTypes.CHAR(3),
+        allowNull: false,
+      },
+      description: {
+        type: DataTypes.TEXT,
+        allowNull: false,
+      },
+      normalizedDescription: {
+        type: DataTypes.TEXT,
+        allowNull: false,
+        field: 'normalized_description',
+      },
+      postedOn: {
+        type: DataTypes.DATEONLY,
+        allowNull: true,
+        field: 'posted_on',
+      },
+      pending: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
+      status: {
+        type: DataTypes.STRING(16),
+        allowNull: false,
+      },
+      suggestedKind: {
+        type: DataTypes.STRING(32),
+        allowNull: true,
+        field: 'suggested_kind',
+      },
+      suggestedCategoryId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'suggested_category_id',
+      },
+      suggestedSubcategoryId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'suggested_subcategory_id',
+      },
+      pairId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'pair_id',
+      },
+      expenseId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'expense_id',
+      },
+      cardPaymentId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'card_payment_id',
+      },
+      incomeId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'income_id',
+      },
+      matchExpenseId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'match_expense_id',
+      },
+      confirmedAmountCents: {
+        type: DataTypes.BIGINT,
+        allowNull: true,
+        field: 'confirmed_amount_cents',
+      },
+    },
+    {
+      sequelize,
+      tableName: 'bank_transactions',
+      underscored: true,
+      indexes: [
+        {
+          name: 'bank_transactions_account_provider_transaction_id_key',
+          unique: true,
+          fields: ['account_id', 'provider_transaction_id'],
+        },
+        { name: 'bank_transactions_user_id_status_idx', fields: ['user_id', 'status'] },
+        { name: 'bank_transactions_account_id_idx', fields: ['account_id'] },
+        { name: 'bank_transactions_pair_id_idx', fields: ['pair_id'] },
+      ],
+    }
+  );
+};
