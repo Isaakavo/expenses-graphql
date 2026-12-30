@@ -7,6 +7,9 @@ export class Category extends Model {
   public id!: string;
   public userId!: string | null;
   public name!: string;
+  public key!: string | null;
+  public icon!: string | null;
+  public archivedAt!: Date | null;
   public subCategory!: SubCategory[];
   public createdAt!: Date;
   public updatedAt!: Date;
@@ -33,8 +36,21 @@ export const initCategoryModel = (sequelize: Sequelize) => {
       },
       name: {
         type: DataTypes.STRING,
-        unique: true,
         allowNull: false,
+      },
+      key: {
+        type: DataTypes.STRING,
+        allowNull: true,
+        unique: true,
+      },
+      icon: {
+        type: DataTypes.STRING,
+        allowNull: true,
+      },
+      archivedAt: {
+        type: DataTypes.DATE,
+        allowNull: true,
+        field: 'archived_at',
       },
       createdAt: {
         type: DataTypes.DATE,
@@ -46,6 +62,10 @@ export const initCategoryModel = (sequelize: Sequelize) => {
         field: 'updated_at',
       },
     },
-    { sequelize, underscored: true }
+    {
+      sequelize,
+      underscored: true,
+      indexes: [{ name: 'categories_owner_name_unique', unique: true, fields: ['user_id', 'name'] }],
+    }
   );
 };

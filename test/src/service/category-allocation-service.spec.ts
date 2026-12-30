@@ -36,6 +36,8 @@ const category = (id: string, name: string): CategoryDTO => ({
   id,
   userId: null,
   name,
+  key: name,
+  icon: null,
   subCategories: undefined,
   createdAt: undefined,
   updatedAt: undefined,

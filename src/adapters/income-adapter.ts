@@ -1,4 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz';
+import { categoryFields } from '../utils/category-fields.js';
 import {
   Expense as GraphqlExpense,
   ForeignAmount,
@@ -82,16 +83,8 @@ export function adaptExpenses(x: Expense): GraphqlExpense {
       card: expenseWithCategory.card
         ? adaptCardDTO(expenseWithCategory.card)
         : null,
-      category: {
-        id: expenseWithCategory.sub_category.category.id,
-        name: expenseWithCategory.sub_category.category.name,
-        userId: expenseWithCategory.sub_category.category.userId,
-      },
-      subCategory: {
-        id: expenseWithCategory.sub_category.id,
-        name: expenseWithCategory.sub_category.name,
-        userId: expenseWithCategory.sub_category.userId,
-      },
+      category: categoryFields(expenseWithCategory.sub_category.category),
+      subCategory: categoryFields(expenseWithCategory.sub_category),
     };
   } catch (error) {
     logger.error(error);
@@ -128,8 +121,8 @@ export function adaptExpensesDTOInput(x: ExpenseDTO): GraphqlExpense {
       createdAt: formatInTimeZone(x?.createdAt, 'UTC', 'dd MMM yyyy'),
       updatedAt: x?.updatedAt,
       card: x?.card ?? null,
-      category: adaptCategoryDTO(x.category),
-      subCategory: adaptCategoryDTO(x.category.subCategories[0]),
+      category: categoryFields(adaptCategoryDTO(x.category)),
+      subCategory: categoryFields(adaptCategoryDTO(x.category.subCategories[0])),
     };
   } catch (error) {
     logger.error(error.message);

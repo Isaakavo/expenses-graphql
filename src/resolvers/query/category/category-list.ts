@@ -1,5 +1,6 @@
 import { QueryResolvers } from 'generated/graphql';
 import { CategoryService } from '../../../service/category-service.js';
+import { categoryFields } from '../../../utils/category-fields.js';
 
 export const categoryList: QueryResolvers['categoryList'] = async (
   _,
@@ -11,12 +12,9 @@ export const categoryList: QueryResolvers['categoryList'] = async (
   const categories = await categoryService.getCategoryList();  
 
   return categories.map((category) => ({
-    id: category.id,
-    userId: category.userId,
-    name: category.name,
+    ...categoryFields(category),
     subCategory: category?.subCategory?.map((sub) => ({
-      id: sub.id,
-      name: sub.name,
+      ...categoryFields(sub),
       createdAt: sub.createdAt,
       updatedAt: sub.updatedAt,
     })),

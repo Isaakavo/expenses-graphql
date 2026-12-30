@@ -19,6 +19,7 @@ import { initUserSettingsModel } from './user-settings.js';
 import { initIncomeModel } from './income.js';
 import { initPeriodsModel } from './periods.js';
 import { initSubCategoryModel } from './sub-category.js';
+import { initUserCategoryPreferenceModel } from './user-category-preference.js';
 import { initInvestmentRecordModel } from './investment-record.js';
 import { initInvestmentFeeRecordModel } from './investment-fee-record.js';
 
@@ -30,6 +31,7 @@ export const initModels = (sequelize: Sequelize) => {
   initIncomeModel(sequelize);
   initCategoryModel(sequelize);
   initSubCategoryModel(sequelize);
+  initUserCategoryPreferenceModel(sequelize);
   initIncomeCategoryAllocationModel(sequelize);
   initUserCategoryAllocationTemplateModel(sequelize);
   initPeriodsModel(sequelize);
