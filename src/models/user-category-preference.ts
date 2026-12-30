@@ -53,13 +53,6 @@ export const initUserCategoryPreferenceModel = (sequelize: Sequelize) => {
       sequelize,
       tableName: 'user_category_preferences',
       underscored: true,
-      validate: {
-        oneTarget(this: UserCategoryPreference) {
-          if ((this.categoryId == null) === (this.subCategoryId == null)) {
-            throw new Error('A preference targets exactly one category or sub-category');
-          }
-        },
-      },
       indexes: [
         {
           name: 'user_category_preferences_category_unique',

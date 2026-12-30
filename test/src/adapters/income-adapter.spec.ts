@@ -22,7 +22,6 @@ import {
   createdAt,
   expenseDto,
   periodDto,
-  subCategoryDto,
   updatedAt,
 } from './adapter-fixtures.js';
 
@@ -211,8 +210,8 @@ describe('adaptExpenses', () => {
         archived: false,
         creditSettings: null,
       },
-      category: { id: 'cat-1', name: 'Car', userId: null },
-      subCategory: { id: 'sub-1', name: 'Fuel', userId: 'user-1' },
+      category: { id: 'cat-1', name: 'Car', userId: null, key: null, icon: null, isSystem: false },
+      subCategory: { id: 'sub-1', name: 'Fuel', userId: 'user-1', key: null, icon: null, isSystem: false },
     });
   });
 
@@ -256,8 +255,8 @@ describe('adaptExpensesDTOInput', () => {
       createdAt: '01 Oct 2026',
       updatedAt,
       card: cardDto(),
-      category: categoryDto(),
-      subCategory: { ...subCategoryDto(), categoryId: undefined, subCategories: undefined },
+      category: { id: 'cat-1', userId: 'user-1', name: 'Food', key: null, icon: null, isSystem: false },
+      subCategory: { id: 'sub-1', userId: 'user-1', name: 'Groceries', key: null, icon: null, isSystem: false },
     });
   });
 
