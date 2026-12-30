@@ -31,20 +31,14 @@ module.exports = {
   async up(queryInterface, Sequelize) {
     const { v4: uuidv4 } = await import('uuid');
 
-    const othersCategory = await findOrCreate(queryInterface, 'categories', { name: 'OTHERS' }, { created_at: new Date(), updated_at: new Date() }, uuidv4);
-    const genericSubcat = await findOrCreate(queryInterface, 'sub_categories', { name: 'MISC', category_id: othersCategory.id }, { created_at: new Date(), updated_at: new Date() }, uuidv4);
+    const othersCategory = await findOrCreate(queryInterface, 'categories', { name: 'OTHERS' }, { key: 'OTHERS', created_at: new Date(), updated_at: new Date() }, uuidv4);
+    const genericSubcat = await findOrCreate(queryInterface, 'sub_categories', { name: 'MISC', category_id: othersCategory.id }, { key: 'MISC', created_at: new Date(), updated_at: new Date() }, uuidv4);
 
     for (const [parent, children] of Object.entries(PARENT_CHILD)) {
-      const category = await findOrCreate(queryInterface, 'categories', { name: parent }, { created_at: new Date(), updated_at: new Date() }, uuidv4);
+      const category = await findOrCreate(queryInterface, 'categories', { name: parent }, { key: parent, created_at: new Date(), updated_at: new Date() }, uuidv4);
 
       for (const child of children) {
-        const subcat = await findOrCreate(queryInterface, 'sub_categories', { name: child, category_id: category.id }, { created_at: new Date(), updated_at: new Date() }, uuidv4);
-
-        await queryInterface.sequelize.query(`
-          UPDATE expenses
-          SET sub_category_id = '${subcat.id}'
-          WHERE category = '${child}'
-        `);
+        await findOrCreate(queryInterface, 'sub_categories', { name: child, category_id: category.id }, { key: child, created_at: new Date(), updated_at: new Date() }, uuidv4);
       }
     }
 

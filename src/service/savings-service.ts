@@ -73,7 +73,7 @@ import {
 import { UserSettingsService } from './user-settings-service.js';
 
 const DEFAULT_FUND_NAME = 'Ahorros';
-const SAVINGS_SUB_CATEGORY = 'SAVINGS';
+const SAVINGS_SUB_CATEGORY_KEY = 'SAVINGS';
 const MAX_ACCRUAL_ATTEMPTS = 3;
 
 export type CreateFundInput = {
@@ -214,8 +214,8 @@ export class SavingsService {
   }
 
   async isSavingsSubCategory(subCategoryId: string): Promise<boolean> {
-    const subCategory = await SubCategory.findByPk(subCategoryId, { attributes: ['name'] });
-    return subCategory?.name === SAVINGS_SUB_CATEGORY;
+    const subCategory = await SubCategory.findByPk(subCategoryId, { attributes: ['key'] });
+    return subCategory?.key === SAVINGS_SUB_CATEGORY_KEY;
   }
 
   private async isFundEligible(link: ExpenseFundLink): Promise<boolean> {

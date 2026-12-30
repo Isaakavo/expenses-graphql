@@ -82,13 +82,25 @@ describe('adaptCategorySettings', () => {
     expect(adaptCategorySettings([setting('1', 0.1), setting('2', 0.2)])).toEqual({
       percentageTotal: 30,
       settings: [
-        { id: '1', userId: 'user-1', name: 'Category 1', categoryId: 'cat-1', percentage: 10 },
+        {
+          id: '1',
+          userId: 'user-1',
+          name: 'Category 1',
+          categoryId: 'cat-1',
+          percentage: 10,
+          key: null,
+          icon: null,
+          isSystem: false,
+        },
         {
           id: '2',
           userId: 'user-1',
           name: 'Category 2',
           categoryId: 'cat-2',
           percentage: 20,
+          key: null,
+          icon: null,
+          isSystem: false,
         },
       ],
     });

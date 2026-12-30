@@ -233,13 +233,16 @@ describe('adaptExpensesByCategoryDTO', () => {
     ]);
 
     expect(groups).toHaveLength(2);
-    expect(groups[0].category).toEqual({ id: 'cat-1', userId: 'user-1', name: 'Food' });
+    expect(groups[0].category).toEqual({ id: 'cat-1', userId: 'user-1', name: 'Food', key: null, icon: null, isSystem: false });
     expect(groups[0].total).toBe('$150.25');
     expect(groups[0].subCategories).toHaveLength(1);
     expect(groups[0].subCategories[0].subCategory).toEqual({
       id: 'sub-1',
       userId: 'user-1',
       name: 'Groceries',
+      key: null,
+      icon: null,
+      isSystem: false,
     });
     expect(groups[0].subCategories[0].total).toBe('$150.25');
     expect(groups[0].subCategories[0].expenses.map((expense) => expense.id)).toEqual([

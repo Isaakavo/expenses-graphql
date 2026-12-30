@@ -96,7 +96,7 @@ describe.skipIf(!url)('savings ledger on Postgres', () => {
     await db.sync({ force: true });
     await db.query('ALTER TABLE expenses DROP CONSTRAINT IF EXISTS expenses_period_id_fkey');
     const financial = await Category.create({ name: 'FINANCIAL', userId: null });
-    savingsSubId = (await SubCategory.create({ name: 'SAVINGS', userId: null, categoryId: financial.id })).id;
+    savingsSubId = (await SubCategory.create({ name: 'SAVINGS', key: 'SAVINGS', userId: null, categoryId: financial.id })).id;
     rentSubId = (await SubCategory.create({ name: 'RENT', userId: null, categoryId: financial.id })).id;
     await new ExchangeRateRepository().upsertMany([
       { base: USD, quote: MXN, rateDate: '2026-12-10', rate: 20, source: 'BANXICO_FIX' },

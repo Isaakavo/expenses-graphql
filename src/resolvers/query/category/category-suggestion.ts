@@ -1,5 +1,6 @@
 import { QueryResolvers } from '../../../generated/graphql.js';
 import { CategoryService } from '../../../service/category-service.js';
+import { categoryFields } from '../../../utils/category-fields.js';
 
 export const categorySuggestion: QueryResolvers['categorySuggestion'] = async (
   _,
@@ -10,7 +11,7 @@ export const categorySuggestion: QueryResolvers['categorySuggestion'] = async (
   if (!suggestion) return null;
   const { category, subCategory } = suggestion;
   return {
-    category: { id: category.id, userId: category.userId, name: category.name },
-    subCategory: { id: subCategory.id, userId: subCategory.userId, name: subCategory.name },
+    category: categoryFields(category),
+    subCategory: categoryFields(subCategory),
   };
 };

@@ -135,7 +135,10 @@ export type CardStatement = {
 
 export type Categories = {
   __typename?: 'Categories';
+  icon?: Maybe<Scalars['String']['output']>;
   id?: Maybe<Scalars['ID']['output']>;
+  isSystem: Scalars['Boolean']['output'];
+  key?: Maybe<Scalars['String']['output']>;
   name?: Maybe<Scalars['String']['output']>;
   subCategory?: Maybe<Array<SubCategory>>;
   userId?: Maybe<Scalars['ID']['output']>;
@@ -205,7 +208,11 @@ export type CategorySum = {
 
 export type CategoryType = {
   __typename?: 'CategoryType';
+  categoryId?: Maybe<Scalars['ID']['output']>;
+  icon?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
+  isSystem: Scalars['Boolean']['output'];
+  key?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   percentage?: Maybe<Scalars['Float']['output']>;
   userId?: Maybe<Scalars['ID']['output']>;
@@ -1020,7 +1027,10 @@ export enum SeriesAmountMode {
 
 export type SubCategory = {
   __typename?: 'SubCategory';
+  icon?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
+  isSystem: Scalars['Boolean']['output'];
+  key?: Maybe<Scalars['String']['output']>;
   name: Scalars['String']['output'];
   userId?: Maybe<Scalars['ID']['output']>;
 };
@@ -1529,7 +1539,10 @@ export type CardStatementResolvers<ContextType = Context, ParentType extends Res
 }>;
 
 export type CategoriesResolvers<ContextType = Context, ParentType extends ResolversParentTypes['Categories'] = ResolversParentTypes['Categories']> = ResolversObject<{
+  icon?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   id?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  isSystem?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  key?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   name?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   subCategory?: Resolver<Maybe<Array<ResolversTypes['SubCategory']>>, ParentType, ContextType>;
   userId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
@@ -1565,7 +1578,11 @@ export type CategorySumResolvers<ContextType = Context, ParentType extends Resol
 }>;
 
 export type CategoryTypeResolvers<ContextType = Context, ParentType extends ResolversParentTypes['CategoryType'] = ResolversParentTypes['CategoryType']> = ResolversObject<{
+  categoryId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  icon?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  isSystem?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  key?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   percentage?: Resolver<Maybe<ResolversTypes['Float']>, ParentType, ContextType>;
   userId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
@@ -1868,7 +1885,10 @@ export type SavingsMovementResolvers<ContextType = Context, ParentType extends R
 }>;
 
 export type SubCategoryResolvers<ContextType = Context, ParentType extends ResolversParentTypes['SubCategory'] = ResolversParentTypes['SubCategory']> = ResolversObject<{
+  icon?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  isSystem?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  key?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   userId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
 }>;

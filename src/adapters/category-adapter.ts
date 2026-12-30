@@ -1,5 +1,6 @@
 import {CategoryDTO, CategorySettingDTO, SubCategoryDTO} from '../dto';
 import {Category, CategorySettings} from '../generated/graphql.js';
+import { categoryFields } from '../utils/category-fields.js';
 
 function formatNumber(num: number): number {
   const EPSILON = 1e-8;
@@ -19,9 +20,9 @@ export const adaptCategorySettings = (categorySettingDTO: CategorySettingDTO[]):
       ) * 100
     ),
     settings: categorySettingDTO.map((setting) => ({
+      ...categoryFields(setting.category),
       id: setting.id,
       userId: setting.userId,
-      name: setting.category.name,
       categoryId: setting.categoryId,
       percentage: setting.percentage * 100,
     })),
@@ -34,6 +35,8 @@ export const adaptCategoryDTO = (category, subCategory?): CategoryDTO => {
     id: category.id,
     userId: category?.userId,
     name: category.name,
+    key: category.key ?? null,
+    icon: category.icon ?? null,
     subCategories: subCategory
       ? [adaptSubCategoryDTO(subCategory)]
       : category?.subCategories?.map(adaptSubCategoryDTO),
@@ -48,6 +51,8 @@ export const adaptSubCategoryDTO = (subCategory): SubCategoryDTO => {
     userId: subCategory.userId,
     categoryId: subCategory.categoryId,
     name: subCategory.name,
+    key: subCategory.key ?? null,
+    icon: subCategory.icon ?? null,
     createdAt: subCategory.createdAt,
     updatedAt: subCategory.updatedAt,
   };

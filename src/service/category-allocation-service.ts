@@ -1,4 +1,5 @@
 import {IncomeRepository} from '../repository/income-repository.js';
+import { categoryFields } from '../utils/category-fields.js';
 import {ExpenseRepository} from '../repository/expense-repository.js';
 import {Sequelize} from 'sequelize';
 import {adaptIncomeCategoryAllocationDTO, adaptIncomeDTO} from '../adapters/income-adapter.js';
@@ -36,8 +37,8 @@ export class CategoryAllocationService {
       return {
         id: income.id,
         category: {
-          id: income.category.id,
-          name: income.category.name,
+          ...categoryFields(income.category),
+          categoryId: income.category.id,
           percentage: income.percentage * 100,
         },
         allocated: income.amountAllocated,

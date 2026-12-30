@@ -67,8 +67,14 @@ type RecurringSeries {
 
 type CategoryType {
   id: ID!
+  # Id of the category itself; differs from id when the object is a budget setting
+  categoryId: ID
   userId: ID
   name: String!
+  # Stable identifier of a system category that the app translates; null for categories a user created
+  key: String
+  icon: String
+  isSystem: Boolean!
   percentage: Float
 }
 
@@ -76,12 +82,18 @@ type SubCategory {
   id: ID!
   userId: ID
   name: String!
+  key: String
+  icon: String
+  isSystem: Boolean!
 }
 
 type Categories {
   id: ID
   userId: ID
   name: String
+  key: String
+  icon: String
+  isSystem: Boolean!
   subCategory: [SubCategory!]
 }
 

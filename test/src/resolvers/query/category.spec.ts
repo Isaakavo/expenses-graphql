@@ -24,22 +24,34 @@ describe('categoryList query', () => {
           id: 'cat-1',
           userId: null,
           name: 'Food',
+          key: 'FOOD',
+          icon: 'restaurant',
           createdAt: timestamp,
           updatedAt: timestamp,
-          subCategory: [{ id: 'sub-1', userId: null, categoryId: 'cat-1', name: 'Groceries', createdAt: timestamp, updatedAt: timestamp }],
+          subCategory: [{ id: 'sub-1', userId: null, categoryId: 'cat-1', name: 'Groceries', key: 'GROCERIES', createdAt: timestamp, updatedAt: timestamp }],
         },
         { include: [{ model: SubCategory, as: 'subCategory' }] }
       ),
       Category.build({ id: 'cat-2', userId, name: 'Custom', createdAt: timestamp, updatedAt: timestamp }),
     ]);
 
-    const result = await execute('{ categoryList { id userId name subCategory { id userId name } } }');
+    const result = await execute(
+      '{ categoryList { id userId name key icon isSystem subCategory { id userId name key isSystem } } }'
+    );
 
     expect(CategoryService).toHaveBeenCalledWith(userId, sequelizeClient);
     expect(result.data).toEqual({
       categoryList: [
-        { id: 'cat-1', userId: null, name: 'Food', subCategory: [{ id: 'sub-1', userId: null, name: 'Groceries' }] },
-        { id: 'cat-2', userId, name: 'Custom', subCategory: null },
+        {
+          id: 'cat-1',
+          userId: null,
+          name: 'Food',
+          key: 'FOOD',
+          icon: 'restaurant',
+          isSystem: true,
+          subCategory: [{ id: 'sub-1', userId: null, name: 'Groceries', key: 'GROCERIES', isSystem: true }],
+        },
+        { id: 'cat-2', userId, name: 'Custom', key: null, icon: null, isSystem: false, subCategory: null },
       ],
     });
   });
@@ -51,7 +63,7 @@ describe('categorySuggestion query', () => {
   it('returns the suggested category and subcategory for the concept', async () => {
     vi.mocked(CategoryService.prototype.getCategorySuggestion).mockResolvedValue({
       category: { ...categoryDto, id: 'cat-1', name: 'TRANSPORTATION' },
-      subCategory: { id: 'sub-1', userId: null, categoryId: 'cat-1', name: 'RIDES', createdAt: null, updatedAt: null },
+      subCategory: { id: 'sub-1', userId: null, categoryId: 'cat-1', name: 'RIDES', key: 'RIDES', icon: null, createdAt: null, updatedAt: null },
     });
 
     const result = await execute(query, { concept: 'Uber' });
@@ -100,7 +112,9 @@ describe('categoryAllocation query', () => {
       categorySum: [
         {
           id: 'alloc-1',
-          category: { id: 'cat-1', name: 'Food', percentage: 30 },
+          category: {
+            id: 'cat-1', categoryId: 'cat-1', userId: null, name: 'Food', key: 'FOOD', icon: null, isSystem: true, percentage: 30,
+          },
           allocated: 6000,
           sum: 1234.5,
           remaining: 4765.5,

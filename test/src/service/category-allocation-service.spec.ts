@@ -36,6 +36,8 @@ const category = (id: string, name: string): CategoryDTO => ({
   id,
   userId: null,
   name,
+  key: name,
+  icon: null,
   subCategories: undefined,
   createdAt: undefined,
   updatedAt: undefined,
@@ -102,14 +104,18 @@ describe('CategoryAllocationService', () => {
     expect(result.categorySum).toEqual([
       {
         id: 'alloc-1',
-        category: { id: 'food', name: 'Category food', percentage: 30 },
+        category: {
+          id: 'food', categoryId: 'food', userId: null, name: 'Category food', key: 'Category food', icon: null, isSystem: true, percentage: 30,
+        },
         allocated: 3000,
         sum: 1200,
         remaining: 1800,
       },
       {
         id: 'alloc-2',
-        category: { id: 'fun', name: 'Category fun', percentage: 10 },
+        category: {
+          id: 'fun', categoryId: 'fun', userId: null, name: 'Category fun', key: 'Category fun', icon: null, isSystem: true, percentage: 10,
+        },
         allocated: 1000,
         sum: 0,
         remaining: 1000,

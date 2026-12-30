@@ -1,4 +1,5 @@
 import { formatInTimeZone } from 'date-fns-tz';
+import { categoryFields } from '../utils/category-fields.js';
 import { ExpensesByCategory, GoalRole, GroupedExpenses } from 'generated/graphql.js';
 import {
   ExpenseDTO,
@@ -103,13 +104,13 @@ export const adaptExpenseDTO = (expense): ExpenseDTO => {
 };
 
 interface SubCategoryGroup {
-  subCategory: { id: string; userId: string; name: string };
+  subCategory: ReturnType<typeof categoryFields>;
   expenses: ExpenseDTO[];
   total: number;
 }
 
 interface CategoryGroup {
-  category: { id: string; userId: string; name: string };
+  category: ReturnType<typeof categoryFields>;
   subCategories: Record<string, SubCategoryGroup>;
   total: number;
 }
@@ -123,7 +124,7 @@ export const adaptExpensesByCategoryDTO = (
 
     if (!acc[cat.id]) {
       acc[cat.id] = {
-        category: { id: cat.id, userId: cat.userId, name: cat.name },
+        category: categoryFields(cat),
         subCategories: {},
         total: 0,
       };
@@ -134,7 +135,7 @@ export const adaptExpensesByCategoryDTO = (
     if (subCat) {
       if (!acc[cat.id].subCategories[subCat.id]) {
         acc[cat.id].subCategories[subCat.id] = {
-          subCategory: { id: subCat.id, userId: subCat.userId, name: subCat.name },
+          subCategory: categoryFields(subCat),
           expenses: [],
           total: 0,
         };

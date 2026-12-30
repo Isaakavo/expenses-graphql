@@ -35,12 +35,16 @@ export const categoryDto: CategoryDTO = {
   id: 'cat-1',
   userId,
   name: 'Food',
+  key: null,
+  icon: null,
   subCategories: [
     {
       id: 'sub-1',
       userId,
       categoryId: 'cat-1',
       name: 'Groceries',
+      key: null,
+      icon: null,
       createdAt: timestamp,
       updatedAt: timestamp,
     },
