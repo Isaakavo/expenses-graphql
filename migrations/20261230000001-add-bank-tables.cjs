@@ -242,7 +242,7 @@ module.exports = {
       );
       await queryInterface.sequelize.query(
         `CREATE UNIQUE INDEX bank_transactions_card_payment_id_active_idx
-           ON bank_transactions (card_payment_id)
+           ON bank_transactions (card_payment_id, (amount_cents > 0))
            WHERE card_payment_id IS NOT NULL AND status <> 'IGNORED'`,
         { transaction }
       );
@@ -305,6 +305,10 @@ module.exports = {
       );
       await queryInterface.sequelize.query(
         'DROP FUNCTION IF EXISTS bank_transactions_clear_suggestion()',
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        'DROP INDEX IF EXISTS bank_transactions_card_payment_id_active_idx',
         { transaction }
       );
       await queryInterface.dropTable('bank_transactions', { transaction });

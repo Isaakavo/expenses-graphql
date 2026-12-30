@@ -1,7 +1,6 @@
 import { Op } from 'sequelize';
-import { BankConnection, BankConnectionStatus } from '../models/bank-connection.js';
-
-const LIVE_STATUSES: BankConnectionStatus[] = ['ACTIVE', 'NEEDS_ATTENTION', 'PAYMENT_REQUIRED'];
+import { BankConnection } from '../models/bank-connection.js';
+import { LIVE_BANK_CONNECTION_STATUSES } from '../utils/bank-connection.js';
 
 export type BankConnectionCreate = Pick<
   BankConnection,
@@ -41,7 +40,7 @@ export class BankConnectionRepository {
 
   async findLive(): Promise<BankConnection | null> {
     return BankConnection.findOne({
-      where: { userId: this.userId, status: { [Op.in]: LIVE_STATUSES } },
+      where: { userId: this.userId, status: { [Op.in]: [...LIVE_BANK_CONNECTION_STATUSES] } },
     });
   }
 

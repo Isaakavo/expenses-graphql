@@ -1,4 +1,5 @@
 import { DataTypes, Model, Sequelize } from 'sequelize';
+import { LIVE_BANK_CONNECTION_STATUSES } from '../utils/bank-connection.js';
 
 export type BankConnectionStatus = 'ACTIVE' | 'NEEDS_ATTENTION' | 'REVOKED' | 'PAYMENT_REQUIRED';
 
@@ -98,7 +99,7 @@ export const initBankConnectionModel = (sequelize: Sequelize) => {
           name: 'bank_connections_one_live_idx',
           unique: true,
           fields: ['user_id'],
-          where: { status: ['ACTIVE', 'NEEDS_ATTENTION', 'PAYMENT_REQUIRED'] },
+          where: { status: [...LIVE_BANK_CONNECTION_STATUSES] },
         },
       ],
     }

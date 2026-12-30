@@ -171,7 +171,7 @@ export const initBankTransactionModel = (sequelize: Sequelize) => {
         {
           name: 'bank_transactions_card_payment_id_active_idx',
           unique: true,
-          fields: ['card_payment_id'],
+          fields: ['card_payment_id', Sequelize.literal('(amount_cents > 0)')],
           where: { card_payment_id: { [Op.ne]: null }, status: { [Op.ne]: 'IGNORED' } },
         },
         {

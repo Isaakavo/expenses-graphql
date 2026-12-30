@@ -32,14 +32,14 @@ describe.skipIf(!url)('add-bank-tables migration', () => {
   const insertTransaction = async (
     accountId: string,
     providerTransactionId: string,
-    links: { expenseId?: string; cardPaymentId?: string; incomeId?: string } = {}
+    links: { expenseId?: string; cardPaymentId?: string; incomeId?: string; amountCents?: number } = {}
   ) =>
     db.query(
       `INSERT INTO bank_transactions (
           user_id, account_id, provider_transaction_id, amount_cents, currency, description,
           normalized_description, status, expense_id, card_payment_id, income_id
         ) VALUES (
-          '${userId}', '${accountId}', '${providerTransactionId}', -1250, 'USD', 'Coffee', 'coffee', 'TO_REVIEW',
+          '${userId}', '${accountId}', '${providerTransactionId}', ${links.amountCents ?? -1250}, 'USD', 'Coffee', 'coffee', 'TO_REVIEW',
           ${links.expenseId ? `'${links.expenseId}'` : 'NULL'},
           ${links.cardPaymentId ? `'${links.cardPaymentId}'` : 'NULL'},
           ${links.incomeId ? `'${links.incomeId}'` : 'NULL'}
@@ -200,6 +200,27 @@ describe.skipIf(!url)('add-bank-tables migration', () => {
     expect(await rows('SELECT expense_id FROM bank_transactions WHERE provider_transaction_id = \'txn-2\'')).toEqual([
       { expense_id: null },
     ]);
+  });
+
+  it('lets a card-payment pair share a payment and rejects a third live row', async () => {
+    await up();
+    const accountId = await insertAccount(await insertConnection(), 'acct-1');
+    const paymentId = await idOf('SELECT id FROM card_payments LIMIT 1');
+    await insertTransaction(accountId, 'txn-out', { cardPaymentId: paymentId, amountCents: -1250 });
+    await insertTransaction(accountId, 'txn-in', { cardPaymentId: paymentId, amountCents: 1250 });
+    await expect(
+      insertTransaction(accountId, 'txn-third', { cardPaymentId: paymentId, amountCents: -400 })
+    ).rejects.toThrow(/Validation error|duplicate key/);
+
+    await db.query('UPDATE bank_transactions SET status = \'IGNORED\' WHERE provider_transaction_id = \'txn-out\'');
+    await insertTransaction(accountId, 'txn-third', { cardPaymentId: paymentId, amountCents: -400 });
+    expect(
+      await rows(
+        `SELECT provider_transaction_id FROM bank_transactions
+          WHERE card_payment_id = '${paymentId}' AND status <> 'IGNORED'
+          ORDER BY provider_transaction_id`
+      )
+    ).toEqual([{ provider_transaction_id: 'txn-in' }, { provider_transaction_id: 'txn-third' }]);
   });
 
   it('clears both suggestion fields when the category or subcategory is deleted', async () => {
