@@ -4,6 +4,7 @@ import { CardCharge } from '../repository/card-repository.js';
 import { isoDay } from './iso-date.js';
 import { dayOfMonth, monthOf } from './date-utils.js';
 import { AMOUNT_SCALE, parseDecimal } from './decimal.js';
+import { lastPayDayOf, PeriodDays } from './period-utils.js';
 
 export type BalanceCard = {
   currency: CurrencyCode;
@@ -82,6 +83,28 @@ export const statementCycle = (today: string, statementDay: number, paymentDueDa
     dueOn: dayOfMonth(dueMonth, paymentDueDay),
     nextClosingOn: dayOfMonth(addMonths(closingMonth, 1), statementDay),
   };
+};
+
+export type PeriodPayment = BalancePayment & { periodId?: string | null };
+
+export type CardPeriodCents = { charged: number; paid: number; toPay: number };
+
+export const cardPeriod = (
+  currency: CurrencyCode,
+  charges: BalanceCharge[],
+  payments: PeriodPayment[],
+  period: PeriodDays
+): CardPeriodCents => {
+  const inPeriod = (day: string) => day >= period.from && day <= period.to;
+  const until = lastPayDayOf(period);
+  // A payment that names no period pays the one that ended before it, as cards are paid on the next payday.
+  const paysPeriod = ({ periodId, paidOn }: PeriodPayment) =>
+    periodId ? periodId === period.id : paidOn > period.to && paidOn <= until;
+  const charged = sum(
+    charges.filter((charge) => inPeriod(charge.day)).map((charge) => chargeInCardCurrency(charge, currency) ?? 0)
+  );
+  const paid = sum(payments.filter(paysPeriod).map((payment) => toCents(payment.amount)));
+  return { charged, paid, toPay: Math.max(0, charged - paid) };
 };
 
 const latestPayment = <P extends BalancePayment>(payments: P[]) =>

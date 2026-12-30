@@ -20,6 +20,12 @@ const BALANCES = `query Balances($today: String!) {
   }
 }`;
 
+const PERIOD_AMOUNTS = `query PeriodAmounts($today: String!, $periodId: ID) {
+  cardBalances(today: $today, periodId: $periodId) {
+    cards { period { charged paid toPay } }
+  }
+}`;
+
 useSqliteModels();
 
 type CardOverrides = Partial<
@@ -137,6 +143,36 @@ describe('cardBalances query', () => {
     const result = await execute(BALANCES, { today: '2026-12-20' });
 
     expect(result.data?.cardBalances).toMatchObject({ totals: [{ currency: 'USD', toPay: '$0.00' }] });
+  });
+
+  it('reports what was charged in a period and paid on the next payday', async () => {
+    const card = await trackedCard({ balanceSince: '2026-12-10' });
+    await spend(card.id, '2026-12-03', 300);
+    await CardPayment.create({ userId, cardId: card.id, amount: '100.00', paidOn: '2026-12-15' });
+    const [period] = await Period.findAll({ where: { userId } });
+
+    const result = await execute(PERIOD_AMOUNTS, { today: '2026-12-20', periodId: period.id });
+
+    expect(result.data?.cardBalances).toEqual({ cards: [{ period: { charged: '$300.00', paid: '$100.00', toPay: '$200.00' } }] });
+  });
+
+  it('counts a payment linked to the period whatever its date', async () => {
+    const card = await trackedCard();
+    await spend(card.id, '2026-12-03', 300);
+    const [period] = await Period.findAll({ where: { userId } });
+    await CardPayment.create({ userId, cardId: card.id, amount: '100.00', paidOn: '2027-02-10', periodId: period.id });
+
+    const result = await execute(PERIOD_AMOUNTS, { today: '2027-02-20', periodId: period.id });
+
+    expect(result.data?.cardBalances).toMatchObject({ cards: [{ period: { paid: '$100.00', toPay: '$200.00' } }] });
+  });
+
+  it('rejects a period of nobody', async () => {
+    await trackedCard();
+
+    const result = await execute(PERIOD_AMOUNTS, { today: '2026-12-20', periodId: '99999999-9999-4999-8999-999999999999' });
+
+    expect(result.errors?.[0]).toMatchObject({ extensions: { code: 'VALIDATION_ERROR', argumentName: 'periodId' } });
   });
 
   it('rejects an invalid today', async () => {

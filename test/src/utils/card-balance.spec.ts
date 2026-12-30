@@ -1,5 +1,5 @@
 import { CardPaymentMode, CurrencyCode } from '../../../src/generated/graphql.js';
-import { BalanceCard, BalanceCharge, cardBalance, statementCycle } from '../../../src/utils/card-balance.js';
+import { BalanceCard, BalanceCharge, cardBalance, cardPeriod, statementCycle } from '../../../src/utils/card-balance.js';
 
 const fortnightly: BalanceCard = {
   currency: CurrencyCode.MXN,
@@ -205,5 +205,37 @@ describe('statementCycle', () => {
     ['2027-02-15', 5, 31, { closedOn: '2027-02-05', dueOn: '2027-02-28', nextClosingOn: '2027-03-05' }],
   ])('on %s with cut-off %i and due day %i', (today, statementDay, dueDay, expected) => {
     expect(statementCycle(today, statementDay, dueDay)).toEqual(expected);
+  });
+});
+
+describe('cardPeriod', () => {
+  const period = { id: 'p1', from: '2026-12-01', to: '2026-12-14' };
+
+  it('takes the payments linked to the period, or made on the next one, from what was charged in it', () => {
+    const result = cardPeriod(
+      CurrencyCode.MXN,
+      [charge('2026-11-30', '999.00'), charge('2026-12-01', '100.00'), charge('2026-12-14', '50.00'), charge('2026-12-15', '7.00')],
+      [
+        { paidOn: '2026-12-29', amount: '30.00', periodId: 'p1' },
+        { paidOn: '2026-12-15', amount: '10.00' },
+        { paidOn: '2026-12-15', amount: '5.00', periodId: 'another' },
+        { paidOn: '2026-12-14', amount: '2.00' },
+        { paidOn: '2026-12-29', amount: '1.00' },
+      ],
+      period
+    );
+
+    expect(result).toEqual({ charged: 15000, paid: 4000, toPay: 11000 });
+  });
+
+  it('never asks for a negative amount and leaves out charges without a conversion', () => {
+    const result = cardPeriod(
+      CurrencyCode.MXN,
+      [charge('2026-12-02', '10.00'), charge('2026-12-02', '5.00', { currency: CurrencyCode.USD })],
+      [{ paidOn: '2026-12-15', amount: '25.00' }],
+      period
+    );
+
+    expect(result).toEqual({ charged: 1000, paid: 2500, toPay: 0 });
   });
 });

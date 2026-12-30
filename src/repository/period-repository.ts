@@ -8,13 +8,12 @@ import {
 import { logger } from '../logger.js';
 import { Period } from '../models/periods.js';
 import { adaptPeriodDTO } from '../adapters/period-adapter.js';
+import { periodEnd } from '../utils/period-utils.js';
 
 export type PeriodInputs = {
   date?: Date;
   id?: string;
 };
-
-export const FORTNIGHTLY_NUMBER_OF_DAYS = 13;
 
 export class PeriodRepository {
   userId: string;
@@ -70,9 +69,8 @@ export class PeriodRepository {
     options: { transaction?: Transaction } = {}
   ) {
     startDate = startOfDay(startDate);
-    const endDate = new Date(startDate);
+    const endDate = periodEnd(startDate);
     const periodType = 'FORTNIGHTLY';
-    endDate.setDate(endDate.getDate() + FORTNIGHTLY_NUMBER_OF_DAYS);
 
     const existing = await Period.findOne({
       where: {
@@ -113,8 +111,7 @@ export class PeriodRepository {
     let currentStart = chainStart;
 
     while (currentStart <= startDate) {
-      const currentEnd = new Date(currentStart);
-      currentEnd.setDate(currentEnd.getDate() + FORTNIGHTLY_NUMBER_OF_DAYS);
+      const currentEnd = periodEnd(currentStart);
 
       const overlapping = await Period.findOne({
         where: {

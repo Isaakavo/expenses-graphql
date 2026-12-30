@@ -1,7 +1,7 @@
 import { addDays, addMonths } from 'date-fns';
 import { FixedExpenseFrequency, RecurrenceScope } from '../generated/graphql.js';
-import { FORTNIGHTLY_NUMBER_OF_DAYS } from '../repository/period-repository.js';
 import { isoDay } from './iso-date.js';
+import { FORTNIGHTLY_NUMBER_OF_DAYS } from './period-utils.js';
 
 type SeriesMember = { id: string; recurrenceIndex: number | null };
 
