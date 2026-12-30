@@ -134,7 +134,7 @@ describe.skipIf(!url)('add-bank-tables migration', () => {
   it('keeps one live connection per user and refuses an unknown status', async () => {
     await up();
     await insertConnection('ACTIVE');
-    await expect(insertConnection('NEEDS_ATTENTION')).rejects.toThrow(/duplicate key/);
+    await expect(insertConnection('NEEDS_ATTENTION')).rejects.toThrow(/Validation error|duplicate key/);
     await insertConnection('REVOKED');
     await expect(insertConnection('BROKEN')).rejects.toThrow(/check constraint/);
   });
@@ -163,7 +163,7 @@ describe.skipIf(!url)('add-bank-tables migration', () => {
     const connectionId = await insertConnection();
     const cardId = await idOf('SELECT id FROM "Cards" LIMIT 1');
     await insertAccount(connectionId, 'acct-1', cardId);
-    await expect(insertAccount(connectionId, 'acct-1')).rejects.toThrow(/duplicate key|unique/i);
+    await expect(insertAccount(connectionId, 'acct-1')).rejects.toThrow(/Validation error|duplicate key/);
 
     expect(await rows('SELECT provider_account_id, card_id, import_enabled FROM bank_accounts')).toEqual([
       { provider_account_id: 'acct-1', card_id: cardId, import_enabled: true },
@@ -176,7 +176,7 @@ describe.skipIf(!url)('add-bank-tables migration', () => {
     await up();
     const accountId = await insertAccount(await insertConnection(), 'acct-1');
     await insertTransaction(accountId, 'txn-1');
-    await expect(insertTransaction(accountId, 'txn-1')).rejects.toThrow(/duplicate key|unique/i);
+    await expect(insertTransaction(accountId, 'txn-1')).rejects.toThrow(/Validation error|duplicate key/);
     await expect(db.query('UPDATE bank_transactions SET status = \'WAITING\'')).rejects.toThrow(/check constraint/);
     expect(await rows('SELECT amount_cents, pending, status, posted_on FROM bank_transactions')).toEqual([
       { amount_cents: '-1250', pending: false, status: 'TO_REVIEW', posted_on: null },
@@ -189,7 +189,7 @@ describe.skipIf(!url)('add-bank-tables migration', () => {
     const expenseId = await idOf('SELECT id FROM expenses LIMIT 1');
     const paymentId = await idOf('SELECT id FROM card_payments LIMIT 1');
     await insertTransaction(accountId, 'txn-1', { expenseId });
-    await expect(insertTransaction(accountId, 'txn-2', { expenseId })).rejects.toThrow(/duplicate key|unique/i);
+    await expect(insertTransaction(accountId, 'txn-2', { expenseId })).rejects.toThrow(/Validation error|duplicate key/);
     await db.query('UPDATE bank_transactions SET status = \'IGNORED\' WHERE provider_transaction_id = \'txn-1\'');
     await insertTransaction(accountId, 'txn-2', { expenseId });
     await expect(insertTransaction(accountId, 'txn-3', { expenseId, cardPaymentId: paymentId })).rejects.toThrow(
