@@ -9,8 +9,8 @@ describe('bankCivilDate', () => {
   it('uses the Los Angeles civil day across the UTC boundary', () => {
     expect(bankCivilDate(Date.parse('2026-12-30T07:30:00Z') / 1000)).toBe('2026-12-29');
     expect(bankCivilDate(Date.parse('2026-12-30T08:30:00Z') / 1000)).toBe('2026-12-30');
-    expect(bankCivilDate(Date.parse('2026-07-15T06:30:00Z') / 1000)).toBe('2026-07-14');
-    expect(bankCivilDate(Date.parse('2026-07-15T07:30:00Z') / 1000)).toBe('2026-07-15');
+    expect(bankCivilDate(Date.parse('2026-07-15T06:59:59Z') / 1000)).toBe('2026-07-14');
+    expect(bankCivilDate(Date.parse('2026-07-15T07:00:00Z') / 1000)).toBe('2026-07-15');
   });
 });
 

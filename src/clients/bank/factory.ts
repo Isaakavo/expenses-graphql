@@ -6,6 +6,12 @@ const registry: Record<string, () => BankProvider> = {
   simplefin: () => createSimplefinProvider(),
 };
 
+const hasOwn = (
+  Object as ObjectConstructor & {
+    hasOwn: (object: object, property: PropertyKey) => boolean;
+  }
+).hasOwn;
+
 export const configuredBankProviderId = (): string => {
   const configured = process.env.BANK_PROVIDER?.trim() ?? '';
   return configured === '' ? 'simplefin' : configured;
@@ -14,7 +20,7 @@ export const configuredBankProviderId = (): string => {
 export const getBankProvider = (
   id: string = configuredBankProviderId()
 ): BankProvider => {
-  if (!Object.prototype.hasOwnProperty.call(registry, id)) {
+  if (!hasOwn(registry, id)) {
     throw new BankProviderFailure('UNKNOWN_PROVIDER', 'Unknown bank provider');
   }
   return registry[id]();

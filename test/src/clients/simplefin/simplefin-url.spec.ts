@@ -54,6 +54,12 @@ describe('resolveRedirect', () => {
     expect(() =>
       resolveRedirect('https://bridge.simplefin.org/simplefin', 'https://example.com/steal')
     ).toThrow('SimpleFIN URL must be https on a SimpleFIN host');
+    expect(() =>
+      resolveRedirect(
+        'https://user:pass@bridge.simplefin.org/simplefin',
+        'https://example.com/steal'
+      )
+    ).toThrow('SimpleFIN URL must be https on a SimpleFIN host');
   });
 
   it('keeps credentials on a relative redirect and copies them onto an absolute same-host redirect', () => {

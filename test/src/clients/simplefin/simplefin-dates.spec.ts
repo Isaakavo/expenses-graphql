@@ -33,6 +33,12 @@ describe('civilWindows', () => {
     ]);
   });
 
+  it('counts calendar days across the autumn DST change', () => {
+    expect(civilWindows('2026-10-20', '2026-11-10')).toEqual([
+      { startOn: '2026-10-20', endOnExclusive: '2026-11-10' },
+    ]);
+  });
+
   it('includes a leap day in the civil range', () => {
     expect(civilWindows('2028-02-01', '2028-03-01')).toEqual([
       { startOn: '2028-02-01', endOnExclusive: '2028-03-01' },

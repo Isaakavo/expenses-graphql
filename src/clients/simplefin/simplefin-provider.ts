@@ -10,7 +10,7 @@ import { civilWindows } from './simplefin-dates.js';
 import { unixAtBankMidnight, bankCivilDate } from '../bank/dates.js';
 import { logger } from '../../logger.js';
 import { BankProvider } from '../bank/bank-provider.js';
-import { BankProviderFailure } from '../bank/errors.js';
+import { BankFailureCode, BankProviderFailure } from '../bank/errors.js';
 import { toBankAccountError } from '../bank/normalize-error.js';
 import {
   BankAccess,
@@ -19,27 +19,44 @@ import {
   BankFetchQuery,
 } from '../bank/types.js';
 
+const logFailure = (code: BankFailureCode, status?: number): void => {
+  logger.error(
+    status == null
+      ? `Bank provider failure ${code}`
+      : `Bank provider failure ${code} HTTP ${status}`
+  );
+};
+
 const asFailure = (error: unknown, claim: boolean): never => {
   if (error instanceof BankProviderFailure) {
+    logFailure(error.code);
     throw error;
   }
   if (error instanceof SimplefinUrlError) {
+    logFailure('INVALID_CONNECT');
     throw new BankProviderFailure('INVALID_CONNECT', 'Bank connection request is not valid');
   }
   if (error instanceof SimplefinHttpError) {
-    logger.warn(`Bank provider request failed with status ${error.status}`);
-    if (claim && error.status === 403) {
-      throw new BankProviderFailure('SETUP_TOKEN_REJECTED', 'Bank setup token was rejected');
-    }
-    if (!claim && error.status === 402) {
-      throw new BankProviderFailure('PAYMENT_REQUIRED', 'Bank payment is required');
-    }
-    if (!claim && error.status === 403) {
-      throw new BankProviderFailure('ACCESS_REVOKED', 'Bank access was revoked');
-    }
-    throw new BankProviderFailure('REQUEST_FAILED', 'Bank request failed');
+    const code: BankFailureCode =
+      claim && error.status === 403
+        ? 'SETUP_TOKEN_REJECTED'
+        : !claim && error.status === 402
+          ? 'PAYMENT_REQUIRED'
+          : !claim && error.status === 403
+            ? 'ACCESS_REVOKED'
+            : 'REQUEST_FAILED';
+    const message =
+      code === 'SETUP_TOKEN_REJECTED'
+        ? 'Bank setup token was rejected'
+        : code === 'PAYMENT_REQUIRED'
+          ? 'Bank payment is required'
+          : code === 'ACCESS_REVOKED'
+            ? 'Bank access was revoked'
+            : 'Bank request failed';
+    logFailure(code, error.status);
+    throw new BankProviderFailure(code, message);
   }
-  logger.warn('Bank provider request failed');
+  logFailure('REQUEST_FAILED');
   throw new BankProviderFailure('REQUEST_FAILED', 'Bank request failed');
 };
 

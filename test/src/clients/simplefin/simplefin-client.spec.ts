@@ -13,17 +13,12 @@ vi.mock('axios', () => ({
 import {
   claimAccessUrl,
   fetchAccounts,
-  SimplefinTransport,
 } from '../../../../src/clients/simplefin/simplefin-client.js';
-
-const token = Buffer.from('https://bridge.simplefin.org/simplefin/claim/demo').toString('base64');
-
-const transport = (
-  handlers: Partial<SimplefinTransport>
-): SimplefinTransport => ({
-  post: handlers.post ?? (async () => ({ status: 500, location: null, data: null })),
-  get: handlers.get ?? (async () => ({ status: 500, location: null, data: null })),
-});
+import {
+  accessUrl,
+  setupToken as token,
+  simplefinTransport as transport,
+} from './simplefin-stubs.js';
 
 describe('claimAccessUrl', () => {
   it('posts the claim URL and returns the access URL', async () => {
@@ -100,7 +95,6 @@ describe('claimAccessUrl', () => {
 });
 
 describe('fetchAccounts', () => {
-  const accessUrl = 'https://user:pass@bridge.simplefin.org/simplefin';
 
   it('requests pending transactions for the window', async () => {
     const get = vi.fn(async () => ({

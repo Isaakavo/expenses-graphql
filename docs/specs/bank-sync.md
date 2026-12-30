@@ -43,7 +43,7 @@ Bank of America debit and the Wells Fargo, Bank of America and Chase credit card
 - The setup token is Base64 of a claim URL. `POST` to that URL once returns the access URL, which contains credentials.
 - `GET /accounts` uses HTTP Basic Auth. `start-date` and `end-date` are Unix seconds. `end-date` is exclusive. `pending=1` and `version=2` are required. `balances-only=1` lists accounts without transactions.
 - Redirects are followed, at most 3. After every redirect the URL must still be `https` on `bridge.simplefin.org` or `beta-bridge.simplefin.org`.
-- `errlist` messages are shown only after sanitizing: strip URLs and `user:password@` credentials, collapse whitespace, keep 200 characters.
+- `errlist` messages are shown only after sanitizing: strip URLs, scheme-less Bridge hosts, `user:password@` credentials and `token@host`, collapse whitespace, keep 200 characters. The error `code` is sanitized and capped the same way.
 - `/accounts` 402 means payment required. `/accounts` 403 means the access was revoked. A claim 403 means the setup token is missing or already used.
 - A pending transaction may have `posted = 0`. The civil date uses `transacted_at` when it is present and positive, otherwise `posted` when it is positive, otherwise the inbox asks for a date.
 - Amounts are decimal strings matching `^[+-]?(\d+(\.\d*)?|\.\d+)$`. A transaction or account with any other amount is skipped. Positive means money entered the account. Matching uses cents. An absolute redirect on the same host keeps the access URL credentials.

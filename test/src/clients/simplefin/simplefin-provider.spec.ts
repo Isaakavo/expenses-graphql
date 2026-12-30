@@ -1,21 +1,17 @@
 import { BankProviderFailure } from '../../../../src/clients/bank/errors.js';
 import { BankConnectRequest } from '../../../../src/clients/bank/types.js';
-import { SimplefinTransport } from '../../../../src/clients/simplefin/simplefin-client.js';
 import {
   createSimplefinProvider,
   normalizeAccountSet,
 } from '../../../../src/clients/simplefin/simplefin-provider.js';
 import { logger } from '../../../../src/logger.js';
+import {
+  accessUrl,
+  setupToken as token,
+  simplefinTransport as transport,
+} from './simplefin-stubs.js';
 
-const token = Buffer.from('https://bridge.simplefin.org/simplefin/claim/demo').toString('base64');
-const access = { credential: 'https://user:pass@bridge.simplefin.org/simplefin' };
-
-const transport = (
-  handlers: Partial<SimplefinTransport>
-): SimplefinTransport => ({
-  post: handlers.post ?? (async () => ({ status: 500, location: null, data: null })),
-  get: handlers.get ?? (async () => ({ status: 500, location: null, data: null })),
-});
+const access = { credential: accessUrl };
 
 describe('normalizeAccountSet', () => {
   it('maps balances, civil dates and sanitized errors', () => {
@@ -234,7 +230,7 @@ describe('createSimplefinProvider', () => {
   });
 
   it('does not leak credentials when the transport rejects', async () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const errorLog = vi.spyOn(logger, 'error').mockImplementation(() => logger);
     const provider = createSimplefinProvider(
       transport({
         get: async () => {
@@ -253,7 +249,8 @@ describe('createSimplefinProvider', () => {
       expect(failure.stack ?? '').not.toContain('user:pass');
       expect('cause' in failure).toBe(false);
     }
-    expect(warn.mock.calls.flat().join(' ')).not.toContain('user:pass');
-    warn.mockRestore();
+    expect(errorLog.mock.calls.flat().join(' ')).not.toContain('user:pass');
+    expect(errorLog).toHaveBeenCalledWith('Bank provider failure REQUEST_FAILED');
+    errorLog.mockRestore();
   });
 });

@@ -34,7 +34,17 @@ export type SimplefinAccountSet = {
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null;
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const presentList = (value: unknown, label: string): unknown[] => {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new Error(`SimpleFIN ${label} is not an array`);
+  }
+  return value;
+};
 
 const asString = (value: unknown): string | null =>
   typeof value === 'string' ? value : null;
@@ -155,8 +165,8 @@ export const parseAccountSet = (value: unknown): SimplefinAccountSet => {
   if (!isRecord(value)) {
     throw new Error('SimpleFIN account set is not an object');
   }
-  const rawErrors = Array.isArray(value.errlist) ? value.errlist : [];
-  const rawAccounts = Array.isArray(value.accounts) ? value.accounts : [];
+  const rawErrors = presentList(value.errlist, 'errlist');
+  const rawAccounts = presentList(value.accounts, 'accounts');
   return {
     errors: rawErrors
       .map(parseError)

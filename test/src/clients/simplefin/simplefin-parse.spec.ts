@@ -12,6 +12,7 @@ describe('sanitizeSimplefinMessage', () => {
       )
     ).toBe('See and now');
     expect(sanitizeSimplefinMessage(`  ${'a'.repeat(220)}  `)).toHaveLength(200);
+    expect(sanitizeSimplefinMessage(`con.auth ${'x'.repeat(220)}`)).toHaveLength(200);
     expect(sanitizeSimplefinMessage('user:secret@bridge.simplefin.org failed')).toBe('failed');
     expect(sanitizeSimplefinMessage('user:ab/cd@host token@host')).toBe('');
     expect(
@@ -146,5 +147,11 @@ describe('parseAccountSet', () => {
   it('treats missing lists as empty and rejects a non-object', () => {
     expect(parseAccountSet({})).toEqual({ errors: [], accounts: [] });
     expect(() => parseAccountSet(null)).toThrow('SimpleFIN account set is not an object');
+    expect(() => parseAccountSet([])).toThrow('SimpleFIN account set is not an object');
+  });
+
+  it('rejects a present accounts or errlist that is not an array', () => {
+    expect(() => parseAccountSet({ accounts: {} })).toThrow('SimpleFIN accounts is not an array');
+    expect(() => parseAccountSet({ errlist: 'nope' })).toThrow('SimpleFIN errlist is not an array');
   });
 });
