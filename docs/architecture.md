@@ -131,15 +131,18 @@ src/
 │   │   └── savings-tools.ts    # funds, ledger, movements, transfers, reconcile
 │   └── utils.ts                # textResponse, errorResponse helpers
 ├── clients/
-│   └── banxico/
-│       ├── udi-client.ts       # External API for UDI investment values
-│       └── fx-client.ts        # Banxico FIX series SF43718 (MXN per USD), parsing and range chunking
+│   ├── banxico/
+│   │   ├── udi-client.ts       # External API for UDI investment values
+│   │   └── fx-client.ts        # Banxico FIX series SF43718 (MXN per USD), parsing and range chunking
+│   ├── bank/                   # Provider-neutral bank interface, types, dates and factory
+│   └── simplefin/              # SimpleFIN adapter: claim, redirects, account fetch, parse
 ├── scripts/
 │   └── backfill-exchange-rates.ts # pnpm rates:backfill --from YYYY-MM-DD [--to YYYY-MM-DD]
 └── utils/
     ├── resolver-wrapper.ts     # withErrorHandling HOF for resolvers
     ├── date-utils.ts           # Fortnight calculation, date helpers
     ├── decimal.ts              # BigInt fixed-point parse/round-half-up/convert for foreign amounts and rates
+    ├── secret-box.ts           # AES-256-GCM seal/open for the bank provider credential
     ├── validation-error.ts     # validationError(message, argumentName) -> VALIDATION_ERROR GraphQLError
     ├── conflict-error.ts       # conflictError(message) -> CONFLICT GraphQLError
     ├── split-expense.ts, split-installments.ts # Exact cent splits (split expenses, series totals)
