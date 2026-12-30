@@ -221,7 +221,7 @@ type CardBalance {
   availableCredit: String
   # Percentage, e.g. 42.5 for 42.5%
   usedPercentage: Float
-  # STATEMENT mode only
+  # Null without statement and payment due days
   statement: CardStatement
   # Expenses in another currency without a stored conversion, left out
   pendingRateCount: Int!
@@ -250,7 +250,7 @@ type CardBalances {
 
 type CardCreditSettings {
   paymentMode: CardPaymentMode!
-  # Day of the month; null in FORTNIGHTLY mode
+  # Day of the month; optional in FORTNIGHTLY mode
   statementDay: Int
   paymentDueDay: Int
   creditLimit: String
@@ -683,7 +683,7 @@ input CreateCardInput {
 
 input CardCreditSettingsInput {
   paymentMode: CardPaymentMode!
-  # 1 to 31, required in STATEMENT mode and refused in FORTNIGHTLY mode
+  # 1 to 31, required in STATEMENT mode; in FORTNIGHTLY mode send both days or neither
   statementDay: Int
   paymentDueDay: Int
   creditLimit: Float

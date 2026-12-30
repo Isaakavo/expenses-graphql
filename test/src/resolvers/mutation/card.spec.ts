@@ -269,6 +269,18 @@ describe('setCardCreditSettings mutation', () => {
     });
   });
 
+  it('keeps optional cut-off and due days in the fortnightly mode', async () => {
+    const card = await seedCredit();
+
+    const result = await setCredit({
+      cardId: card.id,
+      input: { paymentMode: 'FORTNIGHTLY', statementDay: 12, paymentDueDay: 2, balanceSince: '2026-12-16' },
+    });
+
+    expect(result.data?.setCardCreditSettings.creditSettings).toMatchObject({ statementDay: 12, paymentDueDay: 2 });
+    await expect(card.reload()).resolves.toMatchObject({ statementDay: 12, paymentDueDay: 2 });
+  });
+
   it('stops tracking with a null input', async () => {
     const card = await seedCredit();
     await setCredit({ cardId: card.id, input: { paymentMode: 'FORTNIGHTLY', balanceSince: '2026-12-16' } });
@@ -283,8 +295,8 @@ describe('setCardCreditSettings mutation', () => {
     ['statementDay', { paymentMode: 'STATEMENT', paymentDueDay: 5 }],
     ['statementDay', { paymentMode: 'STATEMENT', statementDay: 32, paymentDueDay: 5 }],
     ['paymentDueDay', { paymentMode: 'STATEMENT', statementDay: 10, paymentDueDay: 0 }],
-    ['statementDay', { paymentMode: 'FORTNIGHTLY', statementDay: 10 }],
-    ['paymentDueDay', { paymentMode: 'FORTNIGHTLY', paymentDueDay: 10 }],
+    ['paymentDueDay', { paymentMode: 'FORTNIGHTLY', statementDay: 10 }],
+    ['statementDay', { paymentMode: 'FORTNIGHTLY', paymentDueDay: 10 }],
     ['creditLimit', { paymentMode: 'FORTNIGHTLY', creditLimit: 0 }],
     ['creditLimit', { paymentMode: 'FORTNIGHTLY', creditLimit: 0.004 }],
     ['openingBalance', { paymentMode: 'FORTNIGHTLY', openingBalance: -1 }],

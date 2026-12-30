@@ -182,6 +182,20 @@ describe('cardBalance in the statement mode', () => {
   });
 });
 
+describe('cardBalance in the fortnightly mode with days', () => {
+  it('reports the statement dates and still asks for everything owed', () => {
+    const result = cardBalance(
+      { ...fortnightly, statementDay: 10, paymentDueDay: 30 },
+      [charge('2026-12-02', '100.00'), charge('2026-12-12', '40.00')],
+      [],
+      '2026-12-20'
+    );
+
+    expect(result.statement).toMatchObject({ closedOn: '2026-12-10', dueOn: '2026-12-30', amountDue: 10000 });
+    expect(result.toPay).toBe(14000);
+  });
+});
+
 describe('statementCycle', () => {
   it.each([
     ['2026-12-20', 10, 30, { closedOn: '2026-12-10', dueOn: '2026-12-30', nextClosingOn: '2027-01-10' }],
