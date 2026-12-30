@@ -701,6 +701,15 @@ input RecordCardPaymentInput {
   comment: String
 }
 
+input UpdateCardPaymentInput {
+  id: ID!
+  amount: Float!
+  # yyyy-MM-dd
+  paidOn: String!
+  # Omitted or null => removed
+  comment: String
+}
+
 input UpdateCardInput {
   id: ID!
   alias: String
@@ -842,6 +851,7 @@ type Mutation {
   setCardCreditSettings(cardId: ID!, input: CardCreditSettingsInput): Card!
   # Fails with CARD_NOT_TRACKED unless the card has credit settings
   recordCardPayment(input: RecordCardPaymentInput!): CardPayment!
+  updateCardPayment(input: UpdateCardPaymentInput!): CardPayment!
   deleteCardPayment(id: ID!): Boolean!
   createGoal(input: CreateGoalInput!): Goal!
   updateGoal(input: UpdateGoalInput!): Goal!

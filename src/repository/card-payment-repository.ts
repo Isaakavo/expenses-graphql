@@ -30,6 +30,11 @@ export class CardPaymentRepository {
     return CardPayment.create({ ...fields, userId: this.userId });
   }
 
+  async update(id: string, fields: Omit<CardPaymentFields, 'cardId'>): Promise<CardPayment | null> {
+    const payment = await CardPayment.findOne({ where: { id, userId: this.userId } });
+    return payment && payment.update(fields);
+  }
+
   async delete(id: string): Promise<number> {
     return CardPayment.destroy({ where: { id, userId: this.userId } });
   }
