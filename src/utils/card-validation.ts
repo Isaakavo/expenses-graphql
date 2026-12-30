@@ -1,5 +1,6 @@
-import { CardCreditSettingsInput, CardPaymentMode, CurrencyCode } from '../generated/graphql.js';
+import { CardCreditSettingsInput, CardPaymentMode, CurrencyCode, RecordCardPaymentInput } from '../generated/graphql.js';
 import { CardFields, CreditSettingsFields } from '../repository/card-repository.js';
+import { normalizeComment } from './input-validation.js';
 import { assertIsoDate } from './iso-date.js';
 import { validationError } from './validation-error.js';
 
@@ -83,10 +84,16 @@ export const toCardFields = ({ bank, alias, isDebit, isDigital, currency }: Card
   };
 };
 
-export const assertPaymentAmount = (amount: number) => {
+const assertPaymentAmount = (amount: number) => {
   const rounded = Number(amount.toFixed(2));
   if (!Number.isFinite(amount) || rounded <= 0 || rounded >= 1e10) {
     throw validationError('amount must be greater than zero', 'amount');
   }
   return rounded.toFixed(2);
 };
+
+export const paymentValues = ({ amount, paidOn, comment }: Omit<RecordCardPaymentInput, 'cardId'>) => ({
+  amount: assertPaymentAmount(amount),
+  paidOn: assertIsoDate(paidOn, 'paidOn'),
+  comment: normalizeComment(comment),
+});

@@ -1,12 +1,10 @@
-import { RecordCardPaymentInput } from '../generated/graphql.js';
+import { RecordCardPaymentInput, UpdateCardPaymentInput } from '../generated/graphql.js';
 import { logger } from '../logger.js';
 import { CardPayment } from '../models/card-payment.js';
 import { CardPaymentRepository } from '../repository/card-payment-repository.js';
-import { assertIsoDate } from '../utils/iso-date.js';
 import { CardService } from './card-service.js';
 import { cardNotTracked, cardPaymentNotFound } from '../utils/card-errors.js';
-import { assertPaymentAmount } from '../utils/card-validation.js';
-import { normalizeComment } from '../utils/input-validation.js';
+import { paymentValues } from '../utils/card-validation.js';
 
 export class CardPaymentService {
   private repository: CardPaymentRepository;
@@ -22,19 +20,23 @@ export class CardPaymentService {
     return this.repository.listForCard(cardId);
   }
 
-  async record({ cardId, amount, paidOn, comment }: RecordCardPaymentInput): Promise<CardPayment> {
-    const fields = {
-      cardId,
-      amount: assertPaymentAmount(amount),
-      paidOn: assertIsoDate(paidOn, 'paidOn'),
-      comment: normalizeComment(comment),
-    };
+  async record({ cardId, ...input }: RecordCardPaymentInput): Promise<CardPayment> {
+    const fields = { cardId, ...paymentValues(input) };
     const card = await this.cardService.get(cardId);
     if (!card.paymentMode) {
       throw cardNotTracked();
     }
     const payment = await this.repository.create(fields);
     logger.info(`Recorded payment ${payment.id} for card ${cardId}`);
+    return payment;
+  }
+
+  async update({ id, ...input }: UpdateCardPaymentInput): Promise<CardPayment> {
+    const payment = await this.repository.update(id, paymentValues(input));
+    if (!payment) {
+      throw cardPaymentNotFound();
+    }
+    logger.info(`Updated card payment ${id}`);
     return payment;
   }
 

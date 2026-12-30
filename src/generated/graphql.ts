@@ -521,6 +521,7 @@ export type Mutation = {
   unarchiveCard: Card;
   unarchiveSavingsFund: SavingsFund;
   updateCard: Card;
+  updateCardPayment: CardPayment;
   updateCategoryAllocation: CategorySetting;
   updateCategorySetting: CategorySettings;
   updateExpense: Expense;
@@ -690,6 +691,11 @@ export type MutationUnarchiveSavingsFundArgs = {
 
 export type MutationUpdateCardArgs = {
   input?: InputMaybe<UpdateCardInput>;
+};
+
+
+export type MutationUpdateCardPaymentArgs = {
+  input: UpdateCardPaymentInput;
 };
 
 
@@ -1050,6 +1056,13 @@ export type UpdateCardInput = {
   isDigital?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
+export type UpdateCardPaymentInput = {
+  amount: Scalars['Float']['input'];
+  comment?: InputMaybe<Scalars['String']['input']>;
+  id: Scalars['ID']['input'];
+  paidOn: Scalars['String']['input'];
+};
+
 export type UpdateCategoryAllocationInput = {
   id: Scalars['ID']['input'];
   incomeId: Scalars['ID']['input'];
@@ -1311,6 +1324,7 @@ export type ResolversTypes = ResolversObject<{
   TransferSavingsInput: TransferSavingsInput;
   UdiValue: ResolverTypeWrapper<UdiValue>;
   UpdateCardInput: UpdateCardInput;
+  UpdateCardPaymentInput: UpdateCardPaymentInput;
   UpdateCategoryAllocationInput: UpdateCategoryAllocationInput;
   UpdateCategorySettingInput: UpdateCategorySettingInput;
   UpdateExpenseInput: UpdateExpenseInput;
@@ -1400,6 +1414,7 @@ export type ResolversParentTypes = ResolversObject<{
   TransferSavingsInput: TransferSavingsInput;
   UdiValue: UdiValue;
   UpdateCardInput: UpdateCardInput;
+  UpdateCardPaymentInput: UpdateCardPaymentInput;
   UpdateCategoryAllocationInput: UpdateCategoryAllocationInput;
   UpdateCategorySettingInput: UpdateCategorySettingInput;
   UpdateExpenseInput: UpdateExpenseInput;
@@ -1703,6 +1718,7 @@ export type MutationResolvers<ContextType = Context, ParentType extends Resolver
   unarchiveCard?: Resolver<ResolversTypes['Card'], ParentType, ContextType, RequireFields<MutationUnarchiveCardArgs, 'id'>>;
   unarchiveSavingsFund?: Resolver<ResolversTypes['SavingsFund'], ParentType, ContextType, RequireFields<MutationUnarchiveSavingsFundArgs, 'id'>>;
   updateCard?: Resolver<ResolversTypes['Card'], ParentType, ContextType, Partial<MutationUpdateCardArgs>>;
+  updateCardPayment?: Resolver<ResolversTypes['CardPayment'], ParentType, ContextType, RequireFields<MutationUpdateCardPaymentArgs, 'input'>>;
   updateCategoryAllocation?: Resolver<ResolversTypes['CategorySetting'], ParentType, ContextType, Partial<MutationUpdateCategoryAllocationArgs>>;
   updateCategorySetting?: Resolver<ResolversTypes['CategorySettings'], ParentType, ContextType, RequireFields<MutationUpdateCategorySettingArgs, 'input'>>;
   updateExpense?: Resolver<ResolversTypes['Expense'], ParentType, ContextType, RequireFields<MutationUpdateExpenseArgs, 'input'>>;

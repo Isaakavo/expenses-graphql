@@ -8,6 +8,8 @@ vi.mock('../../../../src/logger.js', () => ({ logger: { info: vi.fn(), error: vi
 
 const RECORD =
   'mutation Record($input: RecordCardPaymentInput!) { recordCardPayment(input: $input) { id cardId amount paidOn comment } }';
+const UPDATE =
+  'mutation Update($input: UpdateCardPaymentInput!) { updateCardPayment(input: $input) { amount paidOn comment } }';
 const DELETE = 'mutation Delete($id: ID!) { deleteCardPayment(id: $id) }';
 const LIST = 'query List($cardId: ID!) { cardPayments(cardId: $cardId) { amount paidOn } }';
 
@@ -95,6 +97,43 @@ describe('cardPayments query', () => {
     const result = await execute(LIST, { cardId: card.id });
 
     expect(result.errors?.[0]).toMatchObject({ extensions: { code: 'NOT_FOUND' } });
+  });
+});
+
+describe('updateCardPayment mutation', () => {
+  it('changes the amount and date and removes an omitted comment', async () => {
+    const card = await trackedCard();
+    const created = await record({ cardId: card.id, amount: 100, paidOn: '2026-12-01', comment: 'App' });
+    const id = created.data?.recordCardPayment.id;
+
+    const result = await execute(UPDATE, { input: { id, amount: 250, paidOn: '2026-12-15' } });
+
+    expect(result.data?.updateCardPayment).toEqual({ amount: '$250.00', paidOn: '2026-12-15', comment: null });
+  });
+
+  it('rejects an invalid amount and keeps the payment', async () => {
+    const card = await trackedCard();
+    const created = await record({ cardId: card.id, amount: 100, paidOn: '2026-12-01' });
+    const id = created.data?.recordCardPayment.id;
+
+    const result = await execute(UPDATE, { input: { id, amount: 0, paidOn: '2026-12-15' } });
+
+    expect(result.errors?.[0]).toMatchObject({ extensions: { code: 'VALIDATION_ERROR', argumentName: 'amount' } });
+    await expect(CardPayment.findOne()).resolves.toMatchObject({ paidOn: '2026-12-01' });
+  });
+
+  it('does not update the payment of another user', async () => {
+    const card = await trackedCard({ userId: 'someone-else' });
+    const payment = await CardPayment.create({
+      userId: 'someone-else',
+      cardId: card.id,
+      amount: '10.00',
+      paidOn: '2026-12-01',
+    });
+
+    const result = await execute(UPDATE, { input: { id: payment.id, amount: 5, paidOn: '2026-12-02' } });
+
+    expect(result.errors?.[0]).toMatchObject({ extensions: { code: 'CARD_PAYMENT_NOT_FOUND' } });
   });
 });
 
