@@ -112,6 +112,7 @@ describe('BankConnectionService', () => {
     provider.connect.mockResolvedValue({ credential });
     provider.fetchAccounts.mockResolvedValue(accountSet());
     vi.mocked(logger.info).mockClear();
+    vi.mocked(logger.error).mockClear();
   });
 
   afterEach(() => {
@@ -259,6 +260,76 @@ describe('BankConnectionService', () => {
     });
   });
 
+  it('maps connect errlist codes the way a sync run does', async () => {
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        errors: [
+          {
+            scope: 'account',
+            code: 'act.failed',
+            message: 'Card unavailable',
+            connectionId: 'conn-1',
+            accountId: 'cc-1',
+          },
+        ],
+      })
+    );
+    const warned = await connect();
+    expect(warned.connection.status).toBe('ACTIVE');
+    expect(warned.connection.lastErrors).toBe('["Card unavailable"]');
+    expect(warned.accounts.length).toBeGreaterThan(0);
+
+    await new BankConnectionRepository('user-a').delete(warned.connection.id);
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        errors: [
+          {
+            scope: 'general',
+            code: 'gen.auth',
+            message: 'Access revoked',
+            connectionId: null,
+            accountId: null,
+          },
+        ],
+      })
+    );
+    await expect(connect()).resolves.toMatchObject({ connection: { status: 'REVOKED' } });
+
+    await new BankConnectionRepository('user-a').delete((await BankConnection.findOne())!.id);
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        errors: [
+          {
+            scope: 'general',
+            code: 'gen.api',
+            message: 'Bad request',
+            connectionId: null,
+            accountId: null,
+          },
+        ],
+      })
+    );
+    await expect(connect()).resolves.toMatchObject({
+      connection: { status: 'NEEDS_ATTENTION', lastErrors: '["Bad request"]' },
+    });
+    expect(vi.mocked(logger.error).mock.calls.flat().join(' ')).toContain('gen.api');
+    expect(vi.mocked(logger.error).mock.calls.flat().join(' ')).not.toContain(credential);
+  });
+
+  it('does not treat a store failure as a bank request failure', async () => {
+    const spy = vi
+      .spyOn(BankAccountRepository.prototype, 'create')
+      .mockRejectedValue(new Error('disk'));
+    await expect(connect()).rejects.toThrow('disk');
+    expect(vi.mocked(logger.error).mock.calls.flat().join(' ')).not.toContain(credential);
+    expect(vi.mocked(logger.error).mock.calls.flat().join(' ')).not.toContain('setup-token');
+    const stored = await BankConnection.findOne();
+    expect(stored?.status).toBe('ACTIVE');
+    expect(stored?.lastErrors).toBeNull();
+    await expect(BankAccount.count()).resolves.toBe(0);
+    spy.mockRestore();
+  });
+
   it('turns a unique live-connection race into CONFLICT', async () => {
     const spy = vi
       .spyOn(BankConnectionRepository.prototype, 'create')
@@ -315,12 +386,33 @@ describe('BankConnectionService', () => {
       codeOf(service.updateAccount({ accountId: checking.id, cardId: tracked.id, importEnabled: true }))
     ).resolves.toBe('VALIDATION_ERROR');
 
+    await connected.connection.update({
+      syncedThrough: '2026-12-20',
+      historyDeliveredFrom: '2026-12-01',
+    });
     await expect(
       service.updateAccount({ accountId: checking.id, cardId: debit.id, importEnabled: true })
     ).resolves.toMatchObject({ cardId: debit.id, importEnabled: true });
+    await expect(connected.connection.reload()).resolves.toMatchObject({
+      syncedThrough: null,
+      historyDeliveredFrom: null,
+    });
     await expect(
       service.updateAccount({ accountId: cardAccount.id, cardId: tracked.id, importEnabled: false })
     ).resolves.toMatchObject({ cardId: tracked.id, importEnabled: false });
+    await connected.connection.update({
+      syncedThrough: '2026-12-18',
+      historyDeliveredFrom: '2026-12-02',
+    });
+    await service.updateAccount({
+      accountId: cardAccount.id,
+      cardId: tracked.id,
+      importEnabled: true,
+    });
+    await expect(connected.connection.reload()).resolves.toMatchObject({
+      syncedThrough: null,
+      historyDeliveredFrom: null,
+    });
     const secondDebit = await Card.create({
       userId: 'user-a',
       bank: 'Other',
@@ -457,7 +549,14 @@ describe('BankConnectionService', () => {
       status: 'TO_REVIEW',
     });
 
-    await service.updateImportStart('2026-11-01');
+    await connected.connection.update({
+      syncedThrough: '2026-12-20',
+      historyDeliveredFrom: '2026-12-01',
+    });
+    const earlier = await service.updateImportStart('2026-11-01');
+    expect(earlier.connection.importStartDate).toBe('2026-11-01');
+    expect(earlier.connection.syncedThrough).toBeNull();
+    expect(earlier.connection.historyDeliveredFrom).toBeNull();
     await expect(review.reload()).resolves.toMatchObject({ status: 'TO_REVIEW' });
 
     const moved = await service.updateImportStart('2026-12-05');

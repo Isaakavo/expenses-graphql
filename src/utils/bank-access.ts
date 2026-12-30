@@ -1,12 +1,5 @@
 import { bankSyncUnavailable } from './bank-errors.js';
-
-export const bankSecretConfigured = (): boolean => {
-  const encoded = process.env.BANK_SECRET_KEY;
-  if (!encoded) {
-    return false;
-  }
-  return Buffer.from(encoded, 'base64').length === 32;
-};
+import { bankSecretConfigured } from './secret-box.js';
 
 export const realBankCallsAllowed = (): boolean =>
   process.env.NODE_ENV === 'production' || process.env.BANK_SYNC_ALLOW_REAL === 'true';

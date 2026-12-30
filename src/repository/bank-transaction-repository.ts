@@ -1,4 +1,4 @@
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { BankTransaction, BankTransactionStatus } from '../models/bank-transaction.js';
 
 export type BankTransactionCreate = Pick<
@@ -115,7 +115,11 @@ export class BankTransactionRepository {
     return BankTransaction.destroy({ where: { id, userId: this.userId } });
   }
 
-  async ignoreReviewBefore(accountIds: string[], before: string): Promise<number> {
+  async ignoreReviewBefore(
+    accountIds: string[],
+    before: string,
+    transaction?: Transaction
+  ): Promise<number> {
     if (accountIds.length === 0) {
       return 0;
     }
@@ -128,6 +132,7 @@ export class BankTransactionRepository {
           status: 'TO_REVIEW',
           postedOn: { [Op.lt]: before },
         },
+        transaction,
       }
     );
     return updated;
@@ -135,7 +140,8 @@ export class BankTransactionRepository {
 
   async deleteForAccounts(
     accountIds: string[],
-    statuses?: BankTransactionStatus[]
+    statuses?: BankTransactionStatus[],
+    transaction?: Transaction
   ): Promise<number> {
     if (accountIds.length === 0) {
       return 0;
@@ -146,10 +152,11 @@ export class BankTransactionRepository {
         accountId: { [Op.in]: accountIds },
         ...(statuses && { status: { [Op.in]: statuses } }),
       },
+      transaction,
     });
   }
 
-  async countForAccount(accountId: string): Promise<number> {
-    return BankTransaction.count({ where: { userId: this.userId, accountId } });
+  async countForAccount(accountId: string, transaction?: Transaction): Promise<number> {
+    return BankTransaction.count({ where: { userId: this.userId, accountId }, transaction });
   }
 }

@@ -27,6 +27,7 @@ import {
   graphqlErrorForBankFailure,
 } from '../utils/bank-errors.js';
 import { writeLastErrors } from '../utils/bank-last-errors.js';
+import { outcomeForBankErrors } from '../utils/bank-sync.js';
 import { cardNotFound, cardNotTracked } from '../utils/card-errors.js';
 import { conflictError } from '../utils/conflict-error.js';
 import { assertIsoDate } from '../utils/iso-date.js';
@@ -94,18 +95,19 @@ export class BankConnectionService {
       throw error;
     }
 
+    let fetched: BankAccountSet | null = null;
     try {
-      const fetched = await provider.fetchAccounts({ credential }, { mode: 'balances' });
-      await this.storeAccounts(connection.id, fetched);
-      const messages = fetched.errors.map((item) => item.message);
-      if (messages.length > 0) {
-        await this.connections.update(connection.id, {
-          lastErrors: writeLastErrors(messages),
-          status: 'NEEDS_ATTENTION',
-        });
-      }
+      fetched = await provider.fetchAccounts({ credential }, { mode: 'balances' });
     } catch (error) {
       await this.recordFetchFailure(connection.id, error);
+    }
+    if (fetched) {
+      try {
+        await this.storeAccounts(connection.id, fetched);
+      } catch (error) {
+        logger.error(`Bank account store failed for connection ${connection.id}`);
+        throw error;
+      }
     }
 
     logger.info(`Connected bank for user ${this.userId}`);
@@ -121,14 +123,23 @@ export class BankConnectionService {
   ): Promise<{ connection: BankConnection; accounts: BankAccount[] }> {
     const startDate = assertIsoDate(importStartDate, 'importStartDate');
     const connection = await this.requireLive();
-    if (startDate > connection.importStartDate) {
-      const accounts = await this.accounts.listForConnection(connection.id);
-      await this.transactions.ignoreReviewBefore(
-        accounts.map((account) => account.id),
-        startDate
+    const updated = await BankConnection.sequelize.transaction(async (transaction) => {
+      if (startDate > connection.importStartDate) {
+        const accounts = await this.accounts.listForConnection(connection.id, transaction);
+        await this.transactions.ignoreReviewBefore(
+          accounts.map((account) => account.id),
+          startDate,
+          transaction
+        );
+      }
+      return this.connections.update(
+        connection.id,
+        startDate < connection.importStartDate
+          ? { importStartDate: startDate, syncedThrough: null, historyDeliveredFrom: null }
+          : { importStartDate: startDate },
+        transaction
       );
-    }
-    const updated = await this.connections.update(connection.id, { importStartDate: startDate });
+    });
     return {
       connection: updated ?? connection,
       accounts: await this.accounts.listForConnection(connection.id),
@@ -149,9 +160,22 @@ export class BankConnectionService {
     if (cardId) {
       await this.assertMapping(connection.id, account, cardId);
     }
-    const updated = await this.accounts.update(account.id, {
-      cardId,
-      importEnabled: input.importEnabled,
+    const opensHistory =
+      (account.cardId == null && cardId != null) || (!account.importEnabled && input.importEnabled);
+    const updated = await BankConnection.sequelize.transaction(async (transaction) => {
+      const saved = await this.accounts.update(
+        account.id,
+        { cardId, importEnabled: input.importEnabled },
+        transaction
+      );
+      if (saved && opensHistory) {
+        await this.connections.update(
+          connection.id,
+          { syncedThrough: null, historyDeliveredFrom: null },
+          transaction
+        );
+      }
+      return saved;
     });
     if (!updated) {
       throw bankAccountNotFound();
@@ -164,31 +188,42 @@ export class BankConnectionService {
     if (!connection) {
       throw bankNotConnected();
     }
-    const accounts = await this.accounts.listForConnection(connection.id);
-    const accountIds = accounts.map((account) => account.id);
-    if (deleteUnreviewed) {
-      await this.transactions.deleteForAccounts(accountIds, [...UNREVIEWED_BANK_STATUSES]);
-    }
-    const remaining = await Promise.all(
-      accounts.map(async (account) => ({
-        account,
-        count: await this.transactions.countForAccount(account.id),
-      }))
-    );
-    await Promise.all(
-      remaining.filter((row) => row.count === 0).map((row) => this.accounts.delete(row.account.id))
-    );
-    if (remaining.every((row) => row.count === 0)) {
-      await this.connections.delete(connection.id);
-      logger.info(`Disconnected bank for user ${this.userId}`);
-      return true;
-    }
-    await this.connections.update(connection.id, {
-      credentialCiphertext: 'revoked',
-      credentialIv: 'revoked',
-      credentialAuthTag: 'revoked',
-      status: 'REVOKED',
-      syncLeaseUntil: null,
+    await BankConnection.sequelize.transaction(async (transaction) => {
+      const accounts = await this.accounts.listForConnection(connection.id, transaction);
+      const accountIds = accounts.map((account) => account.id);
+      if (deleteUnreviewed) {
+        await this.transactions.deleteForAccounts(
+          accountIds,
+          [...UNREVIEWED_BANK_STATUSES],
+          transaction
+        );
+      }
+      const remaining = await Promise.all(
+        accounts.map(async (account) => ({
+          account,
+          count: await this.transactions.countForAccount(account.id, transaction),
+        }))
+      );
+      await Promise.all(
+        remaining
+          .filter((row) => row.count === 0)
+          .map((row) => this.accounts.delete(row.account.id, transaction))
+      );
+      if (remaining.every((row) => row.count === 0)) {
+        await this.connections.delete(connection.id, transaction);
+        return;
+      }
+      await this.connections.update(
+        connection.id,
+        {
+          credentialCiphertext: 'revoked',
+          credentialIv: 'revoked',
+          credentialAuthTag: 'revoked',
+          status: 'REVOKED',
+          syncLeaseUntil: null,
+        },
+        transaction
+      );
     });
     logger.info(`Disconnected bank for user ${this.userId}`);
     return true;
@@ -213,24 +248,43 @@ export class BankConnectionService {
   }
 
   private async storeAccounts(connectionId: string, fetched: BankAccountSet): Promise<void> {
-    await Promise.all(
-      fetched.accounts
-        .filter(
-          (account) =>
-            isSupportedBankCurrency(account.currency) && bankAccountKind(account.name) !== 'savings'
-        )
-        .map((account) =>
-          this.accounts.create({
-            connectionId,
-            providerAccountId: account.id,
-            name: account.name,
-            currency: 'USD',
-            balanceCents: account.balanceCents.toString(),
-            balanceAt: new Date(unixAtBankMidnight(account.balanceOn) * 1000),
-            importEnabled: true,
-          })
-        )
-    );
+    const outcome = outcomeForBankErrors(fetched.errors);
+    if (outcome.logApiError) {
+      logger.error('Bank provider failure gen.api');
+    }
+    await BankConnection.sequelize.transaction(async (transaction) => {
+      await Promise.all(
+        fetched.accounts
+          .filter(
+            (account) =>
+              isSupportedBankCurrency(account.currency) && bankAccountKind(account.name) !== 'savings'
+          )
+          .map((account) =>
+            this.accounts.create(
+              {
+                connectionId,
+                providerAccountId: account.id,
+                name: account.name,
+                currency: 'USD',
+                balanceCents: account.balanceCents.toString(),
+                balanceAt: new Date(unixAtBankMidnight(account.balanceOn) * 1000),
+                importEnabled: true,
+              },
+              transaction
+            )
+          )
+      );
+      if (outcome.messages.length > 0) {
+        await this.connections.update(
+          connectionId,
+          {
+            lastErrors: writeLastErrors(outcome.messages),
+            ...(outcome.status && { status: outcome.status }),
+          },
+          transaction
+        );
+      }
+    });
   }
 
   private async recordFetchFailure(connectionId: string, error: unknown): Promise<void> {

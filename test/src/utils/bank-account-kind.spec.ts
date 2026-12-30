@@ -9,6 +9,10 @@ describe('bankAccountKind', () => {
     ['Debit Card', 'debit'],
     ['AMEX Savings', 'savings'],
     ['Ahorro', 'savings'],
+    ['Way2Save', 'savings'],
+    ['Freedom Unlimited', 'credit'],
+    ['Sapphire Preferred', 'credit'],
+    ['Active Cash', 'credit'],
     ['Advantage Plus', 'unknown'],
   ] as const)('classifies %s as %s', (name, kind) => {
     expect(bankAccountKind(name)).toBe(kind);

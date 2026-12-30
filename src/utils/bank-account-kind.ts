@@ -8,13 +8,16 @@ const fold = (name: string): string =>
 
 export const bankAccountKind = (name: string): BankAccountKind => {
   const folded = fold(name);
-  if (/\b(savings?|ahorro)\b/.test(folded)) {
+  if (/\b(savings?|ahorro|way2save)\b/.test(folded)) {
     return 'savings';
   }
   if (/\b(checking|chequing|debit|debito)\b/.test(folded)) {
     return 'debit';
   }
-  if (/\b(credit|visa|mastercard|amex|rewards|card)\b/.test(folded)) {
+  if (
+    /\b(credit|visa|mastercard|amex|rewards|card)\b/.test(folded) ||
+    /\b(freedom unlimited|sapphire preferred|active cash)\b/.test(folded)
+  ) {
     return 'credit';
   }
   return 'unknown';
