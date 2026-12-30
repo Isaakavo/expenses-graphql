@@ -71,6 +71,12 @@ export const adaptCardBalance = (balance: CardBalanceResult): CardBalanceDTO => 
   usedPercentage: balance.usedFraction == null ? null : Math.round(balance.usedFraction * 10000) / 100,
   statement: adaptStatement(balance.statement),
   pendingRateCount: balance.pendingRateCount,
+  period: balance.period && {
+    id: balance.period.id,
+    charged: money(balance.period.charged),
+    paid: money(balance.period.paid),
+    toPay: money(balance.period.toPay),
+  },
 });
 
 export const adaptCardBalances = (balances: CardBalanceResult[]): CardBalancesDTO => {

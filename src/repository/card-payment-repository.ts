@@ -1,7 +1,8 @@
 import { Op } from 'sequelize';
 import { CardPayment } from '../models/card-payment.js';
 
-export type CardPaymentFields = Pick<CardPayment, 'cardId' | 'amount' | 'paidOn' | 'comment'>;
+export type CardPaymentFields = Pick<CardPayment, 'cardId' | 'amount' | 'paidOn' | 'comment'> &
+  Partial<Pick<CardPayment, 'periodId'>>;
 
 export class CardPaymentRepository {
   constructor(private userId: string) {}
@@ -30,7 +31,7 @@ export class CardPaymentRepository {
     return CardPayment.create({ ...fields, userId: this.userId });
   }
 
-  async update(id: string, fields: Omit<CardPaymentFields, 'cardId'>): Promise<CardPayment | null> {
+  async update(id: string, fields: Omit<CardPaymentFields, 'cardId' | 'periodId'>): Promise<CardPayment | null> {
     const payment = await CardPayment.findOne({ where: { id, userId: this.userId } });
     return payment && payment.update(fields);
   }

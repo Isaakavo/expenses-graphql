@@ -8,6 +8,7 @@ export class CardPayment extends Model {
   public amount!: string;
   public paidOn!: string;
   public comment!: string | null;
+  public periodId!: string | null;
   public createdAt!: Date;
   public updatedAt!: Date;
 }
@@ -42,6 +43,11 @@ export const initCardPaymentModel = (sequelize: Sequelize) => {
       comment: {
         type: DataTypes.STRING(255),
         allowNull: true,
+      },
+      periodId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'period_id',
       },
     },
     {

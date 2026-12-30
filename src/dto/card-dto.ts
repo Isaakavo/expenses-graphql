@@ -43,6 +43,7 @@ export type CardBalanceDTO = {
   usedPercentage: number | null;
   statement: CardStatement | null;
   pendingRateCount: number;
+  period: { id: string; charged: string; paid: string; toPay: string } | null;
 };
 
 export type CardBalancesDTO = {

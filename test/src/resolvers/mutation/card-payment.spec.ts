@@ -1,6 +1,7 @@
 import { CardPaymentMode } from '../../../../src/generated/graphql.js';
 import { Card } from '../../../../src/models/card.js';
 import { CardPayment } from '../../../../src/models/card-payment.js';
+import { Period } from '../../../../src/models/periods.js';
 import { useSqliteModels } from '../../repository/sqlite-test-db.js';
 import { execute, userId } from '../graphql-test-server.js';
 
@@ -58,6 +59,28 @@ describe('recordCardPayment mutation', () => {
 
     expect(result.errors?.[0]).toMatchObject({ extensions: { code: 'VALIDATION_ERROR', argumentName } });
     await expect(CardPayment.count()).resolves.toBe(0);
+  });
+
+  it('links the payment to the period it pays', async () => {
+    const card = await trackedCard();
+    const period = await Period.create({
+      userId,
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-12-01T00:00:00Z'),
+      endDate: new Date('2026-12-14T00:00:00Z'),
+    });
+
+    await record({ cardId: card.id, amount: 5, paidOn: '2026-12-29', periodId: period.id });
+
+    await expect(CardPayment.findOne()).resolves.toMatchObject({ periodId: period.id, paidOn: '2026-12-29' });
+  });
+
+  it('rejects a period of nobody', async () => {
+    const card = await trackedCard();
+
+    const result = await record({ cardId: card.id, amount: 5, paidOn: '2026-12-15', periodId: '99999999-9999-4999-8999-999999999999' });
+
+    expect(result.errors?.[0]).toMatchObject({ extensions: { code: 'VALIDATION_ERROR', argumentName: 'periodId' } });
   });
 
   it('refuses a card without credit settings', async () => {
