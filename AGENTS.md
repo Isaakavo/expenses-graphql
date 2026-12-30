@@ -12,6 +12,7 @@ client is the Kotlin Multiplatform app in `Isaakavo/expenses-multiplatform`.
 | Before you… | Read |
 |---|---|
 | Change the schema, an error code, a response format, auth or the release order | the app's [`docs/INTEGRATION.md`](https://github.com/Isaakavo/expenses-multiplatform/blob/main/docs/INTEGRATION.md) |
+| Learn what the product does, or propose or plan a feature | the app's [`docs/PRODUCT.md`](https://github.com/Isaakavo/expenses-multiplatform/blob/main/docs/PRODUCT.md) (capabilities, limits, planned work) |
 | Look for where something lives, or touch models, loaders or resolvers | [`docs/architecture.md`](docs/architecture.md) |
 | Add a query, mutation, adapter, MCP tool or error | [`docs/conventions.md`](docs/conventions.md) |
 | Create a migration, touch a model, run anything against a database or back up production | [`docs/database.md`](docs/database.md) |
@@ -82,5 +83,7 @@ Reviewers report each of these as blocking.
 
 ## PRs
 
+- A PR that adds, removes or changes a capability the app exposes also updates the app's `docs/PRODUCT.md` (in the
+  app PR, or a docs PR there when no app change is needed).
 - One topic per PR, title and description in English. Changes the app needs go in a separate PR in
   `expenses-multiplatform`, linked from this one.
