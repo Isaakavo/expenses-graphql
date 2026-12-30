@@ -1,5 +1,5 @@
 import { AMOUNT_SCALE, parseDecimal } from '../../utils/decimal.js';
-import { transactionCivilDate } from './simplefin-dates.js';
+import { transactionCivilDate } from '../bank/dates.js';
 
 export type SimplefinError = {
   code: string;

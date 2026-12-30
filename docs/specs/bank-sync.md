@@ -1,8 +1,22 @@
-# Bank sync with SimpleFIN
+# Bank sync
 
-Status: design for the SimpleFIN import. No sync job, tables or GraphQL fields ship in the first PR. That PR adds this spec, secret sealing, date windows and the SimpleFIN client.
+Status: design for bank import. No sync job, tables or GraphQL fields ship in the first PR. That PR adds this spec, secret sealing, date windows, a bank provider interface and the SimpleFIN adapter.
 
-The app backend pulls US account activity from SimpleFIN Bridge when the app opens and the last successful sync is older than 24 hours, and when the user taps Sync now. Movements land in a review inbox grouped by pay period. Each one is linked to an existing expense, card payment or income only after the user confirms, or recorded with the forms that already exist. The only automatic money change is a confirmed pending expense whose posted amount differs. The access URL stays on the backend, encrypted. The app does not move money.
+The backend talks to a bank provider interface. SimpleFIN Bridge is the first adapter. Later sync, inbox and connection code depend on the shared types and `getBankProvider()`, not on SimpleFIN request details. Adding another provider means a new adapter plus a factory registration.
+
+The app backend pulls US account activity from the configured provider when the app opens and the last successful sync is older than 24 hours, and when the user taps Sync now. Movements land in a review inbox grouped by pay period. Each one is linked to an existing expense, card payment or income only after the user confirms, or recorded with the forms that already exist. The only automatic money change is a confirmed pending expense whose posted amount differs. The provider credential stays on the backend, encrypted. The app does not move money.
+
+## Provider boundary
+
+Callers outside `src/clients/simplefin/` import from `src/clients/bank/`:
+
+- Normalized accounts, transactions, errors, civil dates and signed cents.
+- `BankProvider`: `connect`, `fetchAccounts` and `planWindows`.
+- `getBankProvider()`, which returns the adapter named by `BANK_PROVIDER` (SimpleFIN when unset).
+
+Connection stays provider-specific at the edge. SimpleFIN connect takes a setup token and returns an opaque credential. A later provider can add another connect shape without changing account fetch or the inbox.
+
+SimpleFIN protocol details stay in `src/clients/simplefin/`: setup-token claim, host allowlist, redirects, `pending=1`, `version=2`, `balances-only`, 402/403 mapping and `errlist` sanitizing. The adapter maps those results onto the shared types and failure codes `PAYMENT_REQUIRED`, `ACCESS_REVOKED`, `SETUP_TOKEN_REJECTED`, `INVALID_CONNECT` and `REQUEST_FAILED`.
 
 ## Accounts in this version
 
@@ -38,18 +52,18 @@ Bank of America debit and the Wells Fargo, Bank of America and Chase credit card
 
 `user_id` is `varchar(255)`, same as `expenses` and `card_payments`. Every query is scoped by `userId`.
 
-- `bank_connections`: sealed access URL, `key_version`, `import_start_date`, status (`ACTIVE`, `NEEDS_ATTENTION`, `REVOKED`, `PAYMENT_REQUIRED`), `synced_through`, `history_delivered_from`, `last_synced_at`, sanitized `last_errors`, `sync_lease_until`.
-- `bank_sync_requests`: each `/accounts` call, with kind `DAILY`, `MANUAL` or `BACKFILL`.
-- `bank_accounts`: SimpleFIN account mapped to one debit or credit card. No savings fund mapping in this version.
-- `bank_transactions`: signed cents, currency, description, civil date, pending flag, status, suggestion, optional pair, and at most one link to an expense, card payment or income. Unique on account plus SimpleFIN transaction id.
+- `bank_connections`: sealed provider credential, `key_version`, `import_start_date`, status (`ACTIVE`, `NEEDS_ATTENTION`, `REVOKED`, `PAYMENT_REQUIRED`), `synced_through`, `history_delivered_from`, `last_synced_at`, sanitized `last_errors`, `sync_lease_until`.
+- `bank_sync_requests`: each provider account fetch, with kind `DAILY`, `MANUAL` or `BACKFILL`.
+- `bank_accounts`: provider account mapped to one debit or credit card. No savings fund mapping in this version.
+- `bank_transactions`: signed cents, currency, description, civil date, pending flag, status, suggestion, optional pair, and at most one link to an expense, card payment or income. Unique on account plus provider transaction id.
 
 ## Sync
 
 `syncBankIfStale` does nothing when the last sync is newer than 24 hours, the connection is `REVOKED` or `PAYMENT_REQUIRED`, or another sync holds the lease.
 
-The lease is a conditional update of `sync_lease_until` to 30 seconds ahead. Each SimpleFIN request renews it. One GraphQL call makes at most two `/accounts` requests and at most 20 seconds of work, then returns `moreRemaining`.
+The lease is a conditional update of `sync_lease_until` to 30 seconds ahead. Each provider request renews it. One GraphQL call makes at most two account fetches and at most 20 seconds of work, then returns `moreRemaining`.
 
-Outside `NODE_ENV=production`, real SimpleFIN calls run only when `BANK_SYNC_ALLOW_REAL=true`.
+Outside `NODE_ENV=production`, real provider calls run only when `BANK_SYNC_ALLOW_REAL=true`.
 
 Manual sync requires 30 minutes since the previous manual sync and at most 15 manual syncs that day.
 
@@ -61,6 +75,8 @@ Additive queries: `bankConnection`, `bankInbox`, `bankInboxCount`.
 
 Additive mutations: `connectSimplefin`, `updateBankImportStart`, `updateBankAccount`, `syncBankNow`, `syncBankIfStale`, `confirmBankMatch`, `confirmBankIncome`, `confirmBankRefund`, `dismissBankMatch`, `unlinkBankTransaction`, `ignoreBankTransaction`, `restoreBankTransaction`, `disconnectBank`.
 
+`connectSimplefin` is the SimpleFIN connect edge. Sync and inbox call `getBankProvider()`.
+
 `bankTransactionId` is added to `CreateExpenseInput` and `RecordCardPaymentInput`. `CreateIncomeInput` and `AddSavingsMovementInput` stay unchanged. Income confirmation goes through `confirmBankIncome`.
 
 MCP gets read-only inbox tools in the inbox PR. Confirming and syncing stay in the app.
@@ -69,4 +85,5 @@ MCP gets read-only inbox tools in the inbox PR. Confirming and syncing stay in t
 
 - This spec
 - `src/utils/secret-box.ts`: AES-256-GCM, key `BANK_SECRET_KEY`
-- `src/clients/simplefin/`: URL checks, redirects, claim, account fetch, parsing, sanitizing, civil dates and 85-day windows
+- `src/clients/bank/`: provider interface, normalized types, civil dates and factory
+- `src/clients/simplefin/`: SimpleFIN adapter, URL checks, redirects, claim, account fetch, parsing, sanitizing and 85-day windows
