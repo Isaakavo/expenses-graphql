@@ -1,57 +1,9 @@
-import { GraphQLError } from 'graphql';
-import { CurrencyCode } from '../generated/graphql.js';
+import { CardCreditSettingsInput } from '../generated/graphql.js';
 import { logger } from '../logger.js';
 import { Card } from '../models/card.js';
-import { CardFields, CardRepository } from '../repository/card-repository.js';
-import { validationError } from '../utils/validation-error.js';
-
-export const MAX_CARD_TEXT_LENGTH = 50;
-
-export type CardInput = {
-  bank: string;
-  alias?: string | null;
-  isDebit?: boolean | null;
-  isDigital?: boolean | null;
-  currency?: CurrencyCode | null;
-};
-
-const notFound = () =>
-  new GraphQLError('Card not found', {
-    extensions: { code: 'NOT_FOUND', http: { status: 404 } },
-  });
-
-const hasExpenses = () =>
-  new GraphQLError('The card has expenses, archive it instead', {
-    extensions: { code: 'CARD_HAS_EXPENSES', http: { status: 409 } },
-  });
-
-const assertLength = (value: string, argumentName: string) => {
-  if (value.length > MAX_CARD_TEXT_LENGTH) {
-    throw validationError(
-      `${argumentName} must be at most ${MAX_CARD_TEXT_LENGTH} characters`,
-      argumentName
-    );
-  }
-};
-
-const toFields = ({ bank, alias, isDebit, isDigital, currency }: CardInput): CardFields => {
-  const trimmedBank = bank.trim();
-  if (trimmedBank === '') {
-    throw validationError('bank is required', 'bank');
-  }
-  assertLength(trimmedBank, 'bank');
-  const trimmedAlias = alias?.trim();
-  if (trimmedAlias) {
-    assertLength(trimmedAlias, 'alias');
-  }
-  return {
-    bank: trimmedBank,
-    ...(alias !== undefined && { alias: trimmedAlias || null }),
-    ...(isDebit != null && { isDebit }),
-    ...(isDigital != null && { isDigital }),
-    ...(currency && { currency }),
-  };
-};
+import { CardRepository } from '../repository/card-repository.js';
+import { cardHasExpenses, cardNotCredit, cardNotFound } from '../utils/card-errors.js';
+import { CardInput, NO_CREDIT_SETTINGS, toCardFields, toCreditSettingsFields } from '../utils/card-validation.js';
 
 export class CardService {
   private cardRepository: CardRepository;
@@ -67,21 +19,21 @@ export class CardService {
   async get(id: string): Promise<Card> {
     const card = await this.cardRepository.find(id);
     if (!card) {
-      throw notFound();
+      throw cardNotFound();
     }
     return card;
   }
 
   async create(input: CardInput): Promise<Card> {
-    const card = await this.cardRepository.create(toFields(input));
+    const card = await this.cardRepository.create(toCardFields(input));
     logger.info(`Created card ${card.id}`);
     return card;
   }
 
   async update(id: string, input: CardInput): Promise<Card> {
-    const fields = toFields(input);
+    const fields = toCardFields(input);
     const card = await this.get(id);
-    return card.update(fields);
+    return card.update({ ...fields, ...(fields.isDebit && NO_CREDIT_SETTINGS) });
   }
 
   async archive(id: string): Promise<Card> {
@@ -95,13 +47,22 @@ export class CardService {
     return card.update({ archivedAt: null });
   }
 
+  async setCreditSettings(id: string, input?: CardCreditSettingsInput | null): Promise<Card> {
+    const fields = input ? toCreditSettingsFields(input) : NO_CREDIT_SETTINGS;
+    const card = await this.get(id);
+    if (input && card.isDebit) {
+      throw cardNotCredit();
+    }
+    return card.update(fields);
+  }
+
   async delete(id: string): Promise<boolean> {
     await this.cardRepository.transaction(async (transaction) => {
       if (!(await this.cardRepository.lock(id, transaction))) {
-        throw notFound();
+        throw cardNotFound();
       }
       if ((await this.cardRepository.countExpenses(id, transaction)) > 0) {
-        throw hasExpenses();
+        throw cardHasExpenses();
       }
       await this.cardRepository.delete(id, transaction);
     });

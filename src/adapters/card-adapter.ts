@@ -1,6 +1,24 @@
-import { CardDTO } from '../dto/card-dto.js';
+import { CardCreditSettingsDTO, CardDTO } from '../dto/card-dto.js';
+import { Card } from '../models/card.js';
+import { formatCurrency } from './income-adapter.js';
 
-type CardSource = Omit<CardDTO, 'archived'> & { archivedAt?: Date | null };
+type CreditColumns = Partial<
+  Pick<Card, 'paymentMode' | 'statementDay' | 'paymentDueDay' | 'creditLimit' | 'openingBalance' | 'balanceSince'>
+>;
+
+type CardSource = Omit<CardDTO, 'archived' | 'creditSettings'> & { archivedAt?: Date | null } & CreditColumns;
+
+const adaptCreditSettings = (card: CreditColumns): CardCreditSettingsDTO | null =>
+  card.paymentMode && card.balanceSince
+    ? {
+      paymentMode: card.paymentMode,
+      statementDay: card.statementDay ?? null,
+      paymentDueDay: card.paymentDueDay ?? null,
+      creditLimit: card.creditLimit == null ? null : formatCurrency(Number(card.creditLimit)),
+      openingBalance: formatCurrency(Number(card.openingBalance ?? 0)),
+      balanceSince: card.balanceSince,
+    }
+    : null;
 
 export const adaptCardDTO = (card: CardSource): CardDTO => {
   return {
@@ -12,5 +30,6 @@ export const adaptCardDTO = (card: CardSource): CardDTO => {
     isDigital: card.isDigital,
     currency: card.currency ?? null,
     archived: card.archivedAt != null,
+    creditSettings: adaptCreditSettings(card),
   };
 };

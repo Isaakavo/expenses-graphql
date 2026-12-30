@@ -153,6 +153,8 @@ src/
     ├── currency-conversion.ts  # Converts amounts with rates resolved through ExchangeRateService
     ├── iso-date.ts             # yyyy-MM-dd validation and isoDay
     ├── input-validation.ts     # Shared limits (amount, name, comment) and name/comment normalizers
+    ├── card-errors.ts           # GraphQL errors of the card services
+    ├── card-validation.ts       # Card input validators and converters
     ├── calculate-total.ts      # Sum utilities
     ├── case-converter.ts       # Snake_case ↔ camelCase (for raw SQL results)
     ├── expenses-utils.ts       # Expense-specific helpers
