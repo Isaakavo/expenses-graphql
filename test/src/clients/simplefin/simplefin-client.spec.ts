@@ -135,10 +135,13 @@ describe('fetchAccounts', () => {
   });
 
   it('uses axios when no transport is passed', async () => {
-    axiosGet.mockResolvedValue({
-      status: 200,
-      headers: { location: '' },
-      data: { errlist: [], accounts: [] },
+    axiosGet.mockImplementation(async (_url, config: { validateStatus: (status: number) => boolean }) => {
+      expect(config.validateStatus(200)).toBe(true);
+      return {
+        status: 200,
+        headers: { location: '' },
+        data: { errlist: [], accounts: [] },
+      };
     });
     await expect(fetchAccounts(accessUrl, null)).resolves.toEqual({
       errors: [],
@@ -151,15 +154,21 @@ describe('fetchAccounts', () => {
 describe('claimAccessUrl with axios', () => {
   it('reads a redirect location from axios', async () => {
     axiosPost
-      .mockResolvedValueOnce({
-        status: 302,
-        headers: { location: 'https://bridge.simplefin.org/simplefin/claim/next' },
-        data: null,
+      .mockImplementationOnce(async (_url, _body, config: { validateStatus: (status: number) => boolean }) => {
+        expect(config.validateStatus(302)).toBe(true);
+        return {
+          status: 302,
+          headers: { location: 'https://bridge.simplefin.org/simplefin/claim/next' },
+          data: null,
+        };
       })
-      .mockResolvedValueOnce({
-        status: 200,
-        headers: {},
-        data: 'https://user:pass@bridge.simplefin.org/simplefin',
+      .mockImplementationOnce(async (_url, _body, config: { validateStatus: (status: number) => boolean }) => {
+        expect(config.validateStatus(200)).toBe(true);
+        return {
+          status: 200,
+          headers: {},
+          data: 'https://user:pass@bridge.simplefin.org/simplefin',
+        };
       });
     await expect(claimAccessUrl(token)).resolves.toBe(
       'https://user:pass@bridge.simplefin.org/simplefin'
