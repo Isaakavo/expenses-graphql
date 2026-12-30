@@ -1,0 +1,72 @@
+# Bank sync with SimpleFIN
+
+Status: design for the SimpleFIN import. No sync job, tables or GraphQL fields ship in the first PR. That PR adds this spec, secret sealing, date windows and the SimpleFIN client.
+
+The app backend pulls US account activity from SimpleFIN Bridge when the app opens and the last successful sync is older than 24 hours, and when the user taps Sync now. Movements land in a review inbox grouped by pay period. Each one is linked to an existing expense, card payment or income only after the user confirms, or recorded with the forms that already exist. The only automatic money change is a confirmed pending expense whose posted amount differs. The access URL stays on the backend, encrypted. The app does not move money.
+
+## Accounts in this version
+
+Bank of America debit and the Wells Fargo, Bank of America and Chase credit cards already in the app, in USD. American Express savings stays out. No savings account is connected, and Savings does not show a bank balance.
+
+## Product rules
+
+- Linking never happens without confirmation. "Add" stays blocked while a suggestion is showing.
+- Daily sync runs only when the app calls `syncBankIfStale`. Widgets and other API calls do not start a sync.
+- The user picks the import start date and can change it. A date before the first pay period is allowed, with a warning.
+- Each imported card payment asks which pay period it pays.
+- A paycheck is shown in the inbox and waits. If that period already has an income, confirming proposes updating that amount. If not, confirming proposes creating the income. The period currency is never changed on its own.
+- A USD paycheck on an MXN period is not recorded until the user converts it with the Banxico FIX for that date, or, only when no period covers the date, creates the income in USD.
+- A card refund, after confirmation, subtracts its amount from the original expense and appends the refund amount and date to the comment.
+- A transfer to savings is ignored unless it matches a SAVINGS expense already recorded. That expense already moves the fund, so no second savings movement is created.
+- A card payment seen on both the debit account and the card is paired only when the absolute amounts match to the cent and the dates are at most 3 days apart. One side alone stays in the inbox until the other side arrives or the user records that side.
+- Dates are civil days in `America/Los_Angeles`.
+
+## SimpleFIN
+
+- At most 20 `/accounts` requests per `America/Los_Angeles` day. The Bridge expects about 24 and disables the token if the app goes far past that.
+- One `GET /accounts` returns every account. A request covers at most 90 days. Sync windows are 85 days and overlap the previous `synced_through` by 5 days.
+- The setup token is Base64 of a claim URL. `POST` to that URL once returns the access URL, which contains credentials.
+- `GET /accounts` uses HTTP Basic Auth. `start-date` and `end-date` are Unix seconds. `end-date` is exclusive. `pending=1` and `version=2` are required. `balances-only=1` lists accounts without transactions.
+- Redirects are followed, at most 3. After every redirect the URL must still be `https` on `bridge.simplefin.org` or `beta-bridge.simplefin.org`.
+- `errlist` messages are shown only after sanitizing: strip URLs and `user:password@` credentials, collapse whitespace, keep 200 characters.
+- `/accounts` 402 means payment required. `/accounts` 403 means the access was revoked. A claim 403 means the setup token is missing or already used.
+- A pending transaction may have `posted = 0`. The civil date uses `transacted_at` when it is present and positive, otherwise `posted` when it is positive, otherwise the inbox asks for a date.
+- Amounts are decimal strings. Positive means money entered the account. Matching uses cents.
+- A transaction id is unique within its account.
+
+## Data, added in the migration PR
+
+`user_id` is `varchar(255)`, same as `expenses` and `card_payments`. Every query is scoped by `userId`.
+
+- `bank_connections`: sealed access URL, `key_version`, `import_start_date`, status (`ACTIVE`, `NEEDS_ATTENTION`, `REVOKED`, `PAYMENT_REQUIRED`), `synced_through`, `history_delivered_from`, `last_synced_at`, sanitized `last_errors`, `sync_lease_until`.
+- `bank_sync_requests`: each `/accounts` call, with kind `DAILY`, `MANUAL` or `BACKFILL`.
+- `bank_accounts`: SimpleFIN account mapped to one debit or credit card. No savings fund mapping in this version.
+- `bank_transactions`: signed cents, currency, description, civil date, pending flag, status, suggestion, optional pair, and at most one link to an expense, card payment or income. Unique on account plus SimpleFIN transaction id.
+
+## Sync
+
+`syncBankIfStale` does nothing when the last sync is newer than 24 hours, the connection is `REVOKED` or `PAYMENT_REQUIRED`, or another sync holds the lease.
+
+The lease is a conditional update of `sync_lease_until` to 30 seconds ahead. Each SimpleFIN request renews it. One GraphQL call makes at most two `/accounts` requests and at most 20 seconds of work, then returns `moreRemaining`.
+
+Outside `NODE_ENV=production`, real SimpleFIN calls run only when `BANK_SYNC_ALLOW_REAL=true`.
+
+Manual sync requires 30 minutes since the previous manual sync and at most 15 manual syncs that day.
+
+A posted transaction updates the pending row with the same id, or the single pending row on that account with the same amount and normalized description in the last 7 days. A confirmed expense whose posted amount changed is updated in the same database transaction. If the new amount fails expense validation, the expense stays and the inbox row returns to review.
+
+## Later GraphQL
+
+Additive queries: `bankConnection`, `bankInbox`, `bankInboxCount`.
+
+Additive mutations: `connectSimplefin`, `updateBankImportStart`, `updateBankAccount`, `syncBankNow`, `syncBankIfStale`, `confirmBankMatch`, `confirmBankIncome`, `confirmBankRefund`, `dismissBankMatch`, `unlinkBankTransaction`, `ignoreBankTransaction`, `restoreBankTransaction`, `disconnectBank`.
+
+`bankTransactionId` is added to `CreateExpenseInput` and `RecordCardPaymentInput`. `CreateIncomeInput` and `AddSavingsMovementInput` stay unchanged. Income confirmation goes through `confirmBankIncome`.
+
+MCP gets read-only inbox tools in the inbox PR. Confirming and syncing stay in the app.
+
+## First PR
+
+- This spec
+- `src/utils/secret-box.ts`: AES-256-GCM, key `BANK_SECRET_KEY`
+- `src/clients/simplefin/`: URL checks, redirects, claim, account fetch, parsing, sanitizing, civil dates and 85-day windows
