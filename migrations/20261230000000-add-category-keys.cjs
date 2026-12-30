@@ -88,7 +88,7 @@ const dropLegacy = `
   ${OBSOLETE_BACKUPS.map((table) => `DROP TABLE IF EXISTS ${table};`).join('\n  ')}
 `;
 
-// The legacy column held the sub-category name before sub_category_id existed, so that name is its best rebuild
+// The dropped values can't come back; the sub-category name only approximates them
 const restoreLegacyColumn = `
   ALTER TABLE expenses ADD COLUMN category varchar(255);
   UPDATE expenses e SET category = sc.name FROM sub_categories sc WHERE sc.id = e.sub_category_id;
