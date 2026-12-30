@@ -47,8 +47,8 @@ const AMOUNT_PATTERN = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
 export const sanitizeSimplefinMessage = (message: string): string =>
   message
     .replace(/https?:\/\/\S+/gi, '')
-    .replace(/\b(?:www\.)?(?:bridge|beta-bridge)\.simplefin\.org\S*/gi, '')
     .replace(/\S+@\S+/g, '')
+    .replace(/\b(?:www\.)?(?:bridge|beta-bridge)\.simplefin\.org\S*/gi, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 200);
