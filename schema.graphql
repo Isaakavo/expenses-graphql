@@ -915,6 +915,8 @@ type Mutation {
   # A credit account maps only to a credit card with credit settings; otherwise CARD_NOT_TRACKED
   updateBankAccount(input: UpdateBankAccountInput!): BankAccount!
   disconnectBank(deleteUnreviewed: Boolean!): Boolean!
+  # At most two account fetches and 20 seconds. moreRemaining means the app should call again
+  syncBankNow: BankSyncResult!
 }
 
 enum BankConnectionStatus {
@@ -950,4 +952,9 @@ input UpdateBankAccountInput {
   accountId: ID!
   cardId: ID
   importEnabled: Boolean!
+}
+
+type BankSyncResult {
+  connection: BankConnection!
+  moreRemaining: Boolean!
 }

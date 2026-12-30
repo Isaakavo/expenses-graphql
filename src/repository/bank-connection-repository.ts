@@ -78,6 +78,35 @@ export class BankConnectionRepository {
     return connection && connection.update(fields, { transaction });
   }
 
+  async tryAcquireLease(id: string, until: Date, now: Date): Promise<boolean> {
+    const [updated] = await BankConnection.update(
+      { syncLeaseUntil: until },
+      {
+        where: {
+          id,
+          userId: this.userId,
+          [Op.or]: [{ syncLeaseUntil: null }, { syncLeaseUntil: { [Op.lt]: now } }],
+        },
+      }
+    );
+    return updated === 1;
+  }
+
+  async renewLease(id: string, until: Date): Promise<boolean> {
+    const [updated] = await BankConnection.update(
+      { syncLeaseUntil: until },
+      { where: { id, userId: this.userId } }
+    );
+    return updated === 1;
+  }
+
+  async clearLease(id: string): Promise<void> {
+    await BankConnection.update(
+      { syncLeaseUntil: null },
+      { where: { id, userId: this.userId } }
+    );
+  }
+
   async delete(id: string, transaction?: Transaction): Promise<number> {
     return BankConnection.destroy({ where: { id, userId: this.userId }, transaction });
   }

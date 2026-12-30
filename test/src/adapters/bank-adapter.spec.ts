@@ -1,4 +1,8 @@
-import { adaptBankAccount, adaptBankConnection } from '../../../src/adapters/bank-adapter.js';
+import {
+  adaptBankAccount,
+  adaptBankConnection,
+  adaptBankSyncResult,
+} from '../../../src/adapters/bank-adapter.js';
 import { unixAtBankMidnight } from '../../../src/clients/bank/dates.js';
 import { BankAccount } from '../../../src/models/bank-account.js';
 import { BankConnection } from '../../../src/models/bank-connection.js';
@@ -55,6 +59,21 @@ describe('bank adapter', () => {
       lastSyncedAt: null,
       lastErrors: ['sign in again'],
       accounts: [adaptBankAccount(account())],
+    });
+  });
+
+  it('wraps the connection in a sync result', () => {
+    const connection = {
+      status: 'ACTIVE',
+      importStartDate: '2026-12-01',
+      syncedThrough: '2026-12-31',
+      historyDeliveredFrom: null,
+      lastSyncedAt: null,
+      lastErrors: null,
+    } as BankConnection;
+    expect(adaptBankSyncResult(connection, [account()], true)).toEqual({
+      connection: adaptBankConnection(connection, [account()]),
+      moreRemaining: true,
     });
   });
 });

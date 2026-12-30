@@ -2,6 +2,7 @@ import {
   BankAccount as GraphqlBankAccount,
   BankConnection as GraphqlBankConnection,
   BankConnectionStatus,
+  BankSyncResult,
   CurrencyCode,
 } from '../generated/graphql.js';
 import { bankCivilDate } from '../clients/bank/dates.js';
@@ -41,4 +42,13 @@ export const adaptBankConnection = (
   lastSyncedAt: connection.lastSyncedAt,
   lastErrors: readLastErrors(connection.lastErrors),
   accounts: accounts.map(adaptBankAccount),
+});
+
+export const adaptBankSyncResult = (
+  connection: BankConnection,
+  accounts: BankAccount[],
+  moreRemaining: boolean
+): BankSyncResult => ({
+  connection: adaptBankConnection(connection, accounts),
+  moreRemaining,
 });

@@ -56,4 +56,25 @@ describe('BankConnectionRepository', () => {
     await expect(owner.delete(created.id)).resolves.toBe(1);
     await expect(BankConnection.count()).resolves.toBe(0);
   });
+
+  it('acquires, renews and clears a lease only for the owner', async () => {
+    const created = await owner.create(sealed);
+    const now = new Date('2026-12-30T20:00:00Z');
+    const until = new Date('2026-12-30T20:00:30Z');
+
+    await expect(stranger.tryAcquireLease(created.id, until, now)).resolves.toBe(false);
+    await expect(owner.tryAcquireLease(created.id, until, now)).resolves.toBe(true);
+    await expect(owner.tryAcquireLease(created.id, until, now)).resolves.toBe(false);
+    await expect(
+      owner.tryAcquireLease(created.id, new Date('2026-12-30T20:01:00Z'), new Date('2026-12-30T20:00:31Z'))
+    ).resolves.toBe(true);
+    await expect(stranger.renewLease(created.id, until)).resolves.toBe(false);
+    await expect(owner.renewLease(created.id, new Date('2026-12-30T20:01:30Z'))).resolves.toBe(true);
+    await stranger.clearLease(created.id);
+    await expect(owner.find(created.id)).resolves.toMatchObject({
+      syncLeaseUntil: new Date('2026-12-30T20:01:30Z'),
+    });
+    await owner.clearLease(created.id);
+    await expect(owner.find(created.id)).resolves.toMatchObject({ syncLeaseUntil: null });
+  });
 });

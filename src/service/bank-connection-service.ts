@@ -11,6 +11,7 @@ import { BankConnection } from '../models/bank-connection.js';
 import { Card } from '../models/card.js';
 import { BankAccountRepository } from '../repository/bank-account-repository.js';
 import { BankConnectionRepository } from '../repository/bank-connection-repository.js';
+import { BankSyncRequestRepository } from '../repository/bank-sync-request-repository.js';
 import { BankTransactionRepository } from '../repository/bank-transaction-repository.js';
 import { CardRepository } from '../repository/card-repository.js';
 import { assertBankConnectAvailable } from '../utils/bank-access.js';
@@ -27,7 +28,7 @@ import {
   graphqlErrorForBankFailure,
 } from '../utils/bank-errors.js';
 import { writeLastErrors } from '../utils/bank-last-errors.js';
-import { outcomeForBankErrors } from '../utils/bank-sync.js';
+import { httpStatusForBankFailure, outcomeForBankErrors } from '../utils/bank-sync.js';
 import { cardNotFound, cardNotTracked } from '../utils/card-errors.js';
 import { conflictError } from '../utils/conflict-error.js';
 import { assertIsoDate } from '../utils/iso-date.js';
@@ -38,12 +39,14 @@ export class BankConnectionService {
   private connections: BankConnectionRepository;
   private accounts: BankAccountRepository;
   private transactions: BankTransactionRepository;
+  private requests: BankSyncRequestRepository;
   private cards: CardRepository;
 
   constructor(private userId: string) {
     this.connections = new BankConnectionRepository(userId);
     this.accounts = new BankAccountRepository(userId);
     this.transactions = new BankTransactionRepository(userId);
+    this.requests = new BankSyncRequestRepository(userId);
     this.cards = new CardRepository(userId);
   }
 
@@ -95,10 +98,20 @@ export class BankConnectionService {
       throw error;
     }
 
+    const recorded = await this.requests.create({
+      connectionId: connection.id,
+      kind: 'BACKFILL',
+    });
     let fetched: BankAccountSet | null = null;
     try {
       fetched = await provider.fetchAccounts({ credential }, { mode: 'balances' });
+      await this.requests.updateHttpStatus(recorded.id, 200);
     } catch (error) {
+      const failure = error instanceof BankProviderFailure ? error : null;
+      await this.requests.updateHttpStatus(
+        recorded.id,
+        failure ? httpStatusForBankFailure(failure.code) : null
+      );
       await this.recordFetchFailure(connection.id, error);
     }
     if (fetched) {

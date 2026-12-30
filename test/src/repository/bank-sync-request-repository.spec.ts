@@ -46,6 +46,8 @@ describe('BankSyncRequestRepository', () => {
     await expect(owner.countKindSince('DAILY', earlier)).resolves.toBe(0);
     await expect(stranger.listSince(earlier)).resolves.toEqual([]);
     await expect(stranger.countKindSince('MANUAL', earlier)).resolves.toBe(0);
+    await expect(owner.countSince(earlier)).resolves.toBe(2);
+    await expect(stranger.countSince(earlier)).resolves.toBe(0);
   });
 
   it('returns the latest request of a kind and updates the status for the owner', async () => {

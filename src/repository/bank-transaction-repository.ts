@@ -103,6 +103,26 @@ export class BankTransactionRepository {
     });
   }
 
+  async listPendingReviewInWindow(
+    accountId: string,
+    startOn: string,
+    endOnExclusive: string
+  ): Promise<BankTransaction[]> {
+    return BankTransaction.findAll({
+      where: {
+        userId: this.userId,
+        accountId,
+        pending: true,
+        status: 'TO_REVIEW',
+        postedOn: { [Op.gte]: startOn, [Op.lt]: endOnExclusive },
+      },
+      order: [
+        ['postedOn', 'ASC'],
+        ['createdAt', 'ASC'],
+      ],
+    });
+  }
+
   async create(fields: BankTransactionCreate): Promise<BankTransaction> {
     return BankTransaction.create({ ...fields, userId: this.userId });
   }

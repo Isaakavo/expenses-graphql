@@ -4,6 +4,8 @@ import {
   bankNeedsAttention,
   bankNotConnected,
   bankPaymentRequired,
+  bankSyncInProgress,
+  bankSyncRateLimited,
   bankSyncUnavailable,
   graphqlErrorForBankFailure,
   setupTokenRejected,
@@ -18,6 +20,8 @@ describe('bank errors', () => {
     expect(bankPaymentRequired().extensions.code).toBe('BANK_PAYMENT_REQUIRED');
     expect(bankConnectionRevoked().extensions.code).toBe('BANK_CONNECTION_REVOKED');
     expect(bankNeedsAttention().extensions.code).toBe('BANK_NEEDS_ATTENTION');
+    expect(bankSyncInProgress().extensions.code).toBe('BANK_SYNC_IN_PROGRESS');
+    expect(bankSyncRateLimited().extensions.code).toBe('BANK_SYNC_RATE_LIMITED');
   });
 
   it.each([

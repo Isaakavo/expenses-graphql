@@ -1,5 +1,8 @@
 import {
   bankCivilDate,
+  bankDayStart,
+  bankToday,
+  bankTomorrow,
   syncRangeStart,
   transactionCivilDate,
   unixAtBankMidnight,
@@ -33,6 +36,15 @@ describe('syncRangeStart', () => {
   it('overlaps five days and never starts before the import date', () => {
     expect(syncRangeStart('2026-01-01', '2026-01-20')).toBe('2026-01-15');
     expect(syncRangeStart('2026-01-18', '2026-01-20')).toBe('2026-01-18');
+  });
+});
+
+describe('bankToday', () => {
+  it('uses the Los Angeles civil day and the next exclusive end', () => {
+    const lateUtc = new Date('2026-12-30T07:30:00Z');
+    expect(bankToday(lateUtc)).toBe('2026-12-29');
+    expect(bankTomorrow(lateUtc)).toBe('2026-12-30');
+    expect(bankDayStart(lateUtc).toISOString()).toBe('2026-12-29T08:00:00.000Z');
   });
 });
 
