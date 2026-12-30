@@ -1,5 +1,5 @@
 import {ExpenseDTO, ExpenseWithCategoryAllocationDTO, ExpenseWithCategoryRaw, ForeignColumns, GroupedExpensesDTO, RecurrencePositionDTO,} from '../dto';
-import {FindOptions, Op, QueryTypes, Sequelize, Transaction} from 'sequelize';
+import {col, FindOptions, fn, Op, QueryTypes, Sequelize, Transaction, where} from 'sequelize';
 import {
   adaptExpenseWithCategoryAllocationDTO,
   adaptGroupedExpensesDTO,
@@ -11,12 +11,15 @@ import {ExpenseInput} from '../service/expenses-service.js';
 import {toCamelCaseDeep} from '../utils/case-converter.js';
 import {logger} from '../logger.js';
 import {excludeGoalSpending} from '../utils/expenses-utils.js';
+import {conceptLikePattern, normalizeConcept} from '../utils/concept-match.js';
 
 export type ExpenseWrite = Omit<ExpenseInput, 'foreignAmount'> &
   Partial<ForeignColumns> & {
     recurrenceId?: string;
     recurrenceIndex?: number;
   };
+
+const CONCEPT_CANDIDATE_LIMIT = 50;
 
 export class ExpenseRepository {
   userId: string;
@@ -404,6 +407,22 @@ export class ExpenseRepository {
         type: QueryTypes.SELECT,
       }
     );
+  }
+
+  async getLatestExpenseWithConcept(concept: string): Promise<ExpenseDTO | null> {
+    const normalized = normalizeConcept(concept);
+    if (!normalized) return null;
+    const candidates = await Expense.findAll({
+      where: {
+        userId: this.userId,
+        [Op.and]: [where(fn('lower', fn('trim', col('concept'))), { [Op.like]: conceptLikePattern(normalized) })],
+      },
+      include: this.relations(),
+      order: [['createdAt', 'DESC']],
+      limit: CONCEPT_CANDIDATE_LIMIT,
+    });
+    const latest = candidates.find((expense) => normalizeConcept(expense.concept) === normalized);
+    return latest ? adaptSingleRawExpenseDTO(latest) : null;
   }
 
   private relations() {

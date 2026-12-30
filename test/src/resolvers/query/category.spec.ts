@@ -45,6 +45,33 @@ describe('categoryList query', () => {
   });
 });
 
+describe('categorySuggestion query', () => {
+  const query = 'query Suggestion($concept: String!) { categorySuggestion(concept: $concept) { category { id name } subCategory { id name } } }';
+
+  it('returns the suggested category and subcategory for the concept', async () => {
+    vi.mocked(CategoryService.prototype.getCategorySuggestion).mockResolvedValue({
+      category: { ...categoryDto, id: 'cat-1', name: 'TRANSPORTATION' },
+      subCategory: { id: 'sub-1', userId: null, categoryId: 'cat-1', name: 'RIDES', createdAt: null, updatedAt: null },
+    });
+
+    const result = await execute(query, { concept: 'Uber' });
+
+    expect(CategoryService).toHaveBeenCalledWith(userId, sequelizeClient);
+    expect(CategoryService.prototype.getCategorySuggestion).toHaveBeenCalledWith('Uber');
+    expect(result.data).toEqual({
+      categorySuggestion: { category: { id: 'cat-1', name: 'TRANSPORTATION' }, subCategory: { id: 'sub-1', name: 'RIDES' } },
+    });
+  });
+
+  it('returns null when there is nothing to suggest', async () => {
+    vi.mocked(CategoryService.prototype.getCategorySuggestion).mockResolvedValue(null);
+
+    const result = await execute(query, { concept: 'Nuevo' });
+
+    expect(result.data).toEqual({ categorySuggestion: null });
+  });
+});
+
 describe('categorySettings query', () => {
   it('returns the settings as percentages with their total', async () => {
     vi.mocked(CategorySettingsService.prototype.getCategorySettings).mockResolvedValue([
