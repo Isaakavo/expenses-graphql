@@ -29,12 +29,6 @@ const assertDayOfMonth = (value: number | null | undefined, argumentName: string
   return value;
 };
 
-const assertAbsent = (value: number | null | undefined, argumentName: string) => {
-  if (value != null) {
-    throw validationError(`${argumentName} only applies to the STATEMENT mode`, argumentName);
-  }
-};
-
 const assertAmount = (value: number, argumentName: string, { allowZero }: { allowZero: boolean }) => {
   const rounded = Number(value.toFixed(2));
   if (!Number.isFinite(value) || rounded < 0 || (!allowZero && rounded === 0) || rounded >= 1e10) {
@@ -44,15 +38,13 @@ const assertAmount = (value: number, argumentName: string, { allowZero }: { allo
 };
 
 const statementDays = ({ paymentMode, statementDay, paymentDueDay }: CardCreditSettingsInput) => {
-  if (paymentMode === CardPaymentMode.STATEMENT) {
-    return {
-      statementDay: assertDayOfMonth(statementDay, 'statementDay'),
-      paymentDueDay: assertDayOfMonth(paymentDueDay, 'paymentDueDay'),
-    };
+  if (paymentMode === CardPaymentMode.FORTNIGHTLY && statementDay == null && paymentDueDay == null) {
+    return { statementDay: null, paymentDueDay: null };
   }
-  assertAbsent(statementDay, 'statementDay');
-  assertAbsent(paymentDueDay, 'paymentDueDay');
-  return { statementDay: null, paymentDueDay: null };
+  return {
+    statementDay: assertDayOfMonth(statementDay, 'statementDay'),
+    paymentDueDay: assertDayOfMonth(paymentDueDay, 'paymentDueDay'),
+  };
 };
 
 export const toCreditSettingsFields = (input: CardCreditSettingsInput): CreditSettingsFields => ({

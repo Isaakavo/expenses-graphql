@@ -95,7 +95,7 @@ const statementOf = (
   today: string,
   amounts: (cycle: StatementCycle) => Pick<CardStatementCents, 'amountDue' | 'currentCycle'>
 ): CardStatementCents | null => {
-  if (card.paymentMode !== CardPaymentMode.STATEMENT || card.statementDay == null || card.paymentDueDay == null) {
+  if (card.statementDay == null || card.paymentDueDay == null) {
     return null;
   }
   const cycle = statementCycle(today, card.statementDay, card.paymentDueDay);
@@ -139,7 +139,7 @@ export const cardBalance = <P extends BalancePayment>(
 
   return {
     balance,
-    toPay: statement ? statement.amountDue : owed,
+    toPay: statement && card.paymentMode === CardPaymentMode.STATEMENT ? statement.amountDue : owed,
     newCharges,
     carriedOver: owed - newCharges,
     scheduled,
