@@ -252,12 +252,61 @@ module.exports = {
            WHERE income_id IS NOT NULL AND status <> 'IGNORED'`,
         { transaction }
       );
+      await queryInterface.sequelize.query(
+        `CREATE OR REPLACE FUNCTION bank_transactions_clear_suggestion() RETURNS trigger AS $$
+         BEGIN
+           IF TG_TABLE_NAME = 'categories' THEN
+             UPDATE bank_transactions
+                SET suggested_category_id = NULL, suggested_subcategory_id = NULL
+              WHERE suggested_category_id = OLD.id;
+           ELSE
+             UPDATE bank_transactions
+                SET suggested_category_id = NULL, suggested_subcategory_id = NULL
+              WHERE suggested_subcategory_id = OLD.id;
+           END IF;
+           RETURN OLD;
+         END;
+         $$ LANGUAGE plpgsql`,
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        'DROP TRIGGER IF EXISTS bank_transactions_clear_suggestion_on_category ON categories',
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        `CREATE TRIGGER bank_transactions_clear_suggestion_on_category
+           BEFORE DELETE ON categories
+           FOR EACH ROW EXECUTE PROCEDURE bank_transactions_clear_suggestion()`,
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        'DROP TRIGGER IF EXISTS bank_transactions_clear_suggestion_on_subcategory ON sub_categories',
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        `CREATE TRIGGER bank_transactions_clear_suggestion_on_subcategory
+           BEFORE DELETE ON sub_categories
+           FOR EACH ROW EXECUTE PROCEDURE bank_transactions_clear_suggestion()`,
+        { transaction }
+      );
     });
   },
 
   down: async (queryInterface) => {
     await queryInterface.sequelize.transaction(async (transaction) => {
       await queryInterface.sequelize.query('SET LOCAL lock_timeout = \'5s\'', { transaction });
+      await queryInterface.sequelize.query(
+        'DROP TRIGGER IF EXISTS bank_transactions_clear_suggestion_on_category ON categories',
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        'DROP TRIGGER IF EXISTS bank_transactions_clear_suggestion_on_subcategory ON sub_categories',
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        'DROP FUNCTION IF EXISTS bank_transactions_clear_suggestion()',
+        { transaction }
+      );
       await queryInterface.dropTable('bank_transactions', { transaction });
       await queryInterface.dropTable('bank_accounts', { transaction });
       await queryInterface.dropTable('bank_sync_requests', { transaction });

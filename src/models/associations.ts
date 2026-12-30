@@ -117,6 +117,21 @@ export const associateModels = () => {
     as: 'income',
     onDelete: 'SET NULL',
   });
+  BankTransaction.belongsTo(Expense, {
+    foreignKey: 'matchExpenseId',
+    as: 'matchExpense',
+    onDelete: 'SET NULL',
+  });
+  BankTransaction.belongsTo(Category, {
+    foreignKey: 'suggestedCategoryId',
+    as: 'suggestedCategory',
+    onDelete: 'SET NULL',
+  });
+  BankTransaction.belongsTo(SubCategory, {
+    foreignKey: 'suggestedSubcategoryId',
+    as: 'suggestedSubcategory',
+    onDelete: 'SET NULL',
+  });
 
   Goal.hasMany(GoalReimbursement, {
     foreignKey: 'goalId',

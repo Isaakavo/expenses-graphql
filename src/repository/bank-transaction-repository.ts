@@ -71,7 +71,7 @@ export class BankTransactionRepository {
     return BankTransaction.findAll({
       where: { userId: this.userId, ...(status && { status }) },
       order: [
-        ['postedOn', 'DESC'],
+        ['postedOn', 'DESC NULLS LAST'],
         ['createdAt', 'DESC'],
       ],
     });
@@ -81,7 +81,7 @@ export class BankTransactionRepository {
     return BankTransaction.findAll({
       where: { userId: this.userId, accountId },
       order: [
-        ['postedOn', 'DESC'],
+        ['postedOn', 'DESC NULLS LAST'],
         ['createdAt', 'DESC'],
       ],
     });

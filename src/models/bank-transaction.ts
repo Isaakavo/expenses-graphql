@@ -1,4 +1,4 @@
-import { DataTypes, Model, Sequelize } from 'sequelize';
+import { DataTypes, Model, Op, Sequelize } from 'sequelize';
 
 export type BankTransactionStatus =
   | 'TO_REVIEW'
@@ -106,11 +106,15 @@ export const initBankTransactionModel = (sequelize: Sequelize) => {
         type: DataTypes.UUID,
         allowNull: true,
         field: 'suggested_category_id',
+        references: { model: 'categories', key: 'id' },
+        onDelete: 'SET NULL',
       },
       suggestedSubcategoryId: {
         type: DataTypes.UUID,
         allowNull: true,
         field: 'suggested_subcategory_id',
+        references: { model: 'sub_categories', key: 'id' },
+        onDelete: 'SET NULL',
       },
       pairId: {
         type: DataTypes.UUID,
@@ -136,6 +140,8 @@ export const initBankTransactionModel = (sequelize: Sequelize) => {
         type: DataTypes.UUID,
         allowNull: true,
         field: 'match_expense_id',
+        references: { model: 'expenses', key: 'id' },
+        onDelete: 'SET NULL',
       },
       confirmedAmountCents: {
         type: DataTypes.BIGINT,
@@ -156,6 +162,24 @@ export const initBankTransactionModel = (sequelize: Sequelize) => {
         { name: 'bank_transactions_user_id_status_idx', fields: ['user_id', 'status'] },
         { name: 'bank_transactions_account_id_idx', fields: ['account_id'] },
         { name: 'bank_transactions_pair_id_idx', fields: ['pair_id'] },
+        {
+          name: 'bank_transactions_expense_id_active_idx',
+          unique: true,
+          fields: ['expense_id'],
+          where: { expense_id: { [Op.ne]: null }, status: { [Op.ne]: 'IGNORED' } },
+        },
+        {
+          name: 'bank_transactions_card_payment_id_active_idx',
+          unique: true,
+          fields: ['card_payment_id'],
+          where: { card_payment_id: { [Op.ne]: null }, status: { [Op.ne]: 'IGNORED' } },
+        },
+        {
+          name: 'bank_transactions_income_id_active_idx',
+          unique: true,
+          fields: ['income_id'],
+          where: { income_id: { [Op.ne]: null }, status: { [Op.ne]: 'IGNORED' } },
+        },
       ],
     }
   );

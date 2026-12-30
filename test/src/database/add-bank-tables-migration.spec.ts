@@ -89,7 +89,7 @@ describe.skipIf(!url)('add-bank-tables migration', () => {
       CREATE TABLE sub_categories (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         name varchar(255) NOT NULL,
-        category_id uuid REFERENCES categories(id)
+        category_id uuid REFERENCES categories(id) ON DELETE CASCADE
       );
       INSERT INTO "Cards" ("userId", bank) VALUES ('${userId}', 'BofA');
       INSERT INTO expenses (user_id) VALUES ('${userId}');
@@ -200,6 +200,33 @@ describe.skipIf(!url)('add-bank-tables migration', () => {
     expect(await rows('SELECT expense_id FROM bank_transactions WHERE provider_transaction_id = \'txn-2\'')).toEqual([
       { expense_id: null },
     ]);
+  });
+
+  it('clears both suggestion fields when the category or subcategory is deleted', async () => {
+    await up();
+    const accountId = await insertAccount(await insertConnection(), 'acct-1');
+    const categoryId = await idOf('SELECT id FROM categories LIMIT 1');
+    const subcategoryId = await idOf('SELECT id FROM sub_categories LIMIT 1');
+    await insertTransaction(accountId, 'txn-1');
+    await db.query(
+      `UPDATE bank_transactions
+          SET suggested_category_id = '${categoryId}', suggested_subcategory_id = '${subcategoryId}'`
+    );
+
+    await db.query('DELETE FROM sub_categories');
+    expect(
+      await rows('SELECT suggested_category_id, suggested_subcategory_id FROM bank_transactions')
+    ).toEqual([{ suggested_category_id: null, suggested_subcategory_id: null }]);
+
+    await db.query(`INSERT INTO sub_categories (id, name, category_id) VALUES ('${subcategoryId}', 'Out', '${categoryId}')`);
+    await db.query(
+      `UPDATE bank_transactions
+          SET suggested_category_id = '${categoryId}', suggested_subcategory_id = '${subcategoryId}'`
+    );
+    await db.query('DELETE FROM categories');
+    expect(
+      await rows('SELECT suggested_category_id, suggested_subcategory_id FROM bank_transactions')
+    ).toEqual([{ suggested_category_id: null, suggested_subcategory_id: null }]);
   });
 
   it('reverts cleanly', async () => {
