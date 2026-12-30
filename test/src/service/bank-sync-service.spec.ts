@@ -159,6 +159,23 @@ describe('BankSyncService', () => {
     expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain(credential);
   });
 
+  it('starts the next sync at an earlier import date after B3 clears the watermark', async () => {
+    await connectAndMap();
+    await sync.syncNow(now);
+    await connections.updateImportStart('2026-11-01');
+    await expect(BankConnection.findOne()).resolves.toMatchObject({
+      importStartDate: '2026-11-01',
+      syncedThrough: null,
+    });
+    provider.fetchAccounts.mockClear();
+
+    await sync.syncNow(new Date('2026-12-30T20:31:00Z'));
+    expect(provider.fetchAccounts).toHaveBeenCalledWith(
+      { credential },
+      { mode: 'transactions', startOn: '2026-11-01', endOnExclusive: '2026-12-31' }
+    );
+  });
+
   it('returns moreRemaining after two windows and lets a continuation finish', async () => {
     await connectAndMap();
     provider.planWindows.mockImplementation((startOn: string, endOnExclusive: string) => {
