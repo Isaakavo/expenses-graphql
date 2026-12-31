@@ -95,10 +95,10 @@ export type BankSyncResult = {
 
 export type BankTransaction = {
   __typename?: 'BankTransaction';
-  accountId: Scalars['ID']['output'];
+  accountId?: Maybe<Scalars['ID']['output']>;
   amount: Scalars['String']['output'];
   badge?: Maybe<Scalars['String']['output']>;
-  cardId: Scalars['ID']['output'];
+  cardId?: Maybe<Scalars['ID']['output']>;
   currency: CurrencyCode;
   description: Scalars['String']['output'];
   id: Scalars['ID']['output'];
@@ -1650,10 +1650,10 @@ export type BankSyncResultResolvers<ContextType = Context, ParentType extends Re
 }>;
 
 export type BankTransactionResolvers<ContextType = Context, ParentType extends ResolversParentTypes['BankTransaction'] = ResolversParentTypes['BankTransaction']> = ResolversObject<{
-  accountId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  accountId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
   amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   badge?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  cardId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  cardId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
   currency?: Resolver<ResolversTypes['CurrencyCode'], ParentType, ContextType>;
   description?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;

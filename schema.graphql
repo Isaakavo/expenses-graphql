@@ -995,8 +995,8 @@ enum BankInboxKind {
 
 type BankTransaction {
   id: ID!
-  accountId: ID!
-  cardId: ID!
+  accountId: ID
+  cardId: ID
   amount: String!
   currency: CurrencyCode!
   description: String!
