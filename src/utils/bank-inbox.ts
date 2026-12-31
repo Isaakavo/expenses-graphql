@@ -1,0 +1,292 @@
+import { differenceInCalendarDays, parseISO } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
+import { BankSuggestedKind, BankTransactionStatus } from '../models/bank-transaction.js';
+
+export type BankInboxFilter = {
+  status?: BankTransactionStatus | null;
+  periodId?: string | null;
+  kind?: BankSuggestedKind | null;
+};
+import { shiftDays } from './business-days.js';
+import { normalizeConcept } from './concept-match.js';
+import { FORTNIGHTLY_NUMBER_OF_DAYS, PeriodDays } from './period-utils.js';
+
+export const REVIEW_BANK_STATUSES: BankTransactionStatus[] = ['TO_REVIEW', 'NEEDS_DATE'];
+
+export const PAIR_DAY_LIMIT = 3;
+
+export const periodCivilDay = (date: Date): string => formatInTimeZone(date, 'UTC', 'yyyy-MM-dd');
+
+export const periodRangeLabel = (start: string, end: string): string => `${start} - ${end}`;
+
+export const projectedPeriodLabel = (start: string, end: string): string =>
+  `Periodo nuevo ${periodRangeLabel(start, end)}`;
+
+const periodEndOn = (start: string): string => shiftDays(start, FORTNIGHTLY_NUMBER_OF_DAYS);
+
+export type ProjectedPeriod = {
+  periodId: string | null;
+  start: string;
+  end: string;
+  willBeCreated: boolean;
+  startsBeforeFirstPeriod: boolean;
+};
+
+const coveringPeriod = (date: string, periods: PeriodDays[]): PeriodDays | undefined =>
+  periods.find((period) => period.from <= date && period.to >= date);
+
+const orderedPeriods = (periods: PeriodDays[]): PeriodDays[] =>
+  [...periods].sort((left, right) => left.from.localeCompare(right.from));
+
+const projectBeforeFirst = (date: string, firstStart: string): { start: string; end: string } => {
+  const walk = (end: string): { start: string; end: string } => {
+    const start = shiftDays(end, -FORTNIGHTLY_NUMBER_OF_DAYS);
+    return date >= start ? { start, end } : walk(shiftDays(start, -1));
+  };
+  return walk(shiftDays(firstStart, -1));
+};
+
+const projectFromChain = (date: string, ordered: PeriodDays[]): { start: string; end: string } => {
+  const earlier = ordered.filter((period) => period.to < date);
+  const previous = earlier[earlier.length - 1];
+  const next = ordered.find((period) => period.from > date);
+  const walk = (currentStart: string): { start: string; end: string } => {
+    const naturalEnd = periodEndOn(currentStart);
+    const end = next != null && next.from <= naturalEnd ? shiftDays(next.from, -1) : naturalEnd;
+    return date >= currentStart && date <= end
+      ? { start: currentStart, end }
+      : walk(shiftDays(end, 1));
+  };
+  return walk(shiftDays(previous.to, 1));
+};
+
+export const projectPeriodForDate = (date: string, periods: PeriodDays[]): ProjectedPeriod => {
+  const found = coveringPeriod(date, periods);
+  if (found) {
+    return {
+      periodId: found.id,
+      start: found.from,
+      end: found.to,
+      willBeCreated: false,
+      startsBeforeFirstPeriod: false,
+    };
+  }
+  const ordered = orderedPeriods(periods);
+  const first = ordered[0];
+  const startsBeforeFirstPeriod = first != null && date < first.from;
+  if (ordered.length === 0) {
+    return {
+      periodId: null,
+      start: date,
+      end: periodEndOn(date),
+      willBeCreated: true,
+      startsBeforeFirstPeriod: false,
+    };
+  }
+  const span = startsBeforeFirstPeriod
+    ? projectBeforeFirst(date, first.from)
+    : projectFromChain(date, ordered);
+  return {
+    periodId: null,
+    start: span.start,
+    end: span.end,
+    willBeCreated: true,
+    startsBeforeFirstPeriod,
+  };
+};
+
+export const periodLabelFor = (projected: ProjectedPeriod): string =>
+  projected.willBeCreated
+    ? projectedPeriodLabel(projected.start, projected.end)
+    : periodRangeLabel(projected.start, projected.end);
+
+const containsAny = (text: string, needles: string[]): boolean =>
+  needles.some((needle) => text.includes(needle));
+
+export const suggestedKindFor = (
+  isDebit: boolean,
+  amountCents: bigint,
+  normalizedDescription: string
+): BankSuggestedKind => {
+  const cardPayment =
+    ((!isDebit && amountCents > 0n) || (isDebit && amountCents < 0n)) &&
+    containsAny(normalizedDescription, ['payment', 'pymt', 'thank you', 'pago']);
+  if (cardPayment) {
+    return 'CARD_PAYMENT';
+  }
+  if (
+    isDebit &&
+    amountCents > 0n &&
+    containsAny(normalizedDescription, ['payroll', 'dir dep', 'direct dep', 'nomina'])
+  ) {
+    return 'INCOME';
+  }
+  if (!isDebit && amountCents > 0n) {
+    return 'REFUND';
+  }
+  if (
+    isDebit &&
+    amountCents < 0n &&
+    containsAny(normalizedDescription, ['transfer', 'savings', 'amex'])
+  ) {
+    return 'SAVINGS_TRANSFER';
+  }
+  if (isDebit && amountCents > 0n) {
+    return 'OTHER_INFLOW';
+  }
+  return 'EXPENSE';
+};
+
+export type CategoryHint = {
+  concept: string;
+  categoryId: string;
+  subcategoryId: string;
+  createdAt: Date;
+};
+
+export const firstTwoWords = (normalized: string): string =>
+  normalized
+    .split(' ')
+    .filter((word) => word !== '')
+    .slice(0, 2)
+    .join(' ');
+
+export const suggestedCategoryFor = (
+  normalizedDescription: string,
+  expenses: CategoryHint[]
+): { categoryId: string; subcategoryId: string } | null => {
+  if (normalizedDescription === '') {
+    return null;
+  }
+  const newestFirst = [...expenses].sort(
+    (left, right) => right.createdAt.getTime() - left.createdAt.getTime()
+  );
+  const exact = newestFirst.find(
+    (expense) => normalizeConcept(expense.concept) === normalizedDescription
+  );
+  if (exact) {
+    return { categoryId: exact.categoryId, subcategoryId: exact.subcategoryId };
+  }
+  const prefix = firstTwoWords(normalizedDescription);
+  const matches = expenses.filter(
+    (expense) => firstTwoWords(normalizeConcept(expense.concept)) === prefix
+  );
+  if (matches.length === 0) {
+    return null;
+  }
+  const counts = matches.reduce<
+    Record<string, { count: number; latest: Date; categoryId: string; subcategoryId: string }>
+  >((totals, expense) => {
+    const current = totals[expense.subcategoryId];
+    return {
+      ...totals,
+      [expense.subcategoryId]: {
+        count: (current?.count ?? 0) + 1,
+        latest:
+          current != null && current.latest > expense.createdAt
+            ? current.latest
+            : expense.createdAt,
+        categoryId: expense.categoryId,
+        subcategoryId: expense.subcategoryId,
+      },
+    };
+  }, {});
+  const winner = Object.values(counts).reduce((best, item) => {
+    if (item.count > best.count) {
+      return item;
+    }
+    if (item.count === best.count && item.latest > best.latest) {
+      return item;
+    }
+    return best;
+  });
+  return { categoryId: winner.categoryId, subcategoryId: winner.subcategoryId };
+};
+
+export const datesWithinPairWindow = (left: string, right: string): boolean =>
+  Math.abs(differenceInCalendarDays(parseISO(left), parseISO(right))) <= PAIR_DAY_LIMIT;
+
+export type PairCandidate = {
+  id: string;
+  isDebit: boolean;
+  amountCents: bigint;
+  postedOn: string | null;
+  status: BankTransactionStatus;
+  pairId: string | null;
+};
+
+const pairable = (row: PairCandidate): boolean =>
+  row.status === 'TO_REVIEW' &&
+  row.postedOn != null &&
+  ((row.isDebit && row.amountCents < 0n) || (!row.isDebit && row.amountCents > 0n));
+
+export const cardPaymentPairIds = (rows: PairCandidate[]): Map<string, string | null> => {
+  const eligible = rows.filter(pairable);
+  const debits = eligible.filter((row) => row.isDebit);
+  const credits = eligible.filter((row) => !row.isDebit);
+  const ranked = debits
+    .flatMap((debit) =>
+      credits
+        .filter(
+          (credit) =>
+            debit.postedOn != null &&
+            credit.postedOn != null &&
+            credit.amountCents === -debit.amountCents &&
+            datesWithinPairWindow(debit.postedOn, credit.postedOn)
+        )
+        .map((credit) => ({
+          debit,
+          credit,
+          days: Math.abs(
+            differenceInCalendarDays(
+              parseISO(debit.postedOn as string),
+              parseISO(credit.postedOn as string)
+            )
+          ),
+        }))
+    )
+    .sort((left, right) => {
+      if (left.days !== right.days) {
+        return left.days - right.days;
+      }
+      const debitOrder = left.debit.id.localeCompare(right.debit.id);
+      return debitOrder !== 0 ? debitOrder : left.credit.id.localeCompare(right.credit.id);
+    });
+  const assigned = ranked.reduce<{
+    used: Set<string>;
+    pairs: { leftId: string; rightId: string; pairId: string }[];
+  }>(
+    (state, candidate) => {
+      if (state.used.has(candidate.debit.id) || state.used.has(candidate.credit.id)) {
+        return state;
+      }
+      const kept =
+        candidate.debit.pairId != null && candidate.debit.pairId === candidate.credit.pairId
+          ? candidate.debit.pairId
+          : crypto.randomUUID();
+      state.used.add(candidate.debit.id);
+      state.used.add(candidate.credit.id);
+      return {
+        used: state.used,
+        pairs: [...state.pairs, { leftId: candidate.debit.id, rightId: candidate.credit.id, pairId: kept }],
+      };
+    },
+    { used: new Set<string>(), pairs: [] }
+  );
+  return rows.reduce((map, row) => {
+    const pair = assigned.pairs.find((item) => item.leftId === row.id || item.rightId === row.id);
+    map.set(row.id, pair?.pairId ?? null);
+    return map;
+  }, new Map<string, string | null>());
+};
+
+export const pairedTransactionIdFor = (
+  rowId: string,
+  pairId: string | null,
+  rows: { id: string; pairId: string | null }[]
+): string | null => {
+  if (pairId == null) {
+    return null;
+  }
+  return rows.find((row) => row.pairId === pairId && row.id !== rowId)?.id ?? null;
+};

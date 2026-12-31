@@ -1,0 +1,311 @@
+import {
+  cardPaymentPairIds,
+  datesWithinPairWindow,
+  firstTwoWords,
+  pairedTransactionIdFor,
+  periodLabelFor,
+  projectPeriodForDate,
+  suggestedCategoryFor,
+  suggestedKindFor,
+} from '../../../src/utils/bank-inbox.js';
+
+describe('suggestedKindFor', () => {
+  it('classifies card payments, payroll, refunds, savings transfers, other inflows and expenses', () => {
+    expect(suggestedKindFor(false, 2500n, 'thank you payment')).toBe('CARD_PAYMENT');
+    expect(suggestedKindFor(true, -2500n, 'online pymt')).toBe('CARD_PAYMENT');
+    expect(suggestedKindFor(true, -2500n, 'pago tarjeta')).toBe('CARD_PAYMENT');
+    expect(suggestedKindFor(true, 400000n, 'acme payroll')).toBe('INCOME');
+    expect(suggestedKindFor(true, 400000n, 'dir dep acme')).toBe('INCOME');
+    expect(suggestedKindFor(true, 400000n, 'direct dep acme')).toBe('INCOME');
+    expect(suggestedKindFor(true, 400000n, 'nomina acme')).toBe('INCOME');
+    expect(suggestedKindFor(false, 1800n, 'store credit')).toBe('REFUND');
+    expect(suggestedKindFor(true, -5000n, 'transfer to savings')).toBe('SAVINGS_TRANSFER');
+    expect(suggestedKindFor(true, -5000n, 'amex payment')).toBe('CARD_PAYMENT');
+    expect(suggestedKindFor(true, 1200n, 'venmo cashout')).toBe('OTHER_INFLOW');
+    expect(suggestedKindFor(true, -1250n, 'coffee shop')).toBe('EXPENSE');
+    expect(suggestedKindFor(false, -3200n, 'coffee shop')).toBe('EXPENSE');
+    expect(suggestedKindFor(false, -3200n, 'card payment')).toBe('EXPENSE');
+    expect(suggestedKindFor(true, 0n, 'zero')).toBe('EXPENSE');
+    expect(suggestedKindFor(false, 0n, 'zero')).toBe('EXPENSE');
+  });
+});
+
+describe('suggestedCategoryFor', () => {
+  const hints = [
+    {
+      concept: 'Coffee Shop',
+      categoryId: 'food',
+      subcategoryId: 'out',
+      createdAt: new Date('2026-12-01T00:00:00Z'),
+    },
+    {
+      concept: 'Coffee Shop downtown',
+      categoryId: 'food',
+      subcategoryId: 'out',
+      createdAt: new Date('2026-12-02T00:00:00Z'),
+    },
+    {
+      concept: 'Coffee Beans',
+      categoryId: 'home',
+      subcategoryId: 'market',
+      createdAt: new Date('2026-12-03T00:00:00Z'),
+    },
+    {
+      concept: 'Coffee Beans',
+      categoryId: 'food',
+      subcategoryId: 'out',
+      createdAt: new Date('2026-11-01T00:00:00Z'),
+    },
+  ];
+
+  it('uses the last expense with the same normalized description', () => {
+    expect(suggestedCategoryFor('coffee shop', hints)).toEqual({
+      categoryId: 'food',
+      subcategoryId: 'out',
+    });
+  });
+
+  it('falls back to the most frequent category among the first two words', () => {
+    expect(suggestedCategoryFor('coffee shop extra', hints)).toEqual({
+      categoryId: 'food',
+      subcategoryId: 'out',
+    });
+  });
+
+  it('breaks a frequency tie with the more recent expense', () => {
+    expect(
+      suggestedCategoryFor('coffee beans bag', [
+        {
+          concept: 'Coffee Beans',
+          categoryId: 'food',
+          subcategoryId: 'out',
+          createdAt: new Date('2026-11-01T00:00:00Z'),
+        },
+        {
+          concept: 'Coffee Beans',
+          categoryId: 'home',
+          subcategoryId: 'market',
+          createdAt: new Date('2026-12-03T00:00:00Z'),
+        },
+      ])
+    ).toEqual({ categoryId: 'home', subcategoryId: 'market' });
+    expect(
+      suggestedCategoryFor('coffee beans bag', [
+        {
+          concept: 'Coffee Beans',
+          categoryId: 'home',
+          subcategoryId: 'market',
+          createdAt: new Date('2026-12-03T00:00:00Z'),
+        },
+        {
+          concept: 'Coffee Beans',
+          categoryId: 'food',
+          subcategoryId: 'out',
+          createdAt: new Date('2026-11-01T00:00:00Z'),
+        },
+      ])
+    ).toEqual({ categoryId: 'home', subcategoryId: 'market' });
+  });
+
+  it('leaves the suggestion empty when nothing matches', () => {
+    expect(suggestedCategoryFor('unseen merchant', hints)).toBeNull();
+    expect(suggestedCategoryFor('', hints)).toBeNull();
+  });
+
+  it('keeps a more frequent older category over a newer rare one', () => {
+    expect(
+      suggestedCategoryFor('metro card ride', [
+        {
+          concept: 'Metro Card',
+          categoryId: 'food',
+          subcategoryId: 'out',
+          createdAt: new Date('2026-12-05T00:00:00Z'),
+        },
+        {
+          concept: 'Metro Card',
+          categoryId: 'travel',
+          subcategoryId: 'bus',
+          createdAt: new Date('2026-12-04T00:00:00Z'),
+        },
+        {
+          concept: 'Metro Card',
+          categoryId: 'travel',
+          subcategoryId: 'bus',
+          createdAt: new Date('2026-12-01T00:00:00Z'),
+        },
+        {
+          concept: 'Metro Card',
+          categoryId: 'travel',
+          subcategoryId: 'bus',
+          createdAt: new Date('2026-11-15T00:00:00Z'),
+        },
+        {
+          concept: 'Metro Card',
+          categoryId: 'other',
+          subcategoryId: 'misc',
+          createdAt: new Date('2026-10-01T00:00:00Z'),
+        },
+      ])
+    ).toEqual({ categoryId: 'travel', subcategoryId: 'bus' });
+  });
+});
+
+describe('firstTwoWords', () => {
+  it('keeps the first two words of a normalized description', () => {
+    expect(firstTwoWords('coffee shop downtown')).toBe('coffee shop');
+    expect(firstTwoWords('coffee')).toBe('coffee');
+  });
+});
+
+describe('projectPeriodForDate', () => {
+  const periods = [
+    { id: 'p1', from: '2026-12-01', to: '2026-12-14' },
+    { id: 'p2', from: '2026-12-15', to: '2026-12-28' },
+  ];
+
+  it('returns the existing period that covers the date', () => {
+    expect(projectPeriodForDate('2026-12-10', periods)).toEqual({
+      periodId: 'p1',
+      start: '2026-12-01',
+      end: '2026-12-14',
+      willBeCreated: false,
+      startsBeforeFirstPeriod: false,
+    });
+    expect(periodLabelFor(projectPeriodForDate('2026-12-10', periods))).toBe(
+      '2026-12-01 - 2026-12-14'
+    );
+  });
+
+  it('projects the next 14-day period after the last one', () => {
+    expect(projectPeriodForDate('2026-12-30', periods)).toEqual({
+      periodId: null,
+      start: '2026-12-29',
+      end: '2027-01-11',
+      willBeCreated: true,
+      startsBeforeFirstPeriod: false,
+    });
+    expect(periodLabelFor(projectPeriodForDate('2026-12-30', periods))).toBe(
+      'Periodo nuevo 2026-12-29 - 2027-01-11'
+    );
+  });
+
+  it('projects a period that starts on the transaction date when no period exists', () => {
+    expect(projectPeriodForDate('2026-12-10', [])).toMatchObject({
+      start: '2026-12-10',
+      end: '2026-12-23',
+      willBeCreated: true,
+      startsBeforeFirstPeriod: false,
+    });
+  });
+
+  it('warns when the date is before the first period and projects backward', () => {
+    expect(projectPeriodForDate('2026-11-20', periods)).toEqual({
+      periodId: null,
+      start: '2026-11-17',
+      end: '2026-11-30',
+      willBeCreated: true,
+      startsBeforeFirstPeriod: true,
+    });
+  });
+
+  it('walks more than one projected window before the first period and after the last', () => {
+    expect(projectPeriodForDate('2026-11-01', periods)).toMatchObject({
+      start: '2026-10-20',
+      end: '2026-11-02',
+      startsBeforeFirstPeriod: true,
+    });
+    expect(projectPeriodForDate('2027-01-12', periods)).toMatchObject({
+      start: '2027-01-12',
+      end: '2027-01-25',
+      willBeCreated: true,
+    });
+  });
+
+  it('shortens a projected period that would overlap the next existing one', () => {
+    expect(
+      projectPeriodForDate('2026-12-16', [
+        { id: 'p1', from: '2026-12-01', to: '2026-12-14' },
+        { id: 'p3', from: '2026-12-20', to: '2026-12-31' },
+      ])
+    ).toMatchObject({
+      start: '2026-12-15',
+      end: '2026-12-19',
+      willBeCreated: true,
+    });
+  });
+});
+
+describe('cardPaymentPairIds', () => {
+  const debit = {
+    id: 'd1',
+    isDebit: true,
+    amountCents: -2500n,
+    postedOn: '2026-12-10',
+    status: 'TO_REVIEW' as const,
+    pairId: null,
+  };
+  const credit = {
+    id: 'c1',
+    isDebit: false,
+    amountCents: 2500n,
+    postedOn: '2026-12-12',
+    status: 'TO_REVIEW' as const,
+    pairId: null,
+  };
+
+  it('pairs a debit outflow and a credit inflow with the same amount within 3 days', () => {
+    const pairs = cardPaymentPairIds([debit, credit]);
+    expect(pairs.get('d1')).toBe(pairs.get('c1'));
+    expect(pairs.get('d1')).toEqual(expect.any(String));
+    expect(pairedTransactionIdFor('d1', pairs.get('d1') ?? null, [
+      { id: 'd1', pairId: pairs.get('d1') ?? null },
+      { id: 'c1', pairId: pairs.get('c1') ?? null },
+    ])).toBe('c1');
+  });
+
+  it('keeps an existing pair id and leaves a lone side unpaired', () => {
+    const kept = cardPaymentPairIds([
+      { ...debit, pairId: 'pair-1' },
+      { ...credit, pairId: 'pair-1' },
+    ]);
+    expect(kept.get('d1')).toBe('pair-1');
+    expect(cardPaymentPairIds([debit]).get('d1')).toBeNull();
+    expect(datesWithinPairWindow('2026-12-10', '2026-12-14')).toBe(false);
+    expect(
+      cardPaymentPairIds([debit, { ...credit, postedOn: '2026-12-14' }]).get('d1')
+    ).toBeNull();
+  });
+
+  it('picks the closest unused partner when several amounts match', () => {
+    const pairs = cardPaymentPairIds([
+      debit,
+      { ...credit, id: 'c-far', postedOn: '2026-12-13' },
+      { ...credit, id: 'c-near', postedOn: '2026-12-10' },
+      { ...debit, id: 'd2', postedOn: '2026-12-13' },
+    ]);
+    expect(pairs.get('d1')).toBe(pairs.get('c-near'));
+    expect(pairs.get('d2')).toBe(pairs.get('c-far'));
+  });
+
+  it('breaks a same-day tie by credit id when one debit matches two credits', () => {
+    const pairs = cardPaymentPairIds([
+      debit,
+      { ...credit, id: 'c-b', postedOn: '2026-12-10' },
+      { ...credit, id: 'c-a', postedOn: '2026-12-10' },
+    ]);
+    expect(pairs.get('d1')).toBe(pairs.get('c-a'));
+    expect(pairs.get('c-b')).toBeNull();
+  });
+
+  it('does not pair ignored rows or rows without a date', () => {
+    expect(
+      cardPaymentPairIds([
+        { ...debit, status: 'IGNORED' },
+        credit,
+        { ...debit, id: 'd-date', postedOn: null, status: 'NEEDS_DATE' },
+      ]).get('c1')
+    ).toBeNull();
+    expect(pairedTransactionIdFor('d1', null, [])).toBeNull();
+    expect(pairedTransactionIdFor('d1', 'missing', [{ id: 'd1', pairId: 'missing' }])).toBeNull();
+  });
+});

@@ -2,6 +2,7 @@ import {
   adaptBankAccount,
   adaptBankConnection,
   adaptBankSyncResult,
+  adaptBankTransaction,
 } from '../../../src/adapters/bank-adapter.js';
 import { unixAtBankMidnight } from '../../../src/clients/bank/dates.js';
 import { BankAccount } from '../../../src/models/bank-account.js';
@@ -59,6 +60,37 @@ describe('bank adapter', () => {
       lastSyncedAt: null,
       lastErrors: ['sign in again'],
       accounts: [adaptBankAccount(account())],
+    });
+  });
+
+  it('formats an inbox row and leaves match and badge fields empty', () => {
+    expect(
+      adaptBankTransaction({
+        id: 'txn-1',
+        accountId: 'acct-1',
+        cardId: 'card-1',
+        amountCents: '-1250',
+        currency: 'USD',
+        description: 'Coffee Shop',
+        postedOn: '2026-12-10',
+        pending: false,
+        status: 'TO_REVIEW',
+        suggestedKind: 'EXPENSE',
+        suggestedCategoryId: null,
+        suggestedSubcategoryId: null,
+        pairId: null,
+        pairedTransactionId: null,
+        matchExpenseId: null,
+        periodId: 'period-1',
+        periodLabel: '2026-12-01 - 2026-12-14',
+        periodWillBeCreated: false,
+        startsBeforeFirstPeriod: false,
+      })
+    ).toMatchObject({
+      amount: '-$12.50',
+      matchCardPaymentId: null,
+      matchIncomeId: null,
+      badge: null,
     });
   });
 
