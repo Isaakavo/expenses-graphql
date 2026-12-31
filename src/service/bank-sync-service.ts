@@ -20,6 +20,7 @@ import { BankSyncRequestRepository } from '../repository/bank-sync-request-repos
 import { BankTransactionRepository } from '../repository/bank-transaction-repository.js';
 import { assertBankConnectAvailable } from '../utils/bank-access.js';
 import { bankAccountKind, isSupportedBankCurrency } from '../utils/bank-account-kind.js';
+import { LIVE_BANK_CONNECTION_STATUSES } from '../utils/bank-connection.js';
 import { bankFetchFailure } from '../utils/bank-fetch-failure.js';
 import {
   bankConnectionRevoked,
@@ -225,11 +226,7 @@ export class BankSyncService {
   }
 
   private isLive(connection: BankConnection): boolean {
-    return (
-      connection.status === 'ACTIVE' ||
-      connection.status === 'NEEDS_ATTENTION' ||
-      connection.status === 'PAYMENT_REQUIRED'
-    );
+    return LIVE_BANK_CONNECTION_STATUSES.some((status) => status === connection.status);
   }
 
   private async fetchWindows(
@@ -337,7 +334,7 @@ export class BankSyncService {
     kind: 'MANUAL' | 'BACKFILL' | 'DAILY',
     now: Date
   ): Promise<BankAccountSet> {
-    await this.connections.renewLease(connection.id, leaseUntil(now));
+    await this.connections.renewLease(connection.id, leaseUntil(new Date(Date.now())));
     const recorded = await this.requests.create({
       connectionId: connection.id,
       kind,

@@ -1165,6 +1165,30 @@ describe('BankSyncService', () => {
     expect(provider.fetchAccounts).not.toHaveBeenCalled();
   });
 
+  it('renews the lease from the clock at each fetch', async () => {
+    const { connected } = await connectAndMap();
+    provider.planWindows.mockReturnValue([
+      { startOn: '2026-12-01', endOnExclusive: '2026-12-16' },
+      { startOn: '2026-12-16', endOnExclusive: '2026-12-31' },
+    ]);
+    let current = now.getTime();
+    vi.spyOn(Date, 'now').mockImplementation(() => current);
+    const renew = vi.spyOn(BankConnectionRepository.prototype, 'renewLease');
+    provider.fetchAccounts.mockImplementation(async () => {
+      current += 10_000;
+      return accountSet();
+    });
+
+    await sync.syncIfStale(now);
+    expect(renew.mock.calls.map((call) => call[1])).toEqual([
+      new Date(now.getTime() + 30_000),
+      new Date(now.getTime() + 40_000),
+    ]);
+    expect(renew.mock.calls.every((call) => call[0] === connected.connection.id)).toBe(true);
+    renew.mockRestore();
+    vi.mocked(Date.now).mockRestore();
+  });
+
   it('takes over an expired lease and runs the daily sync', async () => {
     const { connected } = await connectAndMap();
     await new BankConnectionRepository('user-a').update(connected.connection.id, {
