@@ -76,7 +76,10 @@ export const centsOf = (value: string | number): bigint => parseDecimal(value, A
 
 export const expensePostedOn = (payBefore: Date): string => isoDay(payBefore);
 
-const absCents = (amountCents: bigint): bigint => (amountCents < 0n ? -amountCents : amountCents);
+export const absCents = (amountCents: bigint | string): bigint => {
+  const value = typeof amountCents === 'bigint' ? amountCents : BigInt(amountCents);
+  return value < 0n ? -value : value;
+};
 
 const dismissedHas = (dismissed: DismissedMatch[], kind: DismissedMatchKind, id: string): boolean =>
   dismissed.some((item) => item.kind === kind && item.id === id);

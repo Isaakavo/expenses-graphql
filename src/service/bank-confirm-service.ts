@@ -1,5 +1,5 @@
 import { parseISO } from 'date-fns';
-import { Sequelize } from 'sequelize';
+import { Sequelize, Transaction } from 'sequelize';
 import { ExpenseDTO } from '../dto/index.js';
 import {
   BankIncomeMode,
@@ -10,18 +10,21 @@ import {
 import { BankTransaction } from '../models/bank-transaction.js';
 import { CardPayment } from '../models/card-payment.js';
 import { BankTransactionRepository } from '../repository/bank-transaction-repository.js';
-import { CardPaymentRepository } from '../repository/card-payment-repository.js';
 import { IncomeRepository } from '../repository/income-repository.js';
 import { PeriodRepository } from '../repository/period-repository.js';
 import {
   absCents,
   assertReviewableCreate,
+  CLEARED_BANK_LINK,
   convertedTotalRequired,
   dollarsFromCents,
   hasLiveSuggestion,
   incomeModeFor,
   sameCurrency,
 } from '../utils/bank-confirm.js';
+import { bankTransactionNotFound } from '../utils/bank-errors.js';
+import { daysApart } from '../utils/bank-inbox.js';
+import { centsOf, expensePostedOn, REFUND_DAY_LIMIT } from '../utils/bank-matching.js';
 import { cardNotTracked } from '../utils/card-errors.js';
 import { parseAmount } from '../utils/expense-validation.js';
 import { validationError } from '../utils/validation-error.js';
@@ -33,12 +36,6 @@ import { ExpensesService } from './expenses-service.js';
 import { IncomeService } from './income-service.js';
 import { UserSettingsService } from './user-settings-service.js';
 
-const CLEARED_LINK = {
-  matchExpenseId: null,
-  matchCardPaymentId: null,
-  matchIncomeId: null,
-};
-
 export class BankConfirmService {
   private inbox: BankInboxService;
   private transactions: BankTransactionRepository;
@@ -47,7 +44,6 @@ export class BankConfirmService {
   private incomeRows: IncomeRepository;
   private periods: PeriodRepository;
   private payments: CardPaymentService;
-  private paymentRows: CardPaymentRepository;
   private cards: CardService;
   private settings: UserSettingsService;
 
@@ -62,57 +58,69 @@ export class BankConfirmService {
     this.incomeRows = new IncomeRepository(userId, sequelize);
     this.periods = new PeriodRepository(userId, sequelize);
     this.payments = new CardPaymentService(userId);
-    this.paymentRows = new CardPaymentRepository(userId);
     this.cards = new CardService(userId);
     this.settings = new UserSettingsService(userId, sequelize);
   }
 
   async createExpense(input: CreateExpenseInput): Promise<ExpenseDTO> {
-    const row = await this.reviewable(input.bankTransactionId as string);
-    await this.assertNoSuggestion(row);
-    await this.assertExpenseCurrency(row, input);
+    const reviewed = await this.reviewable(input.bankTransactionId as string);
+    await this.assertNoSuggestion(reviewed);
+    await this.assertExpenseCurrency(reviewed, input);
     const periodId =
       input.periodId ?? (await this.periods.createPeriod(input.payBefore)).id;
-    const created = await this.expenses.createExpense({
-      concept: input.concept,
-      total: input.total,
-      cardId: row.cardId as string,
-      periodId,
-      payBefore: input.payBefore,
-      comments: input.comment ?? undefined,
-      categoryId: input.categoryId,
-      subCategoryId: input.subCategoryId,
-      goalId: input.goalId,
-      goalRole: input.goalRole,
-      savingsFundId: input.savingsFundId,
-      foreignAmount: input.foreignAmount,
+    return this.runLocked(reviewed.id, async (row, _members, transaction) => {
+      this.assertNoSuggestionOn(row);
+      await this.assertExpenseCurrency(row, input);
+      const created = await this.expenses.createExpense(
+        {
+          concept: input.concept,
+          total: input.total,
+          cardId: row.cardId as string,
+          periodId,
+          payBefore: input.payBefore,
+          comments: input.comment ?? undefined,
+          categoryId: input.categoryId,
+          subCategoryId: input.subCategoryId,
+          goalId: input.goalId,
+          goalRole: input.goalRole,
+          savingsFundId: input.savingsFundId,
+          foreignAmount: input.foreignAmount,
+        },
+        transaction
+      );
+      await this.linkImported(row, { expenseId: created.id }, transaction);
+      return created;
     });
-    await this.linkImported(row, { expenseId: created.id });
-    return created;
   }
 
   async recordCardPayment(input: RecordCardPaymentInput): Promise<CardPayment> {
     if (input.periodId == null || input.periodId === '') {
       throw validationError('periodId is required', 'periodId');
     }
-    const row = await this.reviewable(input.bankTransactionId as string);
-    await this.assertNoSuggestion(row);
-    const cardId = await this.paymentCardId(row, input.cardId);
-    const card = await this.cards.get(cardId);
-    if (!card.paymentMode) {
-      throw cardNotTracked();
-    }
-    const payment = await this.payments.record({
-      ...input,
-      cardId,
-      bankTransactionId: undefined,
+    const reviewed = await this.reviewable(input.bankTransactionId as string);
+    await this.assertNoSuggestion(reviewed);
+    return this.runLocked(reviewed.id, async (row, members, transaction) => {
+      this.assertNoSuggestionOn(row);
+      const cardId = await this.paymentCardId(row, input.cardId);
+      const card = await this.cards.get(cardId);
+      if (!card.paymentMode) {
+        throw cardNotTracked();
+      }
+      const payment = await this.payments.record(
+        {
+          ...input,
+          cardId,
+          bankTransactionId: undefined,
+        },
+        transaction
+      );
+      const pending = this.paymentMembers(row, members);
+      await pending.reduce(async (previous, item) => {
+        await previous;
+        await this.linkImported(item, { cardPaymentId: payment.id }, transaction);
+      }, Promise.resolve());
+      return payment;
     });
-    const members = await this.paymentMembers(row);
-    await members.reduce(async (previous, item) => {
-      await previous;
-      await this.linkImported(item, { cardPaymentId: payment.id });
-    }, Promise.resolve());
-    return (await this.paymentRows.find(payment.id)) as CardPayment;
   }
 
   async confirmIncome(
@@ -120,84 +128,99 @@ export class BankConfirmService {
     mode: BankIncomeMode,
     convertedTotal?: number | null
   ) {
-    const row = await this.reviewable(bankTransactionId);
-    await this.assertNoSuggestion(row);
-    if (row.postedOn == null) {
+    const reviewed = await this.reviewable(bankTransactionId);
+    if (mode === 'CREATE') {
+      await this.assertNoSuggestion(reviewed);
+    }
+    if (reviewed.postedOn == null) {
       throw validationError('postedOn is required', 'postedOn');
     }
-    if (BigInt(row.amountCents) <= 0n) {
+    if (BigInt(reviewed.amountCents) <= 0n) {
       throw validationError('Income amount must be greater than zero', 'amount');
     }
-    const date = parseISO(row.postedOn);
-    const period = await this.periods.getPeriodBy({ date });
-    const incomes =
-      period == null ? [] : await this.incomeRows.getIncomeByPeriod(period.id);
-    const periodCurrency =
-      period == null
-        ? null
-        : ((await this.incomeRows.getCurrencyByPeriod(period.id)) ??
-          (await this.settings.getDefaultCurrency()));
-    incomeModeFor(
-      mode,
-      period != null,
-      incomes.length > 0,
-      periodCurrency,
-      row.currency
-    );
-    const total = await this.incomeTotal(row, mode, convertedTotal);
-    const currency =
-      mode === 'CONVERT_TO_PERIOD_CURRENCY' ? CurrencyCode.MXN : (row.currency.trim() as CurrencyCode);
-    const live = await this.transactions.listLiveLinks();
-    if (
-      incomes.some((income) =>
-        live.some((item) => item.incomeId === income.id)
-      )
-    ) {
-      throw validationError('That income is already linked to a bank transaction', 'mode');
-    }
-    const created = await this.incomes.createIncome({
-      total,
-      currency,
-      paymentDate: date,
+    await this.runLocked(reviewed.id, async (row, _members, transaction) => {
+      if (mode === 'CREATE') {
+        this.assertNoSuggestionOn(row);
+      }
+      if (row.postedOn == null) {
+        throw validationError('postedOn is required', 'postedOn');
+      }
+      if (BigInt(row.amountCents) <= 0n) {
+        throw validationError('Income amount must be greater than zero', 'amount');
+      }
+      const date = parseISO(row.postedOn);
+      const period = await this.periods.getPeriodBy({ date });
+      const lockedIncome =
+        period == null ? null : await this.incomeRows.lockByPeriod(period.id, transaction);
+      const incomes = lockedIncome == null ? [] : [lockedIncome];
+      const periodCurrency =
+        period == null
+          ? null
+          : ((await this.incomeRows.getCurrencyByPeriod(period.id)) ??
+            (await this.settings.getDefaultCurrency()));
+      incomeModeFor(
+        mode,
+        period != null,
+        incomes.length > 0,
+        periodCurrency,
+        row.currency
+      );
+      const recorded = await this.incomeTotal(row, mode, convertedTotal);
+      const total =
+        mode === 'CONVERT_TO_PERIOD_CURRENCY' && lockedIncome != null
+          ? dollarsFromCents(centsOf(lockedIncome.total) + parseAmount(recorded, 'convertedTotal'))
+          : recorded;
+      const currency =
+        mode === 'CONVERT_TO_PERIOD_CURRENCY'
+          ? CurrencyCode.MXN
+          : (row.currency.trim() as CurrencyCode);
+      const live = await this.transactions.listLiveLinks(transaction);
+      if (
+        incomes.some((income) =>
+          live.some((item) => item.incomeId === income.id)
+        )
+      ) {
+        throw validationError('That income is already linked to a bank transaction', 'mode');
+      }
+      const created = await this.incomes.createIncome(
+        {
+          total,
+          currency,
+          paymentDate: date,
+        },
+        transaction
+      );
+      await this.linkImported(row, { incomeId: created.id }, transaction);
     });
-    await this.linkImported(row, { incomeId: created.id });
-    return this.inbox.present(row.id);
+    return this.inbox.present(reviewed.id);
   }
 
   async confirmRefund(bankTransactionId: string, expenseId: string) {
-    const row = await this.reviewable(bankTransactionId);
-    await this.assertNoSuggestion(row);
-    if (row.postedOn == null) {
-      throw validationError('postedOn is required', 'postedOn');
-    }
-    const refundCents = absCents(row.amountCents);
-    if (refundCents <= 0n) {
-      throw validationError('The refund is larger than the expense', 'amount');
-    }
-    const transaction = await this.sequelize.transaction();
-    try {
+    const reviewed = await this.reviewable(bankTransactionId);
+    this.assertSuggestedRefund(reviewed, expenseId);
+    await this.runLocked(reviewed.id, async (row, _members, transaction) => {
+      this.assertSuggestedRefund(row, expenseId);
+      await this.assertRefundRow(row);
+      const refundCents = BigInt(row.amountCents);
+      await this.assertRefundExpense(expenseId, row);
       await this.expenses.applyBankRefund(
         expenseId,
         refundCents,
         row.currency.trim() as CurrencyCode,
-        row.postedOn,
+        row.postedOn as string,
         transaction
       );
       await this.transactions.update(
         row.id,
         {
+          ...CLEARED_BANK_LINK,
           status: 'IMPORTED',
           confirmedAmountCents: String(row.amountCents),
-          ...CLEARED_LINK,
         },
         transaction
       );
-      await transaction.commit();
-    } catch (error) {
-      await transaction.rollback();
-      throw error;
-    }
-    return this.inbox.present(row.id);
+    });
+    return this.inbox.present(reviewed.id);
   }
 
   private async reviewable(bankTransactionId: string): Promise<BankTransaction> {
@@ -206,13 +229,85 @@ export class BankConfirmService {
     return this.inbox.refreshReview(row.id);
   }
 
+  private async runLocked<T>(
+    id: string,
+    work: (
+      row: BankTransaction,
+      members: BankTransaction[],
+      transaction: Transaction
+    ) => Promise<T>
+  ): Promise<T> {
+    const transaction = await this.sequelize.transaction();
+    try {
+      const current = await this.transactions.find(id, { transaction, lock: true });
+      if (!current) {
+        throw bankTransactionNotFound();
+      }
+      const members =
+        current.pairId == null
+          ? [current]
+          : await this.transactions.listByPairId(current.pairId, { transaction, lock: true });
+      const row = members.find((item) => item.id === id) ?? current;
+      assertReviewableCreate(row);
+      const result = await work(row, members, transaction);
+      await transaction.commit();
+      return result;
+    } catch (error) {
+      await transaction.rollback();
+      throw error;
+    }
+  }
+
   private async assertNoSuggestion(row: BankTransaction): Promise<void> {
     const current = await this.inbox.refreshReview(row.id);
-    if (hasLiveSuggestion(current)) {
+    this.assertNoSuggestionOn(current);
+  }
+
+  private assertNoSuggestionOn(row: BankTransaction): void {
+    if (hasLiveSuggestion(row)) {
       throw validationError(
         'Dismiss the match suggestion before recording this bank transaction',
         'bankTransactionId'
       );
+    }
+  }
+
+  private assertSuggestedRefund(row: BankTransaction, expenseId: string): void {
+    if (row.matchExpenseId != null && row.matchExpenseId !== expenseId) {
+      throw validationError(
+        'Confirm the suggested refund or dismiss it before choosing another expense',
+        'expenseId'
+      );
+    }
+  }
+
+  private async assertRefundRow(row: BankTransaction): Promise<void> {
+    if (row.postedOn == null) {
+      throw validationError('postedOn is required', 'postedOn');
+    }
+    if (BigInt(row.amountCents) <= 0n) {
+      throw validationError('A refund must be a credit-card inflow', 'amount');
+    }
+    const card = await this.cards.get(row.cardId as string);
+    if (card.isDebit === true || row.suggestedKind !== 'REFUND') {
+      throw validationError('Only a credit-card refund can be confirmed', 'bankTransactionId');
+    }
+  }
+
+  private async assertRefundExpense(expenseId: string, row: BankTransaction): Promise<void> {
+    const expense = await this.expenses.getExpenseState(expenseId);
+    if (!expense) {
+      throw validationError('Expense not found', 'expenseId');
+    }
+    if (expense.cardId !== row.cardId) {
+      throw validationError('The refund must use the same credit card as the expense', 'expenseId');
+    }
+    const expenseDay = expensePostedOn(expense.payBefore);
+    if (expenseDay > (row.postedOn as string)) {
+      throw validationError('The expense must be dated on or before the refund', 'expenseId');
+    }
+    if (daysApart(expenseDay, row.postedOn as string) > REFUND_DAY_LIMIT) {
+      throw validationError('The expense is more than 60 days before the refund', 'expenseId');
     }
   }
 
@@ -260,11 +355,11 @@ export class BankConfirmService {
     return credit?.cardId ?? null;
   }
 
-  private async paymentMembers(row: BankTransaction): Promise<BankTransaction[]> {
+  private paymentMembers(row: BankTransaction, members: BankTransaction[]): BankTransaction[] {
     if (row.pairId == null) {
       return [row];
     }
-    return (await this.transactions.listByPairId(row.pairId)).filter(
+    return members.filter(
       (item) => item.status === 'TO_REVIEW' || item.status === 'NEEDS_DATE'
     );
   }
@@ -294,15 +389,20 @@ export class BankConfirmService {
 
   private async linkImported(
     row: BankTransaction,
-    link: { expenseId?: string; cardPaymentId?: string; incomeId?: string }
+    link: { expenseId?: string; cardPaymentId?: string; incomeId?: string },
+    transaction: Transaction
   ): Promise<void> {
-    await this.transactions.update(row.id, {
-      status: 'IMPORTED',
-      expenseId: link.expenseId ?? null,
-      cardPaymentId: link.cardPaymentId ?? null,
-      incomeId: link.incomeId ?? null,
-      confirmedAmountCents: String(row.amountCents),
-      ...CLEARED_LINK,
-    });
+    await this.transactions.update(
+      row.id,
+      {
+        ...CLEARED_BANK_LINK,
+        status: 'IMPORTED',
+        expenseId: link.expenseId ?? null,
+        cardPaymentId: link.cardPaymentId ?? null,
+        incomeId: link.incomeId ?? null,
+        confirmedAmountCents: String(row.amountCents),
+      },
+      transaction
+    );
   }
 }

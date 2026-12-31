@@ -1254,7 +1254,7 @@ describe('BankSyncService', () => {
             currency: 'USD',
             balanceCents: 8800n,
             balanceOn: '2026-12-30',
-            transactions: [movement('posted-1', -1300n, 'Coffee Shop', false, '2026-12-28')],
+            transactions: [movement('pending-1', -1300n, 'Coffee Shop', false, '2026-12-28')],
           },
         ],
       })
@@ -1268,6 +1268,67 @@ describe('BankSyncService', () => {
       status: 'IMPORTED',
       pending: false,
     });
+  });
+
+  it('does not absorb a confirmed pending when the posted id and amount both differ', async () => {
+    const { connected } = await connectAndMap();
+    const debit = await Card.findOne({ where: { userId: 'user-a' } });
+    const period = await Period.create({
+      userId: 'user-a',
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-12-21T00:00:00Z'),
+      endDate: new Date('2027-01-03T00:00:00Z'),
+    });
+    const category = await Category.create({ name: 'Food' });
+    const subcategory = await SubCategory.create({ name: 'Out', categoryId: category.id });
+    const expense = await Expense.create({
+      userId: 'user-a',
+      cardId: debit!.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Coffee Shop',
+      total: 12.5,
+      payBefore: new Date('2026-12-28T00:00:00Z'),
+    });
+    await BankTransaction.create({
+      userId: 'user-a',
+      accountId: connected.accounts[0].id,
+      cardId: debit!.id,
+      providerTransactionId: 'pending-1',
+      amountCents: '-1250',
+      currency: 'USD',
+      description: 'Coffee Shop',
+      normalizedDescription: 'coffee shop',
+      postedOn: '2026-12-28',
+      pending: true,
+      status: 'IMPORTED',
+      expenseId: expense.id,
+      confirmedAmountCents: '-1250',
+    });
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        accounts: [
+          {
+            id: 'chk-1',
+            connectionId: 'conn-1',
+            name: 'Adv Plus Checking',
+            currency: 'USD',
+            balanceCents: 8800n,
+            balanceOn: '2026-12-30',
+            transactions: [movement('posted-1', -1300n, 'Coffee Shop', false, '2026-12-28')],
+          },
+        ],
+      })
+    );
+
+    await sync.syncNow(now);
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ total: 12.5 });
+    await expect(
+      BankTransaction.findOne({ where: { providerTransactionId: 'pending-1' } })
+    ).resolves.toMatchObject({ status: 'IMPORTED', amountCents: -1250 });
+    await expect(
+      BankTransaction.findOne({ where: { providerTransactionId: 'posted-1' } })
+    ).resolves.toMatchObject({ status: 'TO_REVIEW', amountCents: -1300 });
   });
 
   it('returns a confirmed pending to review when the posted amount fails validation', async () => {

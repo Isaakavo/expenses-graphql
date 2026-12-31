@@ -1,4 +1,4 @@
-import { Sequelize } from 'sequelize';
+import { Sequelize, Transaction } from 'sequelize';
 import {
   adaptIncomeDTO,
   adaptSingleIncome,
@@ -78,7 +78,7 @@ export class IncomeService {
     return this.incomeRepository.getIncomeByMonth();
   }
 
-  async createIncome(input: CreateIncomeInput) {
+  async createIncome(input: CreateIncomeInput, transaction?: Transaction) {
     const { total, paymentDate, comment } = input;
     const currency =
       input.currency ?? (await this.userSettingsService.getDefaultCurrency());
@@ -94,6 +94,7 @@ export class IncomeService {
     return adaptIncomeDTO(
       await this.incomeRepository.createIncome(incomeData, {
         relabelCurrency: input.currency != null,
+        transaction,
       })
     );
   }

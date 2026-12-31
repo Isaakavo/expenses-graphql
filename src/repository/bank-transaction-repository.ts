@@ -1,6 +1,6 @@
 import { Op, Transaction } from 'sequelize';
 import { BankTransaction, BankTransactionStatus } from '../models/bank-transaction.js';
-import { CONFIRMED_BANK_STATUSES } from '../utils/bank-confirm.js';
+import { CLEARED_BANK_LINK, CONFIRMED_BANK_STATUSES } from '../utils/bank-confirm.js';
 
 export type BankTransactionCreate = Pick<
   BankTransaction,
@@ -239,14 +239,8 @@ export class BankTransactionRepository {
     const [updated] = await BankTransaction.update(
       {
         status: 'IGNORED',
-        expenseId: null,
-        cardPaymentId: null,
-        incomeId: null,
-        confirmedAmountCents: null,
         pairId: null,
-        matchExpenseId: null,
-        matchCardPaymentId: null,
-        matchIncomeId: null,
+        ...CLEARED_BANK_LINK,
       },
       {
         where: {

@@ -1,3 +1,4 @@
+import { Transaction } from 'sequelize';
 import { RecordCardPaymentInput, UpdateCardPaymentInput } from '../generated/graphql.js';
 import { logger } from '../logger.js';
 import { CardPayment } from '../models/card-payment.js';
@@ -37,7 +38,10 @@ export class CardPaymentService {
     return (await this.bankTransactions.findLiveByCardPaymentId(paymentId)) != null;
   }
 
-  async record({ cardId, periodId, bankTransactionId, ...input }: RecordCardPaymentInput): Promise<CardPayment> {
+  async record(
+    { cardId, periodId, bankTransactionId, ...input }: RecordCardPaymentInput,
+    transaction?: Transaction
+  ): Promise<CardPayment> {
     if (bankTransactionId) {
       throw validationError('Use the bank confirmation path for bankTransactionId', 'bankTransactionId');
     }
@@ -49,7 +53,7 @@ export class CardPaymentService {
     if (periodId && !(await this.periodRepository.getPeriodBy({ id: periodId }))) {
       throw validationError('periodId does not match any period', 'periodId');
     }
-    const payment = await this.repository.create(fields);
+    const payment = await this.repository.create(fields, transaction);
     logger.info(`Recorded payment ${payment.id} for card ${cardId}`);
     return payment;
   }

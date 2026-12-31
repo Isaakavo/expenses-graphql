@@ -185,6 +185,73 @@ describe('bank create mutations', () => {
     expect(refund.data?.confirmBankRefund.status).toBe('IMPORTED');
   });
 
+  it('shows the UPDATED badge on bankInbox after a posted amount change', async () => {
+    const debit = await Card.create({ userId, bank: 'BofA', isDebit: true });
+    const connection = await BankConnection.create({
+      userId,
+      credentialCiphertext: 'cipher',
+      credentialIv: 'iv',
+      credentialAuthTag: 'tag',
+      keyVersion: 1,
+      importStartDate: '2026-12-01',
+      status: 'ACTIVE',
+    });
+    const checking = await BankAccount.create({
+      userId,
+      connectionId: connection.id,
+      providerAccountId: 'chk-1',
+      name: 'Checking',
+      currency: 'USD',
+      cardId: debit.id,
+      importEnabled: true,
+    });
+    const period = await Period.create({
+      userId,
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-12-01T00:00:00Z'),
+      endDate: new Date('2026-12-14T00:00:00Z'),
+    });
+    const category = await Category.create({ name: 'Food' });
+    const subcategory = await SubCategory.create({ name: 'Out', categoryId: category.id });
+    const expenseRow = await BankTransaction.create({
+      userId,
+      accountId: checking.id,
+      cardId: debit.id,
+      providerTransactionId: 'exp-upd',
+      amountCents: '-1250',
+      currency: 'USD',
+      description: 'Coffee Shop',
+      normalizedDescription: 'coffee shop',
+      postedOn: '2026-12-10',
+      status: 'TO_REVIEW',
+    });
+    const created = await run<{ createExpense: { id: string } }>(
+      `mutation {
+        createExpense(input: {
+          concept: "Coffee Shop"
+          total: 12.5
+          payBefore: "2026-12-10"
+          periodId: "${period.id}"
+          categoryId: "${category.id}"
+          subCategoryId: "${subcategory.id}"
+          bankTransactionId: "${expenseRow.id}"
+        }) { id }
+      }`
+    );
+    expect(created.errors).toBeUndefined();
+    await expenseRow.update({
+      amountCents: '-1300',
+      pending: false,
+      confirmedAmountCents: '-1250',
+      status: 'IMPORTED',
+    });
+    const inbox = await run<{ bankInbox: { id: string; badge: string | null }[] }>(
+      'query { bankInbox(status: IMPORTED) { id badge } }'
+    );
+    expect(inbox.errors).toBeUndefined();
+    expect(inbox.data?.bankInbox).toEqual([{ id: expenseRow.id, badge: 'UPDATED' }]);
+  });
+
   it('rejects a split expense that carries a bank transaction', async () => {
     const result = await run(
       `mutation {

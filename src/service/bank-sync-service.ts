@@ -58,7 +58,7 @@ import {
   statusAfterBankRowUpdate,
   uniquePendingMatch,
 } from '../utils/bank-sync.js';
-import { absCents } from '../utils/bank-confirm.js';
+import { absCents, CLEARED_BANK_LINK } from '../utils/bank-confirm.js';
 import { normalizeConcept } from '../utils/concept-match.js';
 import { openSecret } from '../utils/secret-box.js';
 import { ExpensesService } from './expenses-service.js';
@@ -580,13 +580,7 @@ export class BankSyncService {
           {
             ...fields,
             status: 'TO_REVIEW',
-            expenseId: null,
-            cardPaymentId: null,
-            incomeId: null,
-            confirmedAmountCents: null,
-            matchExpenseId: null,
-            matchCardPaymentId: null,
-            matchIncomeId: null,
+            ...CLEARED_BANK_LINK,
           },
           transaction
         );

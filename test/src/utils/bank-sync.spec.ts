@@ -150,7 +150,7 @@ describe('bank sync helpers', () => {
     expect(statusAfterBankRowUpdate('TO_REVIEW', '2026-12-30')).toBe('TO_REVIEW');
   });
 
-  it('matches a unique pending row even when the posted amount changed', () => {
+  it('matches a unique pending row only when the posted amount is the same', () => {
     const pending = [
       {
         providerTransactionId: 'p-1',
@@ -158,7 +158,8 @@ describe('bank sync helpers', () => {
         normalizedDescription: 'coffee shop',
       },
     ];
-    expect(uniquePendingMatch(pending, [], '-1300', 'coffee shop')?.providerTransactionId).toBe('p-1');
+    expect(uniquePendingMatch(pending, [], '-1300', 'coffee shop')).toBeNull();
+    expect(uniquePendingMatch(pending, [], '-1250', 'coffee shop')?.providerTransactionId).toBe('p-1');
     expect(uniquePendingMatch(pending, ['p-1'], '-1250', 'coffee shop')).toBeNull();
     expect(
       uniquePendingMatch(

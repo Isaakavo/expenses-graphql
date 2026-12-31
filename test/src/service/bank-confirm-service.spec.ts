@@ -13,6 +13,7 @@ import { Period } from '../../../src/models/periods.js';
 import { SubCategory } from '../../../src/models/sub-category.js';
 import { ExchangeRateRepository } from '../../../src/repository/exchange-rate-repository.js';
 import { BankConfirmService } from '../../../src/service/bank-confirm-service.js';
+import { BankTransactionRepository } from '../../../src/repository/bank-transaction-repository.js';
 import { exchangeRateService } from '../../../src/service/exchange-rate-service.js';
 import { BankInboxService } from '../../../src/service/bank-inbox-service.js';
 import { CardPaymentService } from '../../../src/service/card-payment-service.js';
@@ -362,7 +363,7 @@ describe('BankConfirmService', () => {
     ]);
     await confirm().confirmIncome(convertRow.id, BankIncomeMode.CONVERT_TO_PERIOD_CURRENCY, 2000);
     await expect(Income.findOne({ where: { periodId: mxnPeriod.id } })).resolves.toMatchObject({
-      total: 2000,
+      total: 22000,
       currency: 'MXN',
     });
     await expect(
@@ -573,6 +574,7 @@ describe('BankConfirmService', () => {
       payBefore: new Date('2026-12-08T00:00:00Z'),
       categoryId: (await Category.findOne())!.id,
       subCategoryId: subcategory.id,
+      foreignAmount: { amount: 5, currency: CurrencyCode.USD, fixedRate: false },
     });
     const fullRefund = await row(cardAccount.id, credit.id, 'ref-full', '500', 'Full refund', '2026-12-10');
     await dismissLive(fullRefund.id);
@@ -849,5 +851,246 @@ describe('BankConfirmService', () => {
       await linkedDebit.update({ pairId: linkedDebit.id, cardPaymentId: pairPayment.id, status: 'IMPORTED' });
     }
     await inbox().unlink(linkedDebit.id);
+  });
+
+  it('confirms the suggested refund and income without dismissing the match', async () => {
+    const { debit, credit, checking, cardAccount, period, subcategory } = await connect();
+    await Income.create({
+      userId,
+      total: 1000,
+      currency: 'USD',
+      paymentDate: new Date('2026-12-10T00:00:00Z'),
+      periodId: period.id,
+    });
+    const payroll = await row(checking.id, debit.id, 'pay-sug', '150000', 'ACME PAYROLL', '2026-12-10');
+    await inbox().list();
+    await expect(payroll.reload()).resolves.toMatchObject({ matchIncomeId: expect.any(String) });
+    await confirm().confirmIncome(payroll.id, BankIncomeMode.UPDATE_EXISTING);
+    await expect(payroll.reload()).resolves.toMatchObject({ status: 'IMPORTED' });
+
+    const expense = await Expense.create({
+      userId,
+      cardId: credit.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Store',
+      total: 20,
+      payBefore: new Date('2026-12-08T00:00:00Z'),
+    });
+    const refund = await row(cardAccount.id, credit.id, 'ref-sug', '500', 'Store refund', '2026-12-10');
+    await inbox().list();
+    await expect(refund.reload()).resolves.toMatchObject({ matchExpenseId: expense.id });
+    await confirm().confirmRefund(refund.id, expense.id);
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ total: 15 });
+  });
+
+  it('rejects a refund that is an outflow, another card, too old, or another currency', async () => {
+    const { debit, credit, checking, cardAccount, period, subcategory } = await connect();
+    const expense = await Expense.create({
+      userId,
+      cardId: credit.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Store',
+      total: 20,
+      payBefore: new Date('2026-12-08T00:00:00Z'),
+    });
+    const outflow = await row(cardAccount.id, credit.id, 'ref-out', '-500', 'Store refund', '2026-12-10');
+    await expect(argumentOf(confirm().confirmRefund(outflow.id, expense.id))).resolves.toBe('amount');
+
+    const other = await Card.create({
+      userId,
+      bank: 'Other',
+      isDebit: false,
+      currency: 'USD',
+    });
+    const otherExpense = await Expense.create({
+      userId,
+      cardId: other.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Other store',
+      total: 20,
+      payBefore: new Date('2026-12-08T00:00:00Z'),
+    });
+    const otherCardRefund = await row(
+      cardAccount.id,
+      credit.id,
+      'ref-card',
+      '500',
+      'Store refund',
+      '2026-12-10'
+    );
+    await expect(argumentOf(confirm().confirmRefund(otherCardRefund.id, otherExpense.id))).resolves.toBe(
+      'expenseId'
+    );
+
+    const oldExpense = await Expense.create({
+      userId,
+      cardId: credit.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Old store',
+      total: 20,
+      payBefore: new Date('2026-09-01T00:00:00Z'),
+    });
+    const lateRefund = await row(cardAccount.id, credit.id, 'ref-old', '500', 'Old refund', '2026-12-10');
+    await expect(argumentOf(confirm().confirmRefund(lateRefund.id, oldExpense.id))).resolves.toBe(
+      'expenseId'
+    );
+
+    const mxnRefund = await row(
+      cardAccount.id,
+      credit.id,
+      'ref-mxn',
+      '500',
+      'Store refund',
+      '2026-12-10',
+      { currency: 'MXN' }
+    );
+    await expect(argumentOf(confirm().confirmRefund(mxnRefund.id, expense.id))).resolves.toBe('amount');
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ total: 20 });
+
+    const debitRefund = await row(checking.id, debit.id, 'ref-debit', '500', 'Store refund', '2026-12-10');
+    await expect(argumentOf(confirm().confirmRefund(debitRefund.id, expense.id))).resolves.toBe(
+      'bankTransactionId'
+    );
+  });
+
+  it('does not apply the same refund twice and refuses to unlink it', async () => {
+    const { credit, cardAccount, period, subcategory } = await connect();
+    const expense = await Expense.create({
+      userId,
+      cardId: credit.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Store',
+      total: 20,
+      payBefore: new Date('2026-12-08T00:00:00Z'),
+    });
+    const refund = await row(cardAccount.id, credit.id, 'ref-once', '500', 'Store refund', '2026-12-10');
+    await confirm().confirmRefund(refund.id, expense.id);
+    await expect(argumentOf(confirm().confirmRefund(refund.id, expense.id))).resolves.toBe(
+      'bankTransactionId'
+    );
+    await expect(argumentOf(inbox().unlink(refund.id))).resolves.toBe('bankTransactionId');
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ total: 15 });
+  });
+
+  it('rolls back a created expense when the bank link fails', async () => {
+    const { debit, checking, period, category, subcategory } = await connect();
+    const txn = await row(checking.id, debit.id, 'exp-roll', '-1250', 'Coffee Shop', '2026-12-10');
+    const update = BankTransactionRepository.prototype.update;
+    vi.spyOn(BankTransactionRepository.prototype, 'update').mockImplementation(
+      async function (id, fields, transaction) {
+        if (fields.status === 'IMPORTED') {
+          throw new Error('link failed');
+        }
+        return update.call(this, id, fields, transaction);
+      }
+    );
+    await expect(
+      confirm().createExpense(expenseInput(subcategory.id, category.id, period.id, txn.id))
+    ).rejects.toThrow('link failed');
+    vi.mocked(BankTransactionRepository.prototype.update).mockRestore();
+    await expect(Expense.count()).resolves.toBe(0);
+    await expect(txn.reload()).resolves.toMatchObject({ status: 'TO_REVIEW', expenseId: null });
+  });
+
+  it('rejects another user expense, card and period', async () => {
+    const { credit, cardAccount, period, subcategory } = await connect();
+    const foreignPeriod = await Period.create({
+      userId: 'user-b',
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-12-01T00:00:00Z'),
+      endDate: new Date('2026-12-14T00:00:00Z'),
+    });
+    const foreignCard = await Card.create({
+      userId: 'user-b',
+      bank: 'Chase',
+      isDebit: false,
+      paymentMode: CardPaymentMode.FORTNIGHTLY,
+      openingBalance: '0.00',
+      balanceSince: '2026-12-01',
+    });
+    const foreignExpense = await Expense.create({
+      userId: 'user-b',
+      cardId: foreignCard.id,
+      subCategoryId: subcategory.id,
+      periodId: foreignPeriod.id,
+      concept: 'Store',
+      total: 20,
+      payBefore: new Date('2026-12-08T00:00:00Z'),
+    });
+    const refund = await row(cardAccount.id, credit.id, 'ref-other', '500', 'Store refund', '2026-12-10');
+    await expect(argumentOf(confirm().confirmRefund(refund.id, foreignExpense.id))).resolves.toBe(
+      'expenseId'
+    );
+    const pay = await row(cardAccount.id, credit.id, 'pay-other', '1800', 'Payment thank you', '2026-12-12');
+    await expect(
+      argumentOf(
+        confirm().recordCardPayment({
+          cardId: foreignCard.id,
+          amount: 18,
+          paidOn: '2026-12-12',
+          periodId: period.id,
+          bankTransactionId: pay.id,
+        })
+      )
+    ).resolves.toBe('cardId');
+    await expect(
+      argumentOf(
+        confirm().recordCardPayment({
+          cardId: credit.id,
+          amount: 18,
+          paidOn: '2026-12-12',
+          periodId: foreignPeriod.id,
+          bankTransactionId: pay.id,
+        })
+      )
+    ).resolves.toBe('periodId');
+  });
+
+  it('rejects a USD-book refund in another currency and leaves the stored amount', async () => {
+    const { credit, cardAccount, period, subcategory } = await connect();
+    await Income.create({
+      userId,
+      total: 1000,
+      currency: 'USD',
+      paymentDate: new Date('2026-12-10T00:00:00Z'),
+      periodId: period.id,
+    });
+    await new ExchangeRateRepository().upsertMany([
+      { base: 'USD', quote: 'MXN', rateDate: '2026-12-08', rate: 20, source: 'BANXICO_FIX' },
+    ]);
+    const expense = await new ExpensesService(userId, db() as Sequelize).createExpense({
+      concept: 'Store',
+      total: 10,
+      cardId: credit.id,
+      periodId: period.id,
+      payBefore: new Date('2026-12-08T00:00:00Z'),
+      categoryId: (await Category.findOne())!.id,
+      subCategoryId: subcategory.id,
+      foreignAmount: { amount: 200, currency: CurrencyCode.MXN, fixedRate: false },
+    });
+    const refund = await row(cardAccount.id, credit.id, 'ref-usd-book', '500', 'Store refund', '2026-12-10');
+    await expect(argumentOf(confirm().confirmRefund(refund.id, expense.id))).resolves.toBe('amount');
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({
+      originalTotal: 200,
+      total: 10,
+    });
+    await expect(refund.reload()).resolves.toMatchObject({ status: 'TO_REVIEW' });
+
+    const posted = await db().transaction();
+    await expect(
+      new ExpensesService(userId, db() as Sequelize).applyPostedBankAmount(
+        expense.id,
+        1200n,
+        CurrencyCode.USD,
+        posted
+      )
+    ).rejects.toMatchObject({ extensions: { argumentName: 'amount' } });
+    await posted.rollback();
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ originalTotal: 200, total: 10 });
   });
 });

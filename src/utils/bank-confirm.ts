@@ -4,7 +4,10 @@ import { BankTransaction, BankTransactionStatus } from '../models/bank-transacti
 import { formatCurrency } from '../adapters/income-adapter.js';
 import { AMOUNT_SCALE, formatDecimal } from './decimal.js';
 import { MAX_COMMENT_LENGTH } from './input-validation.js';
+import { emptyBankMatch } from './bank-matching.js';
 import { validationError } from './validation-error.js';
+
+export { absCents } from './bank-matching.js';
 
 export const UPDATED_BADGE = 'UPDATED';
 
@@ -12,9 +15,12 @@ export const CONFIRMED_BANK_STATUSES: BankTransactionStatus[] = ['LINKED', 'IMPO
 
 export const REVIEWABLE_CREATE_STATUSES: BankTransactionStatus[] = ['TO_REVIEW', 'NEEDS_DATE'];
 
-export const absCents = (cents: string | bigint): bigint => {
-  const value = typeof cents === 'bigint' ? cents : BigInt(cents);
-  return value < 0n ? -value : value;
+export const CLEARED_BANK_LINK = {
+  expenseId: null,
+  cardPaymentId: null,
+  incomeId: null,
+  confirmedAmountCents: null,
+  ...emptyBankMatch(),
 };
 
 export const dollarsFromCents = (cents: bigint): number =>

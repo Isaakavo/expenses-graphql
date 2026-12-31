@@ -128,13 +128,7 @@ export const uniquePendingMatch = <
   if (sameAmount.length === 1) {
     return sameAmount[0];
   }
-  if (sameAmount.length > 1) {
-    return null;
-  }
-  const sameSign = open.filter(
-    (row) => BigInt(row.amountCents) < 0n === BigInt(amountCents) < 0n
-  );
-  return sameSign.length === 1 ? sameSign[0] : null;
+  return null;
 };
 
 export const restoredReviewStatus = (

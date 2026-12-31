@@ -44,7 +44,7 @@ import {
   sameBankMatch,
   suggestBankMatch,
 } from '../utils/bank-matching.js';
-import { badgeFor } from '../utils/bank-confirm.js';
+import { badgeFor, CLEARED_BANK_LINK } from '../utils/bank-confirm.js';
 import { restoredReviewStatus } from '../utils/bank-sync.js';
 import { cardPaymentNotFound } from '../utils/card-errors.js';
 import { isoDay } from '../utils/iso-date.js';
@@ -300,11 +300,7 @@ export class BankInboxService {
           item.id,
           {
             status: restoredReviewStatus(item.postedOn),
-            expenseId: null,
-            cardPaymentId: null,
-            incomeId: null,
-            confirmedAmountCents: null,
-            ...clearedBankMatch(),
+            ...CLEARED_BANK_LINK,
           },
           transaction
         );

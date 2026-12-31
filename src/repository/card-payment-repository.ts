@@ -41,8 +41,8 @@ export class CardPaymentRepository {
     });
   }
 
-  async create(fields: CardPaymentFields): Promise<CardPayment> {
-    return CardPayment.create({ ...fields, userId: this.userId });
+  async create(fields: CardPaymentFields, transaction?: Transaction): Promise<CardPayment> {
+    return CardPayment.create({ ...fields, userId: this.userId }, { transaction });
   }
 
   async update(id: string, fields: Omit<CardPaymentFields, 'cardId' | 'periodId'>): Promise<CardPayment | null> {
