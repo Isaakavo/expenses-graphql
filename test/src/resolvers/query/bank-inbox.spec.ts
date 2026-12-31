@@ -113,6 +113,7 @@ describe('bank inbox queries', () => {
       periodLabel: '',
       periodWillBeCreated: false,
       startsBeforeFirstPeriod: false,
+      badge: null,
     });
     const result = await graphql({
       schema,

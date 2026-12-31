@@ -122,6 +122,7 @@ describe('bank adapter', () => {
         periodLabel: '',
         periodWillBeCreated: false,
         startsBeforeFirstPeriod: false,
+        badge: null,
       })
     ).toMatchObject({
       id: 'kept-1',
