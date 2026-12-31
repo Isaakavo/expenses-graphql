@@ -14,6 +14,7 @@ export type BankTransactionCreate = Pick<
   Partial<
     Pick<
       BankTransaction,
+      | 'cardId'
       | 'postedOn'
       | 'pending'
       | 'suggestedKind'

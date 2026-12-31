@@ -130,7 +130,7 @@ describe('BankSyncService', () => {
   };
 
   it('fetches one window, stores mapped transactions and finishes the lease', async () => {
-    const { connected } = await connectAndMap();
+    const { connected, debit } = await connectAndMap();
     provider.fetchAccounts.mockClear();
     const result = await sync.syncNow(now);
 
@@ -149,6 +149,7 @@ describe('BankSyncService', () => {
       amountCents: -1250,
       status: 'TO_REVIEW',
       pending: false,
+      cardId: debit.id,
     });
     await expect(BankConnection.findByPk(connected.connection.id)).resolves.toMatchObject({
       syncLeaseUntil: null,
@@ -157,6 +158,27 @@ describe('BankSyncService', () => {
       (await requests.listSince(new Date('2026-12-30T08:00:00Z'))).map((row) => row.kind).sort()
     ).toEqual(['BACKFILL', 'MANUAL']);
     expect(JSON.stringify(vi.mocked(logger.error).mock.calls)).not.toContain(credential);
+  });
+
+  it('copies the mapped card onto a row that was stored without one', async () => {
+    const { connected, debit } = await connectAndMap();
+    await BankTransaction.create({
+      userId: 'user-a',
+      accountId: connected.accounts[0].id,
+      providerTransactionId: 'txn-1',
+      amountCents: '-1250',
+      currency: 'USD',
+      description: 'Coffee Shop',
+      normalizedDescription: 'coffee shop',
+      postedOn: '2026-12-20',
+      pending: false,
+      status: 'TO_REVIEW',
+    });
+
+    await sync.syncNow(now);
+    await expect(
+      BankTransaction.findOne({ where: { providerTransactionId: 'txn-1' } })
+    ).resolves.toMatchObject({ cardId: debit.id });
   });
 
   it('starts the next sync at an earlier import date after B3 clears the watermark', async () => {
@@ -862,11 +884,12 @@ describe('BankSyncService', () => {
     ).resolves.toMatchObject({ status: 'TO_REVIEW' });
   });
 
-  it('does not write a disconnected connection back to active', async () => {
-    const { connected } = await connectAndMap();
+  it('does not recreate a connection that disconnect deleted during sync', async () => {
+    const { connected, debit } = await connectAndMap();
     await BankTransaction.create({
       userId: 'user-a',
       accountId: connected.accounts[0].id,
+      cardId: debit.id,
       providerTransactionId: 'linked-1',
       amountCents: '-500',
       currency: 'USD',
@@ -882,26 +905,20 @@ describe('BankSyncService', () => {
     });
 
     const result = await sync.syncNow(now);
-    expect(result.connection.status).toBe('REVOKED');
-    await expect(BankConnection.findByPk(connected.connection.id)).resolves.toMatchObject({
-      status: 'REVOKED',
-      credentialCiphertext: 'revoked',
-    });
-
-    await BankConnection.destroy({ where: {} });
-    await BankAccount.destroy({ where: {} });
-    await BankTransaction.destroy({ where: {} });
-    await BankSyncRequest.destroy({ where: {} });
-    provider.fetchAccounts.mockReset();
-    provider.fetchAccounts.mockResolvedValue(accountSet());
-    const again = await connectAndMap();
-    provider.fetchAccounts.mockImplementation(async () => {
-      await connections.disconnect(false);
-      return accountSet();
-    });
-    const removed = await sync.syncNow(new Date('2026-12-30T21:00:00Z'));
-    expect(removed.connection.id).toBe(again.connected.connection.id);
+    expect(result.connection.id).toBe(connected.connection.id);
+    await expect(BankConnection.findByPk(connected.connection.id)).resolves.toBeNull();
     await expect(BankConnection.count()).resolves.toBe(0);
+    await expect(BankAccount.count()).resolves.toBe(0);
+    await expect(
+      BankTransaction.findOne({ where: { providerTransactionId: 'linked-1' } })
+    ).resolves.toMatchObject({
+      status: 'LINKED',
+      accountId: null,
+      cardId: debit.id,
+    });
+    await expect(
+      BankTransaction.findOne({ where: { providerTransactionId: 'txn-1' } })
+    ).resolves.toBeNull();
   });
 
   it('rejects an unreadable credential', async () => {

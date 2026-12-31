@@ -70,7 +70,7 @@ One GraphQL call makes at most two account fetches and at most 20 seconds of wor
 
 Outside `NODE_ENV=production`, real provider calls run only when `BANK_SYNC_ALLOW_REAL=true`. Otherwise `syncBankNow` returns `BANK_SYNC_UNAVAILABLE` and spends no quota. A missing or invalid `BANK_SECRET_KEY` is also `BANK_SYNC_UNAVAILABLE`.
 
-A posted transaction updates the pending row with the same id, or the single pending row on that account with the same amount and normalized description in the last 7 days. A confirmed expense whose posted amount changed is updated in the same database transaction. If the new amount fails expense validation, the expense stays and the inbox row returns to review. A pending row that was still `TO_REVIEW` and no longer arrives becomes `REMOVED`.
+A stored row copies `card_id` from the mapped account. A posted transaction updates the pending row with the same id, or the single pending row on that account with the same amount and normalized description in the last 7 days. A confirmed expense whose posted amount changed is updated in the same database transaction. If the new amount fails expense validation, the expense stays and the inbox row returns to review. A pending row that was still `TO_REVIEW` and no longer arrives becomes `REMOVED`.
 
 Run errors: `/accounts` 403 sets `REVOKED`. 402 sets `PAYMENT_REQUIRED`. `con.*` sets `NEEDS_ATTENTION` so the user can sign in again in the Bridge. `act.*` leaves a warning on that account and the other accounts continue. `gen.auth` sets `REVOKED`. `gen.api` is logged without the access URL and sets `NEEDS_ATTENTION`.
 

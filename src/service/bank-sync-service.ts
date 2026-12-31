@@ -402,6 +402,7 @@ export class BankSyncService {
     const existing = await this.transactions.findByProviderTransactionId(account.id, remote.id);
     if (existing) {
       return this.transactions.update(existing.id, {
+        cardId: account.cardId,
         amountCents,
         description: remote.description,
         normalizedDescription: normalized,
@@ -420,6 +421,7 @@ export class BankSyncService {
       );
       if (match) {
         return this.transactions.update(match.id, {
+          cardId: account.cardId,
           providerTransactionId: remote.id,
           amountCents,
           description: remote.description,
@@ -432,6 +434,7 @@ export class BankSyncService {
     }
     return this.transactions.create({
       accountId: account.id,
+      cardId: account.cardId,
       providerTransactionId: remote.id,
       amountCents,
       currency: account.currency,
