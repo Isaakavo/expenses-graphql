@@ -1,5 +1,6 @@
 import {
   cardPaymentPairIds,
+  classifyInboxRow,
   datesWithinPairWindow,
   firstTwoWords,
   pairedTransactionIdFor,
@@ -20,7 +21,14 @@ describe('suggestedKindFor', () => {
     expect(suggestedKindFor(true, 400000n, 'nomina acme')).toBe('INCOME');
     expect(suggestedKindFor(false, 1800n, 'store credit')).toBe('REFUND');
     expect(suggestedKindFor(true, -5000n, 'transfer to savings')).toBe('SAVINGS_TRANSFER');
+    expect(suggestedKindFor(true, -5000n, 'online transfer')).toBe('SAVINGS_TRANSFER');
+    expect(suggestedKindFor(true, -5000n, 'to savings')).toBe('SAVINGS_TRANSFER');
+    expect(suggestedKindFor(true, -5000n, 'amex')).toBe('SAVINGS_TRANSFER');
+    expect(suggestedKindFor(false, 2500n, 'thank you')).toBe('CARD_PAYMENT');
     expect(suggestedKindFor(true, -5000n, 'amex payment')).toBe('CARD_PAYMENT');
+    expect(suggestedKindFor(true, 2500n, 'online payment')).toBe('OTHER_INFLOW');
+    expect(suggestedKindFor(false, 400000n, 'acme payroll')).toBe('REFUND');
+    expect(suggestedKindFor(true, 5000n, 'online transfer')).toBe('OTHER_INFLOW');
     expect(suggestedKindFor(true, 1200n, 'venmo cashout')).toBe('OTHER_INFLOW');
     expect(suggestedKindFor(true, -1250n, 'coffee shop')).toBe('EXPENSE');
     expect(suggestedKindFor(false, -3200n, 'coffee shop')).toBe('EXPENSE');
@@ -63,6 +71,37 @@ describe('suggestedCategoryFor', () => {
       categoryId: 'food',
       subcategoryId: 'out',
     });
+  });
+
+  it('prefers the latest exact description over the two-word fallback', () => {
+    expect(
+      suggestedCategoryFor('coffee shop', [
+        {
+          concept: 'Coffee Shop downtown',
+          categoryId: 'home',
+          subcategoryId: 'market',
+          createdAt: new Date('2026-12-04T00:00:00Z'),
+        },
+        {
+          concept: 'Coffee Shop downtown',
+          categoryId: 'home',
+          subcategoryId: 'market',
+          createdAt: new Date('2026-12-03T00:00:00Z'),
+        },
+        {
+          concept: 'Coffee Shop',
+          categoryId: 'travel',
+          subcategoryId: 'bus',
+          createdAt: new Date('2026-11-01T00:00:00Z'),
+        },
+        {
+          concept: 'Coffee Shop',
+          categoryId: 'food',
+          subcategoryId: 'out',
+          createdAt: new Date('2026-12-02T00:00:00Z'),
+        },
+      ])
+    ).toEqual({ categoryId: 'food', subcategoryId: 'out' });
   });
 
   it('falls back to the most frequent category among the first two words', () => {
@@ -198,20 +237,20 @@ describe('projectPeriodForDate', () => {
     });
   });
 
-  it('warns when the date is before the first period and projects backward', () => {
+  it('warns when the date is before the first period and starts the projection on that date', () => {
     expect(projectPeriodForDate('2026-11-20', periods)).toEqual({
       periodId: null,
-      start: '2026-11-17',
+      start: '2026-11-20',
       end: '2026-11-30',
       willBeCreated: true,
       startsBeforeFirstPeriod: true,
     });
   });
 
-  it('walks more than one projected window before the first period and after the last', () => {
+  it('projects a full 14-day window when the date is more than 14 days before the first period', () => {
     expect(projectPeriodForDate('2026-11-01', periods)).toMatchObject({
-      start: '2026-10-20',
-      end: '2026-11-02',
+      start: '2026-11-01',
+      end: '2026-11-14',
       startsBeforeFirstPeriod: true,
     });
     expect(projectPeriodForDate('2027-01-12', periods)).toMatchObject({
@@ -270,10 +309,48 @@ describe('cardPaymentPairIds', () => {
     ]);
     expect(kept.get('d1')).toBe('pair-1');
     expect(cardPaymentPairIds([debit]).get('d1')).toBeNull();
+    expect(datesWithinPairWindow('2026-12-10', '2026-12-13')).toBe(true);
     expect(datesWithinPairWindow('2026-12-10', '2026-12-14')).toBe(false);
+    expect(
+      cardPaymentPairIds([debit, { ...credit, postedOn: '2026-12-13' }]).get('d1')
+    ).toEqual(expect.any(String));
     expect(
       cardPaymentPairIds([debit, { ...credit, postedOn: '2026-12-14' }]).get('d1')
     ).toBeNull();
+  });
+
+  it('does not pair a 1-cent difference, a debit inflow, a credit outflow, or linked rows', () => {
+    expect(
+      cardPaymentPairIds([debit, { ...credit, amountCents: 2499n }]).get('d1')
+    ).toBeNull();
+    expect(
+      cardPaymentPairIds([
+        { ...debit, amountCents: 2500n },
+        { ...credit, amountCents: -2500n },
+      ]).get('d1')
+    ).toBeNull();
+    expect(
+      cardPaymentPairIds([
+        { ...debit, status: 'LINKED', pairId: 'pair-linked' },
+        { ...credit, status: 'LINKED', pairId: 'pair-linked' },
+      ]).get('d1')
+    ).toBeNull();
+    expect(
+      cardPaymentPairIds([
+        { ...debit, status: 'IMPORTED' },
+        credit,
+      ]).get('c1')
+    ).toBeNull();
+  });
+
+  it('assigns a closer unused partner even when an older pair id is stored', () => {
+    const pairs = cardPaymentPairIds([
+      { ...debit, pairId: 'pair-1' },
+      { ...credit, pairId: 'pair-1', postedOn: '2026-12-12' },
+      { ...credit, id: 'c-near', postedOn: '2026-12-10' },
+    ]);
+    expect(pairs.get('d1')).toBe(pairs.get('c-near'));
+    expect(pairs.get('c1')).toBeNull();
   });
 
   it('picks the closest unused partner when several amounts match', () => {
@@ -307,5 +384,32 @@ describe('cardPaymentPairIds', () => {
     ).toBeNull();
     expect(pairedTransactionIdFor('d1', null, [])).toBeNull();
     expect(pairedTransactionIdFor('d1', 'missing', [{ id: 'd1', pairId: 'missing' }])).toBeNull();
+  });
+});
+
+describe('classifyInboxRow', () => {
+  const mapped = [{ accountId: 'acc-1', isDebit: true }];
+  const row = {
+    id: 'txn-1',
+    accountId: 'acc-1',
+    cardId: 'card-1',
+    amountCents: '-1250',
+    normalizedDescription: 'coffee shop',
+    postedOn: '2026-12-10',
+    status: 'TO_REVIEW' as const,
+    pairId: null,
+  };
+
+  it('classifies a mapped row and drops rows that are not inbox rows', () => {
+    expect(classifyInboxRow(row, mapped, [])).toEqual([
+      expect.objectContaining({
+        kind: 'EXPENSE',
+        categoryId: null,
+        candidate: expect.objectContaining({ id: 'txn-1', isDebit: true }),
+      }),
+    ]);
+    expect(classifyInboxRow({ ...row, accountId: null }, mapped, [])).toEqual([]);
+    expect(classifyInboxRow({ ...row, cardId: null }, mapped, [])).toEqual([]);
+    expect(classifyInboxRow({ ...row, accountId: 'other' }, mapped, [])).toEqual([]);
   });
 });

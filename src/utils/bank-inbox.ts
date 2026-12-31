@@ -1,28 +1,26 @@
 import { differenceInCalendarDays, parseISO } from 'date-fns';
-import { formatInTimeZone } from 'date-fns-tz';
 import { BankSuggestedKind, BankTransactionStatus } from '../models/bank-transaction.js';
+import { shiftDays } from './business-days.js';
+import { normalizeConcept } from './concept-match.js';
+import { isoDay } from './iso-date.js';
+import { periodEnd, PeriodDays } from './period-utils.js';
 
 export type BankInboxFilter = {
   status?: BankTransactionStatus | null;
   periodId?: string | null;
   kind?: BankSuggestedKind | null;
 };
-import { shiftDays } from './business-days.js';
-import { normalizeConcept } from './concept-match.js';
-import { FORTNIGHTLY_NUMBER_OF_DAYS, PeriodDays } from './period-utils.js';
 
 export const REVIEW_BANK_STATUSES: BankTransactionStatus[] = ['TO_REVIEW', 'NEEDS_DATE'];
 
 export const PAIR_DAY_LIMIT = 3;
-
-export const periodCivilDay = (date: Date): string => formatInTimeZone(date, 'UTC', 'yyyy-MM-dd');
 
 export const periodRangeLabel = (start: string, end: string): string => `${start} - ${end}`;
 
 export const projectedPeriodLabel = (start: string, end: string): string =>
   `Periodo nuevo ${periodRangeLabel(start, end)}`;
 
-const periodEndOn = (start: string): string => shiftDays(start, FORTNIGHTLY_NUMBER_OF_DAYS);
+const civilUtc = (day: string): Date => parseISO(`${day}T00:00:00Z`);
 
 export type ProjectedPeriod = {
   periodId: string | null;
@@ -39,11 +37,9 @@ const orderedPeriods = (periods: PeriodDays[]): PeriodDays[] =>
   [...periods].sort((left, right) => left.from.localeCompare(right.from));
 
 const projectBeforeFirst = (date: string, firstStart: string): { start: string; end: string } => {
-  const walk = (end: string): { start: string; end: string } => {
-    const start = shiftDays(end, -FORTNIGHTLY_NUMBER_OF_DAYS);
-    return date >= start ? { start, end } : walk(shiftDays(start, -1));
-  };
-  return walk(shiftDays(firstStart, -1));
+  const naturalEnd = isoDay(periodEnd(civilUtc(date)));
+  const cap = shiftDays(firstStart, -1);
+  return { start: date, end: naturalEnd < cap ? naturalEnd : cap };
 };
 
 const projectFromChain = (date: string, ordered: PeriodDays[]): { start: string; end: string } => {
@@ -51,7 +47,7 @@ const projectFromChain = (date: string, ordered: PeriodDays[]): { start: string;
   const previous = earlier[earlier.length - 1];
   const next = ordered.find((period) => period.from > date);
   const walk = (currentStart: string): { start: string; end: string } => {
-    const naturalEnd = periodEndOn(currentStart);
+    const naturalEnd = isoDay(periodEnd(civilUtc(currentStart)));
     const end = next != null && next.from <= naturalEnd ? shiftDays(next.from, -1) : naturalEnd;
     return date >= currentStart && date <= end
       ? { start: currentStart, end }
@@ -78,7 +74,7 @@ export const projectPeriodForDate = (date: string, periods: PeriodDays[]): Proje
     return {
       periodId: null,
       start: date,
-      end: periodEndOn(date),
+      end: isoDay(periodEnd(civilUtc(date))),
       willBeCreated: true,
       startsBeforeFirstPeriod: false,
     };
@@ -213,6 +209,66 @@ export type PairCandidate = {
   postedOn: string | null;
   status: BankTransactionStatus;
   pairId: string | null;
+};
+
+export type InboxMappedAccount = {
+  accountId: string;
+  isDebit: boolean;
+};
+
+export type ClassifiedInboxRow<T> = {
+  row: T;
+  kind: BankSuggestedKind;
+  categoryId: string | null;
+  subcategoryId: string | null;
+  candidate: PairCandidate;
+};
+
+export const classifyInboxRow = <
+  T extends {
+    id: string;
+    accountId: string | null;
+    cardId: string | null;
+    amountCents: string;
+    normalizedDescription: string;
+    postedOn: string | null;
+    status: BankTransactionStatus;
+    pairId: string | null;
+  },
+>(
+    row: T,
+    mapped: InboxMappedAccount[],
+    expenses: CategoryHint[]
+  ): ClassifiedInboxRow<T>[] => {
+  if (row.accountId == null || row.cardId == null) {
+    return [];
+  }
+  const mappedAccount = mapped.find((item) => item.accountId === row.accountId);
+  if (!mappedAccount) {
+    return [];
+  }
+  const kind = suggestedKindFor(
+    mappedAccount.isDebit,
+    BigInt(row.amountCents),
+    row.normalizedDescription
+  );
+  const category = suggestedCategoryFor(row.normalizedDescription, expenses);
+  return [
+    {
+      row,
+      kind,
+      categoryId: category?.categoryId ?? null,
+      subcategoryId: category?.subcategoryId ?? null,
+      candidate: {
+        id: row.id,
+        isDebit: mappedAccount.isDebit,
+        amountCents: BigInt(row.amountCents),
+        postedOn: row.postedOn,
+        status: row.status,
+        pairId: row.pairId,
+      },
+    },
+  ];
 };
 
 const pairable = (row: PairCandidate): boolean =>
