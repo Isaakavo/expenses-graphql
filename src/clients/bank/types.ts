@@ -35,6 +35,7 @@ export type BankAccount = {
 export type BankAccountSet = {
   errors: BankAccountError[];
   accounts: BankAccount[];
+  historyFrom?: CivilDate | null;
 };
 
 export type BankAccess = {

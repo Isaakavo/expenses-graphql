@@ -14,7 +14,12 @@ export type BankConnectionCreate = Pick<
   Partial<
     Pick<
       BankConnection,
-      'syncedThrough' | 'historyDeliveredFrom' | 'lastSyncedAt' | 'lastErrors' | 'syncLeaseUntil'
+      | 'syncedThrough'
+      | 'historyDeliveredFrom'
+      | 'lastSyncedAt'
+      | 'lastErrors'
+      | 'syncLeaseUntil'
+      | 'syncContinuationUntil'
     >
   >;
 
@@ -32,6 +37,7 @@ export type BankConnectionUpdate = Partial<
     | 'lastSyncedAt'
     | 'lastErrors'
     | 'syncLeaseUntil'
+    | 'syncContinuationUntil'
   >
 >;
 
@@ -76,6 +82,35 @@ export class BankConnectionRepository {
       transaction,
     });
     return connection && connection.update(fields, { transaction });
+  }
+
+  async tryAcquireLease(id: string, until: Date, now: Date): Promise<boolean> {
+    const [updated] = await BankConnection.update(
+      { syncLeaseUntil: until },
+      {
+        where: {
+          id,
+          userId: this.userId,
+          [Op.or]: [{ syncLeaseUntil: null }, { syncLeaseUntil: { [Op.lt]: now } }],
+        },
+      }
+    );
+    return updated === 1;
+  }
+
+  async renewLease(id: string, until: Date): Promise<boolean> {
+    const [updated] = await BankConnection.update(
+      { syncLeaseUntil: until },
+      { where: { id, userId: this.userId } }
+    );
+    return updated === 1;
+  }
+
+  async clearLease(id: string): Promise<void> {
+    await BankConnection.update(
+      { syncLeaseUntil: null },
+      { where: { id, userId: this.userId } }
+    );
   }
 
   async delete(id: string, transaction?: Transaction): Promise<number> {

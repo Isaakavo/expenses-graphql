@@ -1,6 +1,6 @@
 # Bank sync
 
-Status: design for bank import. No sync job, tables or GraphQL fields ship in the first PR. That PR adds this spec, secret sealing, date windows, a bank provider interface and the SimpleFIN adapter.
+Status: design for bank import. Tables, connection GraphQL and the sync engine ship in stacked PRs. Inbox, matching and `syncBankIfStale` stay in later PRs.
 
 The backend talks to a bank provider interface. SimpleFIN Bridge is the first adapter. Later sync, inbox and connection code depend on the shared types and `getBankProvider()`, not on SimpleFIN request details. Adding another provider means a new adapter plus a factory registration.
 
@@ -53,28 +53,30 @@ Bank of America debit and the Wells Fargo, Bank of America and Chase credit card
 
 `user_id` is `varchar(255)`, same as `expenses` and `card_payments`. Every query is scoped by `userId`.
 
-- `bank_connections`: sealed provider credential, `key_version`, `import_start_date`, status (`ACTIVE`, `NEEDS_ATTENTION`, `REVOKED`, `PAYMENT_REQUIRED`), `synced_through`, `history_delivered_from`, `last_synced_at`, sanitized `last_errors`, `sync_lease_until`.
+- `bank_connections`: sealed provider credential, `key_version`, `import_start_date`, status (`ACTIVE`, `NEEDS_ATTENTION`, `REVOKED`, `PAYMENT_REQUIRED`), `synced_through`, `history_delivered_from`, `last_synced_at`, sanitized `last_errors`, `sync_lease_until`, `sync_continuation_until`.
 - `bank_sync_requests`: each provider account fetch, with kind `DAILY`, `MANUAL` or `BACKFILL`.
 - `bank_accounts`: provider account mapped to one debit or credit card. No savings fund mapping in this version.
 - `bank_transactions`: signed cents, currency, description, civil date, pending flag, status, suggestion, optional pair, and at most one link to an expense, card payment or income. Unique on account plus provider transaction id.
 
 ## Sync
 
-`syncBankIfStale` does nothing when the last sync is newer than 24 hours, the connection is `REVOKED` or `PAYMENT_REQUIRED`, or another sync holds the lease.
+`syncBankNow` ships with the sync PR. `syncBankIfStale` stays for the next PR. It does nothing when the last sync is newer than 24 hours, the connection is `REVOKED` or `PAYMENT_REQUIRED`, or another sync holds the lease.
 
-The lease is a conditional update of `sync_lease_until` to 30 seconds ahead. Each provider request renews it. One GraphQL call makes at most two account fetches and at most 20 seconds of work, then returns `moreRemaining`. `planWindows` uses an exclusive end, so a range that includes today ends tomorrow in `America/Los_Angeles`.
+The lease is a conditional update of `sync_lease_until` to 30 seconds ahead when it is null or expired. If no row updates, the call returns `BANK_SYNC_IN_PROGRESS`. Each provider request renews the lease. The lease is cleared when the call finishes.
 
-Outside `NODE_ENV=production`, real provider calls run only when `BANK_SYNC_ALLOW_REAL=true`.
+One GraphQL call makes at most two account fetches and at most 20 seconds of work, then returns `moreRemaining` when windows remain. The window starts at `max(import_start_date, synced_through - 5 days)` and ends tomorrow in `America/Los_Angeles`, exclusive. `planWindows` splits that range into 85-day slices, oldest first. After a slice completes, `synced_through` advances to that slice end. It does not advance when the fetch has a general or connection error, or when an `act.*` error skipped a mapped import-enabled account.
 
-Manual sync requires 30 minutes since the previous manual sync and at most 15 manual syncs that day.
+`bank_sync_requests` records every `/accounts` fetch, including balances-only and the connect listing. The setup-token claim is not recorded. The daily budget is 20 fetches per civil day in `America/Los_Angeles`. A new manual sync needs 30 minutes since the previous manual sync and at most 15 manual syncs that day. A continuation that only finishes remaining windows after `moreRemaining` is not a new manual sync and is not blocked by the 30-minute rule. That continuation is allowed only while `sync_continuation_until` is still in the future; the marker lasts five minutes and a partial run does not clear `last_synced_at`. It still spends the daily request budget. Over either cap the call returns `BANK_SYNC_RATE_LIMITED`.
 
-A posted transaction updates the pending row with the same id, or the single pending row on that account with the same amount and normalized description in the last 7 days. A confirmed expense whose posted amount changed is updated in the same database transaction. If the new amount fails expense validation, the expense stays and the inbox row returns to review. A pending row that was still `TO_REVIEW` and no longer arrives becomes `REMOVED`.
+Outside `NODE_ENV=production`, real provider calls run only when `BANK_SYNC_ALLOW_REAL=true`. Otherwise `syncBankNow` returns `BANK_SYNC_UNAVAILABLE` and spends no quota. A missing or invalid `BANK_SECRET_KEY` is also `BANK_SYNC_UNAVAILABLE`.
+
+A stored row copies `card_id` from the mapped account. If the connection is gone when the sync finishes, the call returns `BANK_NOT_CONNECTED`. If it is no longer live, the call returns `BANK_CONNECTION_REVOKED`. A posted transaction updates the pending row with the same id, or the single pending row on that account with the same amount and normalized description in the last 7 days. A confirmed expense whose posted amount changed is updated in the same database transaction. If the new amount fails expense validation, the expense stays and the inbox row returns to review. A pending row that was still `TO_REVIEW` and no longer arrives becomes `REMOVED`.
 
 Run errors: `/accounts` 403 sets `REVOKED`. 402 sets `PAYMENT_REQUIRED`. `con.*` sets `NEEDS_ATTENTION` so the user can sign in again in the Bridge. `act.*` leaves a warning on that account and the other accounts continue. `gen.auth` sets `REVOKED`. `gen.api` is logged without the access URL and sets `NEEDS_ATTENTION`.
 
 ## GraphQL
 
-`bankConnection`, `connectSimplefin`, `updateBankImportStart`, `updateBankAccount` and `disconnectBank` ship with the connection PR. Inbox queries and the remaining mutations stay in later PRs.
+`bankConnection`, `connectSimplefin`, `updateBankImportStart`, `updateBankAccount` and `disconnectBank` ship with the connection PR. `syncBankNow` and `BankSyncResult` ship with the sync PR. Inbox queries and the remaining mutations stay in later PRs.
 
 Additive queries still to come: `bankInbox`, `bankInboxCount`.
 

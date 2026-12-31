@@ -1,5 +1,15 @@
 import { BankAccountError } from '../../../src/clients/bank/types.js';
-import { outcomeForBankErrors } from '../../../src/utils/bank-sync.js';
+import {
+  continuationOpen,
+  continuationUntil,
+  fetchKindForCall,
+  httpStatusForBankFailure,
+  leaseUntil,
+  outcomeForBankErrors,
+  pendingMatchSince,
+  restoredReviewStatus,
+  statusAfterBankRowUpdate,
+} from '../../../src/utils/bank-sync.js';
 
 const error = (
   code: string,
@@ -67,5 +77,49 @@ describe('outcomeForBankErrors', () => {
       skipAccountIds: [],
       logApiError: false,
     });
+  });
+});
+
+describe('bank sync helpers', () => {
+  it('renews the lease 30 seconds ahead', () => {
+    expect(leaseUntil(new Date('2026-12-30T20:00:00Z')).toISOString()).toBe(
+      '2026-12-30T20:00:30.000Z'
+    );
+  });
+
+  it('keeps a continuation open for five minutes', () => {
+    const now = new Date('2026-12-30T20:00:00Z');
+    expect(continuationUntil(now).toISOString()).toBe('2026-12-30T20:05:00.000Z');
+    expect(continuationOpen(continuationUntil(now), new Date('2026-12-30T20:04:59Z'))).toBe(true);
+    expect(continuationOpen(continuationUntil(now), new Date('2026-12-30T20:05:00Z'))).toBe(false);
+    expect(continuationOpen(null, now)).toBe(false);
+  });
+
+  it('looks back seven days for a pending match', () => {
+    expect(pendingMatchSince('2026-12-30')).toBe('2026-12-23');
+  });
+
+  it('maps payment and revoke failures to HTTP status', () => {
+    expect(httpStatusForBankFailure('PAYMENT_REQUIRED')).toBe(402);
+    expect(httpStatusForBankFailure('ACCESS_REVOKED')).toBe(403);
+    expect(httpStatusForBankFailure('REQUEST_FAILED')).toBeNull();
+  });
+
+  it('records only the first fetch of a new manual sync as MANUAL', () => {
+    expect(fetchKindForCall(false, 0)).toBe('MANUAL');
+    expect(fetchKindForCall(false, 1)).toBe('BACKFILL');
+    expect(fetchKindForCall(true, 0)).toBe('BACKFILL');
+  });
+
+  it('restores review status from the posted date', () => {
+    expect(restoredReviewStatus(null)).toBe('NEEDS_DATE');
+    expect(restoredReviewStatus('2026-12-30')).toBe('TO_REVIEW');
+    expect(statusAfterBankRowUpdate('REMOVED', '2026-12-30')).toBe('TO_REVIEW');
+    expect(statusAfterBankRowUpdate('REMOVED', null)).toBe('NEEDS_DATE');
+    expect(statusAfterBankRowUpdate('NEEDS_DATE', '2026-12-30')).toBe('TO_REVIEW');
+    expect(statusAfterBankRowUpdate('TO_REVIEW', null)).toBe('NEEDS_DATE');
+    expect(statusAfterBankRowUpdate('LINKED', '2026-12-30')).toBe('LINKED');
+    expect(statusAfterBankRowUpdate('NEEDS_DATE', null)).toBe('NEEDS_DATE');
+    expect(statusAfterBankRowUpdate('TO_REVIEW', '2026-12-30')).toBe('TO_REVIEW');
   });
 });

@@ -1,5 +1,43 @@
-import { BankAccountError } from '../clients/bank/types.js';
+import { BankAccountError, BankFailureCode, CivilDate } from '../clients/bank/index.js';
 import { BankConnectionStatus } from '../models/bank-connection.js';
+import { BankSyncRequestKind } from '../models/bank-sync-request.js';
+import { BankTransactionStatus } from '../models/bank-transaction.js';
+import { shiftDays } from './business-days.js';
+
+export const SYNC_LEASE_MS = 30_000;
+export const SYNC_WORK_MS = 20_000;
+export const MAX_FETCHES_PER_CALL = 2;
+export const DAILY_ACCOUNT_FETCH_LIMIT = 20;
+export const MANUAL_SYNC_LIMIT = 15;
+export const MANUAL_SYNC_GAP_MS = 30 * 60 * 1000;
+export const PENDING_MATCH_DAYS = 7;
+export const SYNC_CONTINUATION_MS = 5 * 60 * 1000;
+
+export const leaseUntil = (now: Date): Date => new Date(now.getTime() + SYNC_LEASE_MS);
+
+export const continuationUntil = (now: Date): Date =>
+  new Date(now.getTime() + SYNC_CONTINUATION_MS);
+
+export const continuationOpen = (until: Date | null, now: Date): boolean =>
+  until != null && until.getTime() > now.getTime();
+
+export const pendingMatchSince = (today: CivilDate): CivilDate =>
+  shiftDays(today, -PENDING_MATCH_DAYS);
+
+export const httpStatusForBankFailure = (code: BankFailureCode): number | null => {
+  if (code === 'PAYMENT_REQUIRED') {
+    return 402;
+  }
+  if (code === 'ACCESS_REVOKED') {
+    return 403;
+  }
+  return null;
+};
+
+export const fetchKindForCall = (
+  continuation: boolean,
+  fetchIndex: number
+): BankSyncRequestKind => (!continuation && fetchIndex === 0 ? 'MANUAL' : 'BACKFILL');
 
 export type BankRunErrorOutcome = {
   status: BankConnectionStatus | null;
@@ -50,3 +88,23 @@ export const outcomeForBankErrors = (errors: BankAccountError[]): BankRunErrorOu
     },
     { status: null, messages: [], skipAccountIds: [], logApiError: false }
   );
+
+export const restoredReviewStatus = (
+  postedOn: string | null
+): BankTransactionStatus => (postedOn == null ? 'NEEDS_DATE' : 'TO_REVIEW');
+
+export const statusAfterBankRowUpdate = (
+  current: BankTransactionStatus,
+  postedOn: string | null
+): BankTransactionStatus => {
+  if (current === 'REMOVED') {
+    return restoredReviewStatus(postedOn);
+  }
+  if (current === 'NEEDS_DATE' && postedOn != null) {
+    return 'TO_REVIEW';
+  }
+  if (current === 'TO_REVIEW' && postedOn == null) {
+    return 'NEEDS_DATE';
+  }
+  return current;
+};

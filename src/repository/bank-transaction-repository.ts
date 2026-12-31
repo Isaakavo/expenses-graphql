@@ -14,6 +14,7 @@ export type BankTransactionCreate = Pick<
   Partial<
     Pick<
       BankTransaction,
+      | 'cardId'
       | 'postedOn'
       | 'pending'
       | 'suggestedKind'
@@ -95,6 +96,26 @@ export class BankTransactionRepository {
         accountId,
         pending: true,
         postedOn: { [Op.gte]: since },
+      },
+      order: [
+        ['postedOn', 'ASC'],
+        ['createdAt', 'ASC'],
+      ],
+    });
+  }
+
+  async listPendingReviewInWindow(
+    accountId: string,
+    startOn: string,
+    endOnExclusive: string
+  ): Promise<BankTransaction[]> {
+    return BankTransaction.findAll({
+      where: {
+        userId: this.userId,
+        accountId,
+        pending: true,
+        status: 'TO_REVIEW',
+        postedOn: { [Op.gte]: startOn, [Op.lt]: endOnExclusive },
       },
       order: [
         ['postedOn', 'ASC'],

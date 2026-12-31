@@ -18,6 +18,12 @@ export class BankSyncRequestRepository {
     });
   }
 
+  async countSince(since: Date): Promise<number> {
+    return BankSyncRequest.count({
+      where: { userId: this.userId, requestedAt: { [Op.gte]: since } },
+    });
+  }
+
   async countKindSince(kind: BankSyncRequestKind, since: Date): Promise<number> {
     return BankSyncRequest.count({
       where: { userId: this.userId, kind, requestedAt: { [Op.gte]: since } },

@@ -31,6 +31,12 @@ export const bankConnectionRevoked = () =>
 export const bankNeedsAttention = () =>
   bankError('BANK_NEEDS_ATTENTION', 'The bank connection needs attention', 409);
 
+export const bankSyncInProgress = () =>
+  bankError('BANK_SYNC_IN_PROGRESS', 'A bank sync is already running', 409);
+
+export const bankSyncRateLimited = () =>
+  bankError('BANK_SYNC_RATE_LIMITED', 'Bank sync is rate limited', 429);
+
 export const graphqlErrorForBankFailure = (
   code: Exclude<BankFailureCode, 'INVALID_CONNECT'>
 ): GraphQLError => {

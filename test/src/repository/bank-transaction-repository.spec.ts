@@ -105,6 +105,14 @@ describe('BankTransactionRepository', () => {
     await expect(stranger.list()).resolves.toEqual([]);
     await expect(stranger.listForAccount(account.id)).resolves.toEqual([]);
     await expect(stranger.listPendingReview(account.id, '2026-12-01')).resolves.toEqual([]);
+    expect(
+      (await owner.listPendingReviewInWindow(account.id, '2026-12-15', '2026-12-21')).map(
+        (row) => row.providerTransactionId
+      )
+    ).toEqual(['txn-on', 'txn-3']);
+    await expect(stranger.listPendingReviewInWindow(account.id, '2026-12-01', '2026-12-31')).resolves.toEqual(
+      []
+    );
   });
 
   it('updates and deletes a movement only for its owner', async () => {

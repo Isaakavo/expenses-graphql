@@ -69,6 +69,12 @@ export enum BankConnectionStatus {
   REVOKED = 'REVOKED'
 }
 
+export type BankSyncResult = {
+  __typename?: 'BankSyncResult';
+  connection: BankConnection;
+  moreRemaining: Scalars['Boolean']['output'];
+};
+
 export type Card = {
   __typename?: 'Card';
   alias?: Maybe<Scalars['String']['output']>;
@@ -570,6 +576,7 @@ export type Mutation = {
   reconcileSavingsFund?: Maybe<SavingsMovement>;
   recordCardPayment: CardPayment;
   setCardCreditSettings: Card;
+  syncBankNow: BankSyncResult;
   transferSavings: Array<SavingsMovement>;
   unarchiveCard: Card;
   unarchiveSavingsFund: SavingsFund;
@@ -1340,6 +1347,7 @@ export type ResolversTypes = ResolversObject<{
   BankAccount: ResolverTypeWrapper<BankAccount>;
   BankConnection: ResolverTypeWrapper<BankConnection>;
   BankConnectionStatus: BankConnectionStatus;
+  BankSyncResult: ResolverTypeWrapper<BankSyncResult>;
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
   Card: ResolverTypeWrapper<Card>;
   CardBalance: ResolverTypeWrapper<CardBalance>;
@@ -1447,6 +1455,7 @@ export type ResolversParentTypes = ResolversObject<{
   AllExpensesByDateRangeInput: AllExpensesByDateRangeInput;
   BankAccount: BankAccount;
   BankConnection: BankConnection;
+  BankSyncResult: BankSyncResult;
   Boolean: Scalars['Boolean']['output'];
   Card: Card;
   CardBalance: CardBalance;
@@ -1553,6 +1562,11 @@ export type BankConnectionResolvers<ContextType = Context, ParentType extends Re
   lastSyncedAt?: Resolver<Maybe<ResolversTypes['Date']>, ParentType, ContextType>;
   status?: Resolver<ResolversTypes['BankConnectionStatus'], ParentType, ContextType>;
   syncedThrough?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type BankSyncResultResolvers<ContextType = Context, ParentType extends ResolversParentTypes['BankSyncResult'] = ResolversParentTypes['BankSyncResult']> = ResolversObject<{
+  connection?: Resolver<ResolversTypes['BankConnection'], ParentType, ContextType>;
+  moreRemaining?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;
 
 export type CardResolvers<ContextType = Context, ParentType extends ResolversParentTypes['Card'] = ResolversParentTypes['Card']> = ResolversObject<{
@@ -1861,6 +1875,7 @@ export type MutationResolvers<ContextType = Context, ParentType extends Resolver
   reconcileSavingsFund?: Resolver<Maybe<ResolversTypes['SavingsMovement']>, ParentType, ContextType, RequireFields<MutationReconcileSavingsFundArgs, 'input'>>;
   recordCardPayment?: Resolver<ResolversTypes['CardPayment'], ParentType, ContextType, RequireFields<MutationRecordCardPaymentArgs, 'input'>>;
   setCardCreditSettings?: Resolver<ResolversTypes['Card'], ParentType, ContextType, RequireFields<MutationSetCardCreditSettingsArgs, 'cardId'>>;
+  syncBankNow?: Resolver<ResolversTypes['BankSyncResult'], ParentType, ContextType>;
   transferSavings?: Resolver<Array<ResolversTypes['SavingsMovement']>, ParentType, ContextType, RequireFields<MutationTransferSavingsArgs, 'input'>>;
   unarchiveCard?: Resolver<ResolversTypes['Card'], ParentType, ContextType, RequireFields<MutationUnarchiveCardArgs, 'id'>>;
   unarchiveSavingsFund?: Resolver<ResolversTypes['SavingsFund'], ParentType, ContextType, RequireFields<MutationUnarchiveSavingsFundArgs, 'id'>>;
@@ -2024,6 +2039,7 @@ export type UserSettingsResolvers<ContextType = Context, ParentType extends Reso
 export type Resolvers<ContextType = Context> = ResolversObject<{
   BankAccount?: BankAccountResolvers<ContextType>;
   BankConnection?: BankConnectionResolvers<ContextType>;
+  BankSyncResult?: BankSyncResultResolvers<ContextType>;
   Card?: CardResolvers<ContextType>;
   CardBalance?: CardBalanceResolvers<ContextType>;
   CardBalanceTotal?: CardBalanceTotalResolvers<ContextType>;
