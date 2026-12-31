@@ -386,6 +386,73 @@ describe('BankInboxService matching', () => {
     );
   });
 
+  it('rejects a live pair that lost its date, card, amounts or dates', async () => {
+    const { debit, credit, checking, cardAccount } = await connect();
+    const payment = await CardPayment.create({
+      userId,
+      cardId: credit.id,
+      amount: '25.00',
+      paidOn: '2026-12-10',
+    });
+    const debitRow = await row(checking.id, debit.id, 'pay-d', '-2500', 'Chase payment', '2026-12-10');
+    const creditRow = await row(
+      cardAccount.id,
+      credit.id,
+      'pay-c',
+      '2500',
+      'Payment thank you',
+      '2026-12-10'
+    );
+    await service().persistSuggestions();
+    await debitRow.reload();
+    await creditRow.reload();
+
+    await creditRow.update({ postedOn: null });
+    await expect(codeOf(service().confirmMatch(debitRow.id, null, payment.id))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+    await creditRow.update({ postedOn: '2026-12-10', cardId: null });
+    await expect(codeOf(service().confirmMatch(debitRow.id, null, payment.id))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+    await db().query('PRAGMA foreign_keys = OFF');
+    await creditRow.update({ cardId: '00000000-0000-4000-8000-000000000099' });
+    await expect(codeOf(service().confirmMatch(debitRow.id, null, payment.id))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+    await creditRow.update({ cardId: credit.id, amountCents: '2400' });
+    await expect(codeOf(service().confirmMatch(debitRow.id, null, payment.id))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+    await creditRow.update({ amountCents: '2500', postedOn: '2026-12-14' });
+    await expect(codeOf(service().confirmMatch(debitRow.id, null, payment.id))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+    await creditRow.update({ postedOn: '2026-12-10', amountCents: '-2500' });
+    await expect(codeOf(service().confirmMatch(debitRow.id, null, payment.id))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+    await debitRow.update({ amountCents: '2500' });
+    await creditRow.update({ amountCents: '2500' });
+    await expect(codeOf(service().confirmMatch(debitRow.id, null, payment.id))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+    await expect(debitRow.reload()).resolves.toMatchObject({ status: 'TO_REVIEW', cardPaymentId: null });
+  });
+
+  it('confirms an expense when its stored pair has no reviewable mate', async () => {
+    const { debit, checking, period, subcategory } = await connect();
+    await db().query('PRAGMA foreign_keys = OFF');
+    const recorded = await expense(debit.id, period.id, subcategory.id, 12.5, '2026-12-10');
+    const bank = await row(checking.id, debit.id, 'exp-pair', '-1250', 'Coffee Shop', '2026-12-10');
+    await bank.update({ pairId: '00000000-0000-4000-8000-000000000051' });
+
+    await expect(service().confirmMatch(bank.id, recorded.id, null)).resolves.toMatchObject({
+      status: 'LINKED',
+    });
+    await expect(bank.reload()).resolves.toMatchObject({ status: 'LINKED', expenseId: recorded.id });
+  });
+
   it('does not match an expense in another currency and rejects a refund confirm', async () => {
     const { debit, credit, checking, cardAccount, period, subcategory } = await connect();
     await db().query('PRAGMA foreign_keys = OFF');

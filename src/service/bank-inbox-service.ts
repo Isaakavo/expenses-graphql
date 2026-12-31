@@ -22,6 +22,7 @@ import {
   classifyInboxRow,
   datesWithinPairWindow,
   daysApart,
+  pairedMateCardId,
   pairedTransactionIdFor,
   periodLabelFor,
   projectPeriodForDate,
@@ -146,7 +147,7 @@ export class BankInboxService {
           item.candidate.isDebit,
           context,
           periods,
-          this.mateCardFrom(item.row, pairId, classified, pairIds)
+          pairedMateCardId(item.row, pairId, classified, pairIds)
         );
         if (
           item.row.suggestedKind !== item.kind ||
@@ -545,21 +546,6 @@ export class BankInboxService {
       })
     );
     return { views };
-  }
-
-  private mateCardFrom(
-    row: BankTransaction,
-    pairId: string | null,
-    classified: { row: BankTransaction }[],
-    pairIds: Map<string, string | null>
-  ): string | null {
-    if (pairId == null || row.status !== 'TO_REVIEW') {
-      return null;
-    }
-    const mate = classified.find(
-      (item) => item.row.id !== row.id && pairIds.get(item.row.id) === pairId
-    );
-    return mate?.row.cardId ?? null;
   }
 
   private suggestionFor(

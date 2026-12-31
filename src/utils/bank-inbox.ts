@@ -334,6 +334,21 @@ export const cardPaymentPairIds = (rows: PairCandidate[]): Map<string, string | 
   }, new Map<string, string | null>());
 };
 
+export const pairedMateCardId = (
+  row: { id: string; status: BankTransactionStatus },
+  pairId: string | null,
+  classified: { row: { id: string; cardId: string | null } }[],
+  pairIds: Map<string, string | null>
+): string | null => {
+  if (pairId == null || row.status !== 'TO_REVIEW') {
+    return null;
+  }
+  const mate = classified.find(
+    (item) => item.row.id !== row.id && pairIds.get(item.row.id) === pairId
+  );
+  return mate?.row.cardId ?? null;
+};
+
 export const pairedTransactionIdFor = (
   rowId: string,
   pairId: string | null,
