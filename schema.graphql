@@ -857,6 +857,8 @@ type Query {
   investmentDetails: InvestmentDetail!
   #TODO add input for query dates
   udiValue: UdiValue!
+  # Null when the user has never connected a bank
+  bankConnection: BankConnection
 }
 
 type Mutation {
@@ -907,4 +909,45 @@ type Mutation {
   deleteCategorySetting(categoryId: ID!): CategorySetting!
   updateCategoryAllocation(input: UpdateCategoryAllocationInput): CategorySetting!
   createInvestmentRecord(input: InvestmentRecordInput): InvestmentRecord!
+  # Claims a SimpleFIN setup token. The token is not stored. A second live connection fails with CONFLICT
+  connectSimplefin(setupToken: String!, importStartDate: String!): BankConnection!
+  updateBankImportStart(importStartDate: String!): BankConnection!
+  # A credit account maps only to a credit card with credit settings; otherwise CARD_NOT_TRACKED
+  updateBankAccount(input: UpdateBankAccountInput!): BankAccount!
+  disconnectBank(deleteUnreviewed: Boolean!): Boolean!
+}
+
+enum BankConnectionStatus {
+  ACTIVE
+  NEEDS_ATTENTION
+  REVOKED
+  PAYMENT_REQUIRED
+}
+
+type BankAccount {
+  id: ID!
+  name: String!
+  currency: CurrencyCode!
+  cardId: ID
+  balance: String
+  # yyyy-MM-dd in America/Los_Angeles
+  balanceAt: String
+  importEnabled: Boolean!
+}
+
+type BankConnection {
+  status: BankConnectionStatus!
+  # yyyy-MM-dd
+  importStartDate: String!
+  syncedThrough: String
+  historyDeliveredFrom: String
+  lastSyncedAt: Date
+  lastErrors: [String!]!
+  accounts: [BankAccount!]!
+}
+
+input UpdateBankAccountInput {
+  accountId: ID!
+  cardId: ID
+  importEnabled: Boolean!
 }

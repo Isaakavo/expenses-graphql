@@ -1,4 +1,4 @@
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { BankTransaction, BankTransactionStatus } from '../models/bank-transaction.js';
 
 export type BankTransactionCreate = Pick<
@@ -48,6 +48,7 @@ export type BankTransactionUpdate = Partial<
     | 'incomeId'
     | 'matchExpenseId'
     | 'confirmedAmountCents'
+    | 'cardId'
   >
 >;
 
@@ -113,5 +114,65 @@ export class BankTransactionRepository {
 
   async delete(id: string): Promise<number> {
     return BankTransaction.destroy({ where: { id, userId: this.userId } });
+  }
+
+  async ignoreReviewBefore(
+    accountIds: string[],
+    before: string,
+    transaction?: Transaction
+  ): Promise<number> {
+    if (accountIds.length === 0) {
+      return 0;
+    }
+    const [updated] = await BankTransaction.update(
+      { status: 'IGNORED' },
+      {
+        where: {
+          userId: this.userId,
+          accountId: { [Op.in]: accountIds },
+          status: 'TO_REVIEW',
+          postedOn: { [Op.lt]: before },
+        },
+        transaction,
+      }
+    );
+    return updated;
+  }
+
+  async deleteForAccounts(
+    accountIds: string[],
+    statuses?: BankTransactionStatus[],
+    transaction?: Transaction
+  ): Promise<number> {
+    if (accountIds.length === 0) {
+      return 0;
+    }
+    return BankTransaction.destroy({
+      where: {
+        userId: this.userId,
+        accountId: { [Op.in]: accountIds },
+        ...(statuses && { status: { [Op.in]: statuses } }),
+      },
+      transaction,
+    });
+  }
+
+  async countForAccount(accountId: string, transaction?: Transaction): Promise<number> {
+    return BankTransaction.count({ where: { userId: this.userId, accountId }, transaction });
+  }
+
+  async copyCardIdIfMissing(
+    accountId: string,
+    cardId: string,
+    transaction?: Transaction
+  ): Promise<number> {
+    const [updated] = await BankTransaction.update(
+      { cardId },
+      {
+        where: { userId: this.userId, accountId, cardId: null },
+        transaction,
+      }
+    );
+    return updated;
   }
 }

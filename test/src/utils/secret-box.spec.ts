@@ -1,4 +1,4 @@
-import { openSecret, sealSecret } from '../../../src/utils/secret-box.js';
+import { bankSecretConfigured, openSecret, sealSecret } from '../../../src/utils/secret-box.js';
 
 const key = Buffer.alloc(32, 7).toString('base64');
 
@@ -33,7 +33,12 @@ describe('secret-box', () => {
 
   it('rejects a missing key', () => {
     delete process.env.BANK_SECRET_KEY;
+    expect(bankSecretConfigured()).toBe(false);
     expect(() => sealSecret('secret')).toThrow('BANK_SECRET_KEY is not set');
+  });
+
+  it('reports a configured 32-byte key', () => {
+    expect(bankSecretConfigured()).toBe(true);
   });
 
   it('rejects a key that is not 32 bytes', () => {

@@ -44,6 +44,10 @@ import {
   updateCategorySetting,
   updateCategoryAllocation,
   createInvestmentRecord,
+  connectSimplefin,
+  updateBankImportStart,
+  updateBankAccount,
+  disconnectBank,
 } from './mutation/index.js';
 
 //TODO add mutation for deletion
@@ -92,6 +96,10 @@ const mutations: MutationResolvers = {
   deleteCategorySetting: withErrorHandling('deleteCategorySetting', deleteCategorySetting),
   updateCategoryAllocation: withErrorHandling('updateCategoryAllocation', updateCategoryAllocation),
   createInvestmentRecord: withErrorHandling('createInvestmentRecord', createInvestmentRecord),
+  connectSimplefin: withErrorHandling('connectSimplefin', connectSimplefin),
+  updateBankImportStart: withErrorHandling('updateBankImportStart', updateBankImportStart),
+  updateBankAccount: withErrorHandling('updateBankAccount', updateBankAccount),
+  disconnectBank: withErrorHandling('disconnectBank', disconnectBank),
 };
 
 export default mutations;

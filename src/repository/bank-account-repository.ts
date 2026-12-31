@@ -1,3 +1,4 @@
+import { Transaction } from 'sequelize';
 import { BankAccount } from '../models/bank-account.js';
 
 export type BankAccountCreate = Pick<
@@ -13,13 +14,14 @@ export type BankAccountUpdate = Partial<
 export class BankAccountRepository {
   constructor(private userId: string) {}
 
-  async listForConnection(connectionId: string): Promise<BankAccount[]> {
+  async listForConnection(connectionId: string, transaction?: Transaction): Promise<BankAccount[]> {
     return BankAccount.findAll({
       where: { userId: this.userId, connectionId },
       order: [
         ['name', 'ASC'],
         ['id', 'ASC'],
       ],
+      transaction,
     });
   }
 
@@ -36,13 +38,30 @@ export class BankAccountRepository {
     });
   }
 
-  async create(fields: BankAccountCreate): Promise<BankAccount> {
-    return BankAccount.create({ ...fields, userId: this.userId });
+  async findByCardId(connectionId: string, cardId: string): Promise<BankAccount | null> {
+    return BankAccount.findOne({
+      where: { userId: this.userId, connectionId, cardId },
+    });
   }
 
-  async update(id: string, fields: BankAccountUpdate): Promise<BankAccount | null> {
-    const account = await BankAccount.findOne({ where: { id, userId: this.userId } });
-    return account && account.update(fields);
+  async create(fields: BankAccountCreate, transaction?: Transaction): Promise<BankAccount> {
+    return BankAccount.create({ ...fields, userId: this.userId }, { transaction });
+  }
+
+  async update(
+    id: string,
+    fields: BankAccountUpdate,
+    transaction?: Transaction
+  ): Promise<BankAccount | null> {
+    const account = await BankAccount.findOne({
+      where: { id, userId: this.userId },
+      transaction,
+    });
+    return account && account.update(fields, { transaction });
+  }
+
+  async delete(id: string, transaction?: Transaction): Promise<number> {
+    return BankAccount.destroy({ where: { id, userId: this.userId }, transaction });
   }
 
   async deleteForConnection(connectionId: string): Promise<number> {

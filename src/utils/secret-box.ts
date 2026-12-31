@@ -23,6 +23,15 @@ const readKey = (): Buffer => {
   return key;
 };
 
+export const bankSecretConfigured = (): boolean => {
+  try {
+    readKey();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 export const sealSecret = (plain: string): SealedSecret => {
   const iv = randomBytes(IV_BYTES);
   const cipher = createCipheriv('aes-256-gcm', readKey(), iv, { authTagLength: AUTH_TAG_BYTES });

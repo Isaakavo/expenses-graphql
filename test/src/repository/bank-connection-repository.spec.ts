@@ -31,6 +31,15 @@ describe('BankConnectionRepository', () => {
 
     await expect(owner.findLive()).resolves.toBeNull();
     await expect(owner.find(created.id)).resolves.toMatchObject({ status: 'REVOKED' });
+    await expect(owner.findCurrent()).resolves.toMatchObject({ id: created.id, status: 'REVOKED' });
+    await expect(stranger.findCurrent()).resolves.toBeNull();
+  });
+
+  it('prefers the live connection over a revoked one', async () => {
+    await owner.create({ ...sealed, status: 'REVOKED' });
+    const live = await owner.create(sealed);
+
+    await expect(owner.findCurrent()).resolves.toMatchObject({ id: live.id, status: 'ACTIVE' });
   });
 
   it('updates and deletes a connection only for its owner', async () => {

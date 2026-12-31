@@ -3,6 +3,7 @@ import { Expense } from '../../../src/models/expense.js';
 import { Period } from '../../../src/models/periods.js';
 import { SubCategory } from '../../../src/models/sub-category.js';
 import { BankTransaction } from '../../../src/models/bank-transaction.js';
+import { Card } from '../../../src/models/card.js';
 import { BankAccountRepository } from '../../../src/repository/bank-account-repository.js';
 import { BankConnectionRepository } from '../../../src/repository/bank-connection-repository.js';
 import { BankTransactionRepository } from '../../../src/repository/bank-transaction-repository.js';
@@ -156,5 +157,46 @@ describe('BankTransactionRepository', () => {
     expect(linked.expenseId).toBeNull();
     expect(linked.matchExpenseId).toBeNull();
     expect(linked.suggestedSubcategoryId).toBeNull();
+  });
+
+  it('ignores earlier review rows and deletes by status only for the owner', async () => {
+    const account = await setup();
+    await owner.create(movement(account.id, 'txn-old', '2026-12-01'));
+    await owner.create(movement(account.id, 'txn-new', '2026-12-20'));
+    await owner.create({ ...movement(account.id, 'txn-linked', '2026-12-01'), status: 'LINKED' });
+
+    await expect(owner.ignoreReviewBefore([], '2026-12-10')).resolves.toBe(0);
+    await expect(stranger.ignoreReviewBefore([account.id], '2026-12-10')).resolves.toBe(0);
+    await expect(owner.ignoreReviewBefore([account.id], '2026-12-10')).resolves.toBe(1);
+    await expect(owner.findByProviderTransactionId(account.id, 'txn-old')).resolves.toMatchObject({
+      status: 'IGNORED',
+    });
+    await expect(owner.countForAccount(account.id)).resolves.toBe(3);
+    await expect(stranger.countForAccount(account.id)).resolves.toBe(0);
+    await expect(owner.deleteForAccounts([], ['IGNORED'])).resolves.toBe(0);
+    await expect(stranger.deleteForAccounts([account.id], ['IGNORED'])).resolves.toBe(0);
+    await expect(owner.deleteForAccounts([account.id], ['IGNORED'])).resolves.toBe(1);
+    await expect(owner.deleteForAccounts([account.id])).resolves.toBe(2);
+    await expect(BankTransaction.count()).resolves.toBe(0);
+  });
+
+  it('copies a card onto movements that do not already have one', async () => {
+    const account = await setup();
+    const previous = await Card.create({ userId: 'user-a', bank: 'Old', isDebit: true });
+    const next = await Card.create({ userId: 'user-a', bank: 'BofA', isDebit: true });
+    const kept = await owner.create({
+      ...movement(account.id, 'txn-kept', '2026-12-15'),
+      status: 'LINKED',
+    });
+    const already = await owner.create({
+      ...movement(account.id, 'txn-card', '2026-12-16'),
+      status: 'LINKED',
+    });
+    await already.update({ cardId: previous.id });
+
+    await expect(stranger.copyCardIdIfMissing(account.id, next.id)).resolves.toBe(0);
+    await expect(owner.copyCardIdIfMissing(account.id, next.id)).resolves.toBe(1);
+    await expect(kept.reload()).resolves.toMatchObject({ cardId: next.id });
+    await expect(already.reload()).resolves.toMatchObject({ cardId: previous.id });
   });
 });
