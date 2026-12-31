@@ -107,6 +107,8 @@ describe('bank inbox queries', () => {
       pairId: null,
       pairedTransactionId: null,
       matchExpenseId: null,
+      matchCardPaymentId: null,
+      matchIncomeId: null,
       periodId: null,
       periodLabel: '',
       periodWillBeCreated: false,
