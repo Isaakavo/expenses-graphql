@@ -216,6 +216,7 @@ type CardPayment {
   # yyyy-MM-dd
   paidOn: String!
   comment: String
+  fromBank: Boolean!
 }
 
 # Amounts in the card currency, as of the client's today
@@ -653,6 +654,8 @@ input CreateExpenseInput {
   savingsFundId: ID
   # Unless fixedRate, the backend recomputes total from the amount and the rate of payBefore
   foreignAmount: ForeignAmountInput
+  # When set, records this inbox row as the new expense and links it
+  bankTransactionId: ID
 }
 
 input ReimbursableShareInput {
@@ -729,6 +732,8 @@ input RecordCardPaymentInput {
   comment: String
   # The period this payment pays; without it, the one that ended before paidOn
   periodId: ID
+  # When set, records this inbox row (or a complete pair) as the payment. periodId is then required
+  bankTransactionId: ID
 }
 
 input UpdateCardPaymentInput {
@@ -928,6 +933,8 @@ type Mutation {
   confirmBankMatch(bankTransactionId: ID!, expenseId: ID, cardPaymentId: ID): BankTransaction!
   dismissBankMatch(bankTransactionId: ID!): BankTransaction!
   unlinkBankTransaction(bankTransactionId: ID!): BankTransaction!
+  confirmBankIncome(bankTransactionId: ID!, mode: BankIncomeMode!, convertedTotal: Float): BankTransaction!
+  confirmBankRefund(bankTransactionId: ID!, expenseId: ID!): BankTransaction!
 }
 
 enum BankConnectionStatus {
@@ -995,6 +1002,12 @@ enum BankInboxKind {
   REFUND
   SAVINGS_TRANSFER
   OTHER_INFLOW
+}
+
+enum BankIncomeMode {
+  UPDATE_EXISTING
+  CREATE
+  CONVERT_TO_PERIOD_CURRENCY
 }
 
 type BankTransaction {

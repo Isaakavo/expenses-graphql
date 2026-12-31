@@ -58,7 +58,11 @@ beforeEach(() => {
   };
   periodRepository = { getPeriodBy: vi.fn() };
   service = new IncomeService(userId, sequelize);
-  Object.assign(service, { incomeRepository, periodRepository });
+  Object.assign(service, {
+    incomeRepository,
+    periodRepository,
+    bankTransactions: { ignoreLiveLinks: vi.fn().mockResolvedValue(0) },
+  });
 });
 
 describe('IncomeService', () => {

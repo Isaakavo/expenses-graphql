@@ -44,6 +44,7 @@ export type BankInboxView = {
   periodLabel: string;
   periodWillBeCreated: boolean;
   startsBeforeFirstPeriod: boolean;
+  badge: string | null;
 };
 
 export const adaptBankTransaction = (row: BankInboxView): GraphqlBankTransaction => ({
@@ -68,7 +69,7 @@ export const adaptBankTransaction = (row: BankInboxView): GraphqlBankTransaction
   periodLabel: row.periodLabel,
   periodWillBeCreated: row.periodWillBeCreated,
   startsBeforeFirstPeriod: row.startsBeforeFirstPeriod,
-  badge: null,
+  badge: row.badge,
 });
 
 export const adaptBankAccount = (account: BankAccount): GraphqlBankAccount => ({

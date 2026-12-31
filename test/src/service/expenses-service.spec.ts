@@ -1100,7 +1100,10 @@ describe('deleteExpense', () => {
   beforeEach(() => {
     getExpenseState = vi.fn().mockResolvedValue(current);
     deleteExpense = vi.fn().mockResolvedValue(true);
-    Object.assign(service, { expenseRepository: { getExpenseState, deleteExpense } });
+    Object.assign(service, {
+      expenseRepository: { getExpenseState, deleteExpense },
+      bankTransactions: { ignoreLiveLinks: vi.fn().mockResolvedValue(0) },
+    });
   });
 
   it('locks, deletes and restates the savings of the expense in one transaction', async () => {

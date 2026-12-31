@@ -5,8 +5,8 @@ import { BankSyncService } from '../../../service/bank-sync-service.js';
 export const syncBankNow: MutationResolvers['syncBankNow'] = async (
   _,
   __,
-  { user: { userId } }
+  { user: { userId }, sequelizeClient }
 ) => {
-  const result = await new BankSyncService(userId).syncNow();
+  const result = await new BankSyncService(userId, sequelizeClient).syncNow();
   return adaptBankSyncResult(result.connection, result.accounts, result.moreRemaining);
 };

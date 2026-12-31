@@ -98,6 +98,7 @@ src/
 │   ├── bank-connection-service.ts # Connect, map, import start and disconnect
 │   ├── bank-sync-service.ts    # syncBankNow and syncBankIfStale: lease, budget, windows, upsert
 │   ├── bank-inbox-service.ts   # Inbox, suggestions, card-payment pairs, ignore and restore
+│   ├── bank-confirm-service.ts # Create expense or payment from inbox, income, refund
 │   ├── user-settings-service.ts # Default currency (USD when no row)
 │   ├── exchange-rate-service.ts # Banxico FIX cache: lazy gap fill, stale fallback, throttle, backfill
 │   └── ...

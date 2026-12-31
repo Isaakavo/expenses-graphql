@@ -87,6 +87,7 @@ describe('bank adapter', () => {
         periodLabel: '2026-12-01 - 2026-12-14',
         periodWillBeCreated: false,
         startsBeforeFirstPeriod: false,
+        badge: null,
       })
     ).toMatchObject({
       amount: '-$12.50',

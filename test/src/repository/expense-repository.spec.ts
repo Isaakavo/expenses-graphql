@@ -138,4 +138,17 @@ describe('ExpenseRepository goal spending exclusion', () => {
     const listed = await repo.listMatchCandidates();
     expect(listed.every((row) => row.categoryKey == null)).toBe(true);
   });
+
+  it('updates an expense and rejects a missing id', async () => {
+    const expense = await Expense.findOne({ where: { concept: 'plain' } });
+    await expect(repo.updateExpense(expense!.id, { total: 15 })).resolves.toMatchObject({
+      total: 15,
+    });
+    await expect(repo.updateExpense('00000000-0000-4000-8000-000000000099', { total: 1 })).rejects.toThrow(
+      'Expense id not found'
+    );
+    vi.spyOn(Expense, 'findOne').mockResolvedValueOnce(null);
+    await expect(repo.updateExpense(expense!.id, { total: 16 })).rejects.toThrow('Expense id not found');
+    vi.mocked(Expense.findOne).mockRestore();
+  });
 });

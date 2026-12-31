@@ -38,12 +38,16 @@ export const adaptCardDTO = (card: CardSource): CardDTO => {
   };
 };
 
-export const adaptCardPayment = (payment: CardPayment): CardPaymentDTO => ({
+export const adaptCardPayment = (
+  payment: CardPayment,
+  fromBank = false
+): CardPaymentDTO => ({
   id: payment.id,
   cardId: payment.cardId,
   amount: formatCurrency(Number(payment.amount)),
   paidOn: payment.paidOn,
   comment: payment.comment ?? null,
+  fromBank,
 });
 
 const money = (cents: number) => formatCurrency(cents / 100);
@@ -64,7 +68,9 @@ export const adaptCardBalance = (balance: CardBalanceResult): CardBalanceDTO => 
   toPay: money(balance.toPay),
   newCharges: money(balance.newCharges),
   carriedOver: money(balance.carriedOver),
-  lastPayment: balance.lastPayment && adaptCardPayment(balance.lastPayment),
+  lastPayment:
+    balance.lastPayment &&
+    adaptCardPayment(balance.lastPayment, balance.lastPaymentFromBank === true),
   scheduled: money(balance.scheduled),
   creditUsed: money(balance.creditUsed),
   availableCredit: balance.availableCredit == null ? null : money(balance.availableCredit),

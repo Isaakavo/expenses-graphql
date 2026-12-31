@@ -55,6 +55,8 @@ import {
   confirmBankMatch,
   dismissBankMatch,
   unlinkBankTransaction,
+  confirmBankIncome,
+  confirmBankRefund,
 } from './mutation/index.js';
 
 //TODO add mutation for deletion
@@ -114,6 +116,8 @@ const mutations: MutationResolvers = {
   confirmBankMatch: withErrorHandling('confirmBankMatch', confirmBankMatch),
   dismissBankMatch: withErrorHandling('dismissBankMatch', dismissBankMatch),
   unlinkBankTransaction: withErrorHandling('unlinkBankTransaction', unlinkBankTransaction),
+  confirmBankIncome: withErrorHandling('confirmBankIncome', confirmBankIncome),
+  confirmBankRefund: withErrorHandling('confirmBankRefund', confirmBankRefund),
 };
 
 export default mutations;

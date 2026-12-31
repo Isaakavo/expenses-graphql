@@ -10,6 +10,7 @@ import {
 import { RecurrenceRepository } from '../repository/recurrence-repository.js';
 import { sequential, seriesDates } from '../utils/recurrence-utils.js';
 import { isoDay } from '../utils/iso-date.js';
+import { BankTransactionRepository } from '../repository/bank-transaction-repository.js';
 import { ExpenseRepository } from '../repository/expense-repository.js';
 import { GoalService } from './goal-service.js';
 import { SavingsService } from './savings-service.js';
@@ -27,6 +28,8 @@ import {
 } from '../utils/decimal.js';
 import { conflictError } from '../utils/conflict-error.js';
 import { validationError } from '../utils/validation-error.js';
+import { appendRefundComment, dollarsFromCents, refundNote } from '../utils/bank-confirm.js';
+import { centsOf } from '../utils/bank-matching.js';
 import {
   assertCommentLength,
   assertRepetitions,
@@ -126,6 +129,7 @@ const DOMESTIC_COLUMNS: ForeignColumns = {
 
 export class ExpensesService {
   private cardRepository: CardRepository;
+  private bankTransactions: BankTransactionRepository;
   private expenseRepository: ExpenseRepository;
   private periodRepository: PeriodRepository;
   private goalService: GoalService;
@@ -139,6 +143,7 @@ export class ExpensesService {
 
   constructor(userId: string, sequelize: Sequelize) {
     this.cardRepository = new CardRepository(userId);
+    this.bankTransactions = new BankTransactionRepository(userId);
     this.expenseRepository = new ExpenseRepository(userId, sequelize);
     this.periodRepository = new PeriodRepository(userId, sequelize);
     this.goalService = new GoalService(userId, sequelize);
@@ -637,10 +642,120 @@ export class ExpensesService {
     );
   }
 
+  async applyPostedBankAmount(
+    expenseId: string,
+    amountCents: bigint,
+    bankCurrency: CurrencyCode,
+    transaction: Transaction
+  ): Promise<void> {
+    const current = await this.expenseRepository.getExpenseState(expenseId, {
+      transaction,
+      lock: true,
+    });
+    if (!current) {
+      throw validationError('Expense not found', 'expenseId');
+    }
+    const dollars = dollarsFromCents(amountCents);
+    if (dollars <= 0) {
+      throw validationError('Total must not be negative or zero', 'total');
+    }
+    const foreign =
+      current.originalCurrency != null && current.originalCurrency === bankCurrency
+        ? {
+          amount: dollars,
+          currency: bankCurrency,
+          fixedRate: current.fixedRate,
+        }
+        : null;
+    if (foreign == null && current.currency !== bankCurrency) {
+      throw validationError('The posted amount currency does not match the expense', 'amount');
+    }
+    const charged =
+      foreign?.fixedRate && current.exchangeRate != null
+        ? dollarsFromCents(convertAmount(amountCents, parseDecimal(current.exchangeRate, RATE_SCALE)))
+        : dollars;
+    const plan = await this.planUpdate(expenseId, {
+      total: charged,
+      payBefore: current.payBefore,
+      concept: current.concept,
+      subCategoryId: current.subCategoryId,
+      cardId: current.cardId,
+      comments: current.comments,
+      ...(foreign && { foreignAmount: foreign }),
+    });
+    await this.applyUpdate(plan, transaction);
+  }
+
+  async applyBankRefund(
+    expenseId: string,
+    refundCents: bigint,
+    refundCurrency: CurrencyCode,
+    postedOn: string,
+    transaction: Transaction
+  ): Promise<void> {
+    const current = await this.expenseRepository.getExpenseState(expenseId, {
+      transaction,
+      lock: true,
+    });
+    if (!current) {
+      throw validationError('Expense not found', 'expenseId');
+    }
+    const foreignSame =
+      current.originalCurrency != null && current.originalCurrency === refundCurrency;
+    const baseCents = foreignSame
+      ? centsOf(current.originalTotal ?? 0)
+      : centsOf(current.total);
+    if (refundCents > baseCents) {
+      throw validationError('The refund is larger than the expense', 'amount');
+    }
+    const remaining = baseCents - refundCents;
+    const comments = appendRefundComment(current.comments, refundNote(refundCents, postedOn));
+    if (remaining === 0n) {
+      const updated = await this.expenseRepository.updateExpense(
+        expenseId,
+        {
+          comments,
+          total: 0,
+          ...(foreignSame && { originalTotal: '0.00' }),
+        },
+        { transaction }
+      );
+      await this.savingsService.restateExpenses([current, updated], transaction);
+      return;
+    }
+    const dollars = dollarsFromCents(remaining);
+    const foreign = foreignSame
+      ? {
+        amount: dollars,
+        currency: refundCurrency,
+        fixedRate: current.fixedRate,
+      }
+      : null;
+    const charged =
+      foreign?.fixedRate && current.exchangeRate != null
+        ? dollarsFromCents(convertAmount(remaining, parseDecimal(current.exchangeRate, RATE_SCALE)))
+        : dollars;
+    const plan = await this.planUpdate(expenseId, {
+      total: charged,
+      payBefore: current.payBefore,
+      concept: current.concept,
+      subCategoryId: current.subCategoryId,
+      cardId: current.cardId,
+      comments,
+      ...(foreign && { foreignAmount: foreign }),
+    });
+    await this.applyUpdate(plan, transaction);
+  }
+
+  async ignoreBankLinks(expenseId: string, transaction: Transaction): Promise<void> {
+    await this.bankTransactions.ignoreLiveLinks({ expenseId }, { transaction });
+  }
+
   async deleteExpense(id: string) {
     const transaction = await this.sequelize.transaction();
     try {
       const current = await this.expenseRepository.getExpenseState(id, { transaction, lock: true });
+      await this.ignoreBankLinks(id, transaction);
       const deleted = await this.expenseRepository.deleteExpense(id, { transaction });
       await this.savingsService.restateExpenses(current ? [current] : [], transaction);
       await transaction.commit();

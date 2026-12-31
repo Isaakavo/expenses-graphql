@@ -2,6 +2,7 @@ import { parseISO } from 'date-fns';
 import { CurrencyCode } from '../generated/graphql.js';
 import { Card } from '../models/card.js';
 import { CardPayment } from '../models/card-payment.js';
+import { BankTransactionRepository } from '../repository/bank-transaction-repository.js';
 import { CardPaymentRepository } from '../repository/card-payment-repository.js';
 import { PeriodRepository } from '../repository/period-repository.js';
 import { CardRepository } from '../repository/card-repository.js';
@@ -21,17 +22,20 @@ export type CardBalanceResult = CardBalanceCents<CardPayment> & {
   card: Card;
   currency: CurrencyCode;
   period: (CardPeriodCents & { id: string }) | null;
+  lastPaymentFromBank: boolean;
 };
 
 export class CardBalanceService {
   private cardRepository: CardRepository;
   private paymentRepository: CardPaymentRepository;
+  private bankTransactions: BankTransactionRepository;
   private userSettingsService: UserSettingsService;
   private periodRepository: PeriodRepository;
 
   constructor(userId: string) {
     this.cardRepository = new CardRepository(userId);
     this.paymentRepository = new CardPaymentRepository(userId);
+    this.bankTransactions = new BankTransactionRepository(userId);
     this.userSettingsService = new UserSettingsService(userId);
     this.periodRepository = new PeriodRepository(userId, Card.sequelize);
   }
@@ -46,10 +50,11 @@ export class CardBalanceService {
     const ids = cards.map((card) => card.id);
     const earliest = [...cards.map((card) => card.balanceSince), ...(period ? [period.from] : [])].sort()[0];
     const paidUntil = [day, ...(period ? [lastPayDayOf(period)] : [])].sort().reverse()[0];
-    const [charges, payments, defaultCurrency] = await Promise.all([
+    const [charges, payments, defaultCurrency, linkedPaymentIds] = await Promise.all([
       this.cardRepository.chargesSince(ids, parseISO(`${earliest}T00:00:00Z`)),
       this.paymentRepository.listUntil(ids, paidUntil),
       this.userSettingsService.getDefaultCurrency(),
+      this.bankTransactions.listLiveCardPaymentIds(),
     ]);
     return cards.map((card) => {
       const currency = card.currency ?? defaultCurrency;
@@ -69,7 +74,14 @@ export class CardBalanceService {
         cardPayments,
         day
       );
-      return { ...balance, card, currency, period: period && { id: period.id, ...cardPeriod(currency, cardCharges, cardPayments, period) } };
+      return {
+        ...balance,
+        card,
+        currency,
+        lastPaymentFromBank:
+          balance.lastPayment != null && linkedPaymentIds.includes(balance.lastPayment.id),
+        period: period && { id: period.id, ...cardPeriod(currency, cardCharges, cardPayments, period) },
+      };
     });
   }
 
