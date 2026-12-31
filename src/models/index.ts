@@ -1,3 +1,7 @@
+export { BankAccount } from './bank-account.js'
+export { BankConnection } from './bank-connection.js'
+export { BankSyncRequest } from './bank-sync-request.js'
+export { BankTransaction } from './bank-transaction.js'
 export { Card } from './card.js'
 export { CardPayment } from './card-payment.js'
 export { Category } from './category.js'

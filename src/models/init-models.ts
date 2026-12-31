@@ -1,4 +1,8 @@
 import { Sequelize } from 'sequelize';
+import { initBankAccountModel } from './bank-account.js';
+import { initBankConnectionModel } from './bank-connection.js';
+import { initBankSyncRequestModel } from './bank-sync-request.js';
+import { initBankTransactionModel } from './bank-transaction.js';
 import { initCardModel } from './card.js';
 import { initCardPaymentModel } from './card-payment.js';
 import {
@@ -28,6 +32,10 @@ export const initModels = (sequelize: Sequelize) => {
   initExpenseModel(sequelize);
   initCardModel(sequelize);
   initCardPaymentModel(sequelize);
+  initBankConnectionModel(sequelize);
+  initBankSyncRequestModel(sequelize);
+  initBankAccountModel(sequelize);
+  initBankTransactionModel(sequelize);
   initIncomeModel(sequelize);
   initCategoryModel(sequelize);
   initSubCategoryModel(sequelize);
