@@ -29,11 +29,14 @@ export const skipsDailyBankSync = (
   status: BankConnectionStatus,
   lastSyncedAt: Date | null,
   continuationUntil: Date | null,
-  now: Date
+  now: Date,
+  lastDailyAt: Date | null = null
 ): boolean =>
   status === 'REVOKED' ||
   status === 'PAYMENT_REQUIRED' ||
-  (!continuationOpen(continuationUntil, now) && !dailySyncIsStale(lastSyncedAt, now));
+  (!continuationOpen(continuationUntil, now) &&
+    (!dailySyncIsStale(lastSyncedAt, now) ||
+      (lastDailyAt != null && !dailySyncIsStale(lastDailyAt, now))));
 
 export const pendingMatchSince = (today: CivilDate): CivilDate =>
   shiftDays(today, -PENDING_MATCH_DAYS);

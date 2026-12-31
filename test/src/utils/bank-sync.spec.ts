@@ -130,6 +130,9 @@ describe('bank sync helpers', () => {
     expect(skipsDailyBankSync('ACTIVE', stale, null, now)).toBe(false);
     expect(skipsDailyBankSync('ACTIVE', recent, open, now)).toBe(false);
     expect(skipsDailyBankSync('NEEDS_ATTENTION', stale, null, now)).toBe(false);
+    expect(skipsDailyBankSync('ACTIVE', stale, null, now, recent)).toBe(true);
+    expect(skipsDailyBankSync('ACTIVE', stale, open, now, recent)).toBe(false);
+    expect(skipsDailyBankSync('ACTIVE', stale, null, now, stale)).toBe(false);
     expect(skipsDailyBankSync('REVOKED', stale, open, now)).toBe(true);
     expect(skipsDailyBankSync('PAYMENT_REQUIRED', stale, open, now)).toBe(true);
   });

@@ -100,12 +100,14 @@ export class BankSyncService {
       throw bankNotConnected();
     }
     const continuation = continuationOpen(current.syncContinuationUntil, now);
+    const lastDaily = await this.requests.lastOfKind('DAILY');
     if (
       skipsDailyBankSync(
         current.status,
         current.lastSyncedAt,
         current.syncContinuationUntil,
-        now
+        now,
+        lastDaily?.requestedAt ?? null
       )
     ) {
       return this.idleOutcome(current, false);
