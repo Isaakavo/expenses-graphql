@@ -1,4 +1,4 @@
-import { Op } from 'sequelize';
+import { Op, Transaction } from 'sequelize';
 import { CardPayment } from '../models/card-payment.js';
 
 export type CardPaymentFields = Pick<CardPayment, 'cardId' | 'amount' | 'paidOn' | 'comment'> &
@@ -7,8 +7,8 @@ export type CardPaymentFields = Pick<CardPayment, 'cardId' | 'amount' | 'paidOn'
 export class CardPaymentRepository {
   constructor(private userId: string) {}
 
-  async find(id: string): Promise<CardPayment | null> {
-    return CardPayment.findOne({ where: { id, userId: this.userId } });
+  async find(id: string, transaction?: Transaction): Promise<CardPayment | null> {
+    return CardPayment.findOne({ where: { id, userId: this.userId }, transaction });
   }
 
   async list(): Promise<CardPayment[]> {

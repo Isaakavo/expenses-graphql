@@ -2,6 +2,7 @@ import {
   cardPaymentPairIds,
   classifyInboxRow,
   datesWithinPairWindow,
+  daysApart,
   firstTwoWords,
   pairedTransactionIdFor,
   periodLabelFor,
@@ -310,6 +311,7 @@ describe('cardPaymentPairIds', () => {
     expect(kept.get('d1')).toBe('pair-1');
     expect(cardPaymentPairIds([debit]).get('d1')).toBeNull();
     expect(datesWithinPairWindow('2026-12-10', '2026-12-13')).toBe(true);
+    expect(daysApart('2026-12-10', '2026-12-14')).toBe(4);
     expect(datesWithinPairWindow('2026-12-10', '2026-12-14')).toBe(false);
     expect(
       cardPaymentPairIds([debit, { ...credit, postedOn: '2026-12-13' }]).get('d1')

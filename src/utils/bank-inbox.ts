@@ -199,8 +199,11 @@ export const suggestedCategoryFor = (
   return { categoryId: winner.categoryId, subcategoryId: winner.subcategoryId };
 };
 
+export const daysApart = (left: string, right: string): number =>
+  Math.abs(differenceInCalendarDays(parseISO(left), parseISO(right)));
+
 export const datesWithinPairWindow = (left: string, right: string): boolean =>
-  Math.abs(differenceInCalendarDays(parseISO(left), parseISO(right))) <= PAIR_DAY_LIMIT;
+  daysApart(left, right) <= PAIR_DAY_LIMIT;
 
 export type PairCandidate = {
   id: string;
@@ -293,12 +296,7 @@ export const cardPaymentPairIds = (rows: PairCandidate[]): Map<string, string | 
         .map((credit) => ({
           debit,
           credit,
-          days: Math.abs(
-            differenceInCalendarDays(
-              parseISO(debit.postedOn as string),
-              parseISO(credit.postedOn as string)
-            )
-          ),
+          days: daysApart(debit.postedOn as string, credit.postedOn as string),
         }))
     )
     .sort((left, right) => {

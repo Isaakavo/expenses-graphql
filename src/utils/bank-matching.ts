@@ -1,5 +1,6 @@
 import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { BankSuggestedKind, DismissedMatch, DismissedMatchKind } from '../models/bank-transaction.js';
+import { daysApart } from './bank-inbox.js';
 import { AMOUNT_SCALE, parseDecimal } from './decimal.js';
 import { isoDay } from './iso-date.js';
 
@@ -13,7 +14,9 @@ export type MatchExpense = {
   id: string;
   cardId: string | null;
   amountCents: bigint;
+  currency: string;
   originalAmountCents: bigint | null;
+  originalCurrency: string | null;
   postedOn: string;
   categoryKey: string | null;
 };
@@ -34,6 +37,7 @@ export type BankMatchInput = {
   cardId: string;
   isDebit: boolean;
   amountCents: bigint;
+  currency: string;
   postedOn: string;
   dismissed: DismissedMatch[];
   expenses: MatchExpense[];
@@ -43,6 +47,7 @@ export type BankMatchInput = {
   linkedPaymentIds: readonly string[];
   linkedIncomeIds: readonly string[];
   creditCardIds: readonly string[];
+  mateCardId: string | null;
 };
 
 export type BankMatchSuggestion = {
@@ -57,14 +62,21 @@ export const emptyBankMatch = (): BankMatchSuggestion => ({
   matchIncomeId: null,
 });
 
+export const clearedBankMatch = emptyBankMatch;
+
+export const sameBankMatch = (
+  row: BankMatchSuggestion,
+  match: BankMatchSuggestion
+): boolean =>
+  row.matchExpenseId === match.matchExpenseId &&
+  row.matchCardPaymentId === match.matchCardPaymentId &&
+  row.matchIncomeId === match.matchIncomeId;
+
 export const centsOf = (value: string | number): bigint => parseDecimal(value, AMOUNT_SCALE);
 
 export const expensePostedOn = (payBefore: Date): string => isoDay(payBefore);
 
 const absCents = (amountCents: bigint): bigint => (amountCents < 0n ? -amountCents : amountCents);
-
-const daysApart = (left: string, right: string): number =>
-  Math.abs(differenceInCalendarDays(parseISO(left), parseISO(right)));
 
 const dismissedHas = (dismissed: DismissedMatch[], kind: DismissedMatchKind, id: string): boolean =>
   dismissed.some((item) => item.kind === kind && item.id === id);
@@ -97,8 +109,15 @@ const parseJson = (value: string): unknown => {
   }
 };
 
-const sameExpenseAmount = (expense: MatchExpense, bankCents: bigint): boolean =>
-  expense.amountCents === bankCents || expense.originalAmountCents === bankCents;
+export const amountInBankCurrency = (expense: MatchExpense, bankCurrency: string): bigint | null => {
+  if (expense.originalCurrency === bankCurrency && expense.originalAmountCents != null) {
+    return expense.originalAmountCents;
+  }
+  if (expense.currency === bankCurrency) {
+    return expense.amountCents;
+  }
+  return null;
+};
 
 const expenseInWindow = (expenseOn: string, bankOn: string): boolean => {
   const offset = differenceInCalendarDays(parseISO(expenseOn), parseISO(bankOn));
@@ -117,13 +136,11 @@ const closest = <T extends { id: string; days: number }>(items: T[]): T | null =
   })[0];
 };
 
-const availableExpense = (
-  expense: MatchExpense,
-  input: BankMatchInput
-): boolean =>
-  expense.cardId === input.cardId &&
-  !input.linkedExpenseIds.includes(expense.id) &&
-  !dismissedHas(input.dismissed, 'expense', expense.id);
+const sameCardExpense = (expense: MatchExpense, input: BankMatchInput): boolean =>
+  expense.cardId === input.cardId && !dismissedHas(input.dismissed, 'expense', expense.id);
+
+const availableExpense = (expense: MatchExpense, input: BankMatchInput): boolean =>
+  sameCardExpense(expense, input) && !input.linkedExpenseIds.includes(expense.id);
 
 export const expenseMatchCandidates = (input: BankMatchInput): MatchExpense[] => {
   const bankCents = absCents(input.amountCents);
@@ -131,7 +148,7 @@ export const expenseMatchCandidates = (input: BankMatchInput): MatchExpense[] =>
     return input.expenses.filter(
       (expense) =>
         availableExpense(expense, input) &&
-        sameExpenseAmount(expense, bankCents) &&
+        amountInBankCurrency(expense, input.currency) === bankCents &&
         expenseInWindow(expense.postedOn, input.postedOn)
     );
   }
@@ -140,13 +157,14 @@ export const expenseMatchCandidates = (input: BankMatchInput): MatchExpense[] =>
       (expense) =>
         availableExpense(expense, input) &&
         expense.categoryKey === 'SAVINGS' &&
-        expense.amountCents === bankCents &&
+        amountInBankCurrency(expense, input.currency) === bankCents &&
         daysApart(expense.postedOn, input.postedOn) <= SAVINGS_DAY_LIMIT
     );
   }
   if (input.kind === 'REFUND') {
     return input.expenses.filter((expense) => {
-      if (!availableExpense(expense, input) || expense.amountCents < bankCents) {
+      const amount = amountInBankCurrency(expense, input.currency);
+      if (!sameCardExpense(expense, input) || amount == null || amount < bankCents) {
         return false;
       }
       if (expense.postedOn > input.postedOn) {
@@ -158,8 +176,15 @@ export const expenseMatchCandidates = (input: BankMatchInput): MatchExpense[] =>
   return [];
 };
 
-const paymentOnCard = (payment: MatchPayment, input: BankMatchInput): boolean =>
-  input.isDebit ? input.creditCardIds.includes(payment.cardId) : payment.cardId === input.cardId;
+const paymentOnCard = (payment: MatchPayment, input: BankMatchInput): boolean => {
+  if (!input.isDebit) {
+    return payment.cardId === input.cardId;
+  }
+  if (input.mateCardId != null) {
+    return payment.cardId === input.mateCardId;
+  }
+  return input.creditCardIds.includes(payment.cardId);
+};
 
 export const paymentMatchCandidates = (input: BankMatchInput): MatchPayment[] => {
   if (input.kind !== 'CARD_PAYMENT') {

@@ -129,6 +129,7 @@ describe('ExpenseRepository goal spending exclusion', () => {
     await Category.update({ key: 'SAVINGS' }, { where: { id: categoryId } });
     const listed = await repo.listMatchCandidates();
     expect(listed.map((row) => row.categoryKey)).toEqual(['SAVINGS', 'SAVINGS', 'SAVINGS']);
+    expect(listed.every((row) => row.currency === 'USD' && row.originalCurrency == null)).toBe(true);
     expect(await new ExpenseRepository(userB, sequelize).listMatchCandidates()).toEqual([]);
   });
 

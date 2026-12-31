@@ -20,7 +20,9 @@ const expense = (
   id,
   cardId: 'card-1',
   amountCents,
+  currency: 'USD',
   originalAmountCents: null,
+  originalCurrency: null,
   postedOn,
   categoryKey: null,
   ...extras,
@@ -31,6 +33,7 @@ const input = (overrides: Partial<BankMatchInput> = {}): BankMatchInput => ({
   cardId: 'card-1',
   isDebit: true,
   amountCents: -1250n,
+  currency: 'USD',
   postedOn: '2026-12-10',
   dismissed: [],
   expenses: [],
@@ -40,6 +43,7 @@ const input = (overrides: Partial<BankMatchInput> = {}): BankMatchInput => ({
   linkedPaymentIds: [],
   linkedIncomeIds: [],
   creditCardIds: ['card-2'],
+  mateCardId: null,
   ...overrides,
 });
 
@@ -64,7 +68,11 @@ describe('bank matching', () => {
         expenses: [
           expense('late', '2026-12-16'),
           expense('early', '2026-12-07'),
-          expense('foreign', '2026-12-10', 2000n, { originalAmountCents: 1250n }),
+          expense('foreign', '2026-12-10', 2000n, {
+            currency: 'MXN',
+            originalAmountCents: 1250n,
+            originalCurrency: 'USD',
+          }),
           expense('other-card', '2026-12-10', 1250n, { cardId: 'card-9' }),
           expense('linked', '2026-12-10'),
           expense('far', '2026-12-06'),
@@ -80,6 +88,133 @@ describe('bank matching', () => {
         })
       ).map((row) => row.id)
     ).toEqual(['early', 'after']);
+  });
+
+  it('keeps the expense, payment, savings and refund windows on their boundaries', () => {
+    expect(
+      expenseMatchCandidates(
+        input({
+          expenses: [
+            expense('before', '2026-12-07'),
+            expense('too-early', '2026-12-06'),
+            expense('after', '2026-12-15'),
+            expense('too-late', '2026-12-16'),
+          ],
+        })
+      ).map((row) => row.id)
+    ).toEqual(['before', 'after']);
+    expect(
+      paymentMatchCandidates(
+        input({
+          kind: 'CARD_PAYMENT',
+          cardId: 'card-2',
+          isDebit: false,
+          amountCents: 2500n,
+          payments: [
+            { id: 'on-limit', cardId: 'card-2', amountCents: 2500n, paidOn: '2026-12-13' },
+            { id: 'past-limit', cardId: 'card-2', amountCents: 2500n, paidOn: '2026-12-14' },
+          ],
+        })
+      ).map((row) => row.id)
+    ).toEqual(['on-limit']);
+    expect(
+      expenseMatchCandidates(
+        input({
+          kind: 'SAVINGS_TRANSFER',
+          amountCents: -5000n,
+          expenses: [
+            expense('save-on', '2026-12-13', 5000n, { categoryKey: 'SAVINGS' }),
+            expense('save-late', '2026-12-14', 5000n, { categoryKey: 'SAVINGS' }),
+            expense('save-short', '2026-12-10', 4999n, { categoryKey: 'SAVINGS' }),
+          ],
+        })
+      ).map((row) => row.id)
+    ).toEqual(['save-on']);
+    expect(
+      expenseMatchCandidates(
+        input({
+          kind: 'REFUND',
+          cardId: 'card-2',
+          isDebit: false,
+          amountCents: 800n,
+          expenses: [
+            expense('equal', '2026-12-10', 800n, { cardId: 'card-2' }),
+            expense('short', '2026-12-10', 799n, { cardId: 'card-2' }),
+            expense('day-60', '2026-10-11', 2000n, { cardId: 'card-2' }),
+            expense('day-61', '2026-10-10', 2000n, { cardId: 'card-2' }),
+          ],
+        })
+      ).map((row) => row.id)
+    ).toEqual(['equal', 'day-60']);
+  });
+
+  it('compares expense, refund and savings amounts in the bank currency', () => {
+    expect(
+      expenseMatchCandidates(
+        input({
+          expenses: [
+            expense('mxn', '2026-12-10', 1250n, { currency: 'MXN' }),
+            expense('usd-original', '2026-12-10', 20000n, {
+              currency: 'MXN',
+              originalAmountCents: 1250n,
+              originalCurrency: 'USD',
+            }),
+          ],
+        })
+      ).map((row) => row.id)
+    ).toEqual(['usd-original']);
+    expect(
+      expenseMatchCandidates(
+        input({
+          kind: 'REFUND',
+          cardId: 'card-2',
+          amountCents: 800n,
+          expenses: [
+            expense('mxn-big', '2026-12-09', 50000n, { cardId: 'card-2', currency: 'MXN' }),
+            expense('usd-refund', '2026-12-09', 900n, { cardId: 'card-2' }),
+          ],
+        })
+      ).map((row) => row.id)
+    ).toEqual(['usd-refund']);
+    expect(
+      expenseMatchCandidates(
+        input({
+          kind: 'SAVINGS_TRANSFER',
+          amountCents: -5000n,
+          expenses: [
+            expense('save-mxn', '2026-12-10', 5000n, { categoryKey: 'SAVINGS', currency: 'MXN' }),
+            expense('save-original', '2026-12-10', 90000n, {
+              categoryKey: 'SAVINGS',
+              currency: 'MXN',
+              originalAmountCents: 5000n,
+              originalCurrency: 'USD',
+            }),
+          ],
+        })
+      ).map((row) => row.id)
+    ).toEqual(['save-original']);
+  });
+
+  it('drops a linked expense from an expense match and keeps it for a refund', () => {
+    expect(
+      expenseMatchCandidates(
+        input({
+          expenses: [expense('linked', '2026-12-10')],
+          linkedExpenseIds: ['linked'],
+        })
+      ).map((row) => row.id)
+    ).toEqual([]);
+    expect(
+      expenseMatchCandidates(
+        input({
+          kind: 'REFUND',
+          cardId: 'card-2',
+          amountCents: 800n,
+          expenses: [expense('linked', '2026-12-08', 2000n, { cardId: 'card-2' })],
+          linkedExpenseIds: ['linked'],
+        })
+      ).map((row) => row.id)
+    ).toEqual(['linked']);
   });
 
   it('includes an installment row and skips a dismissed expense', () => {
@@ -173,6 +308,21 @@ describe('bank matching', () => {
         })
       )
     ).toEqual([]);
+    expect(
+      paymentMatchCandidates(
+        input({
+          kind: 'CARD_PAYMENT',
+          isDebit: true,
+          amountCents: -2500n,
+          mateCardId: 'card-2',
+          creditCardIds: ['card-2', 'card-9'],
+          payments: [
+            { id: 'mate', cardId: 'card-2', amountCents: 2500n, paidOn: '2026-12-10' },
+            { id: 'other-card', cardId: 'card-9', amountCents: 2500n, paidOn: '2026-12-10' },
+          ],
+        })
+      ).map((row) => row.id)
+    ).toEqual(['mate']);
   });
 
   it('matches payroll to the period income without comparing amounts', () => {

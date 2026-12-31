@@ -126,6 +126,7 @@ describe('BankInboxService matching', () => {
     });
     await row(checking.id, debit.id, 'exp-1', '-1250', 'Coffee Shop', '2026-12-10');
 
+    await service().persistSuggestions();
     await expect(service().list()).resolves.toEqual([
       expect.objectContaining({ matchExpenseId: recorded.id, status: 'TO_REVIEW' }),
     ]);
@@ -165,6 +166,7 @@ describe('BankInboxService matching', () => {
     await row(cardAccount.id, credit.id, 'ref-1', '800', 'Store credit', '2026-12-10');
     await row(checking.id, debit.id, 'sav-1', '-5000', 'Transfer to savings', '2026-12-10');
 
+    await service().persistSuggestions();
     const inbox = await service().list();
     expect(inbox.find((item) => item.description === 'ACME PAYROLL')?.matchIncomeId).toBe(income.id);
     expect(inbox.find((item) => item.description === 'Store credit')?.matchExpenseId).toBe(refunded.id);
@@ -204,7 +206,7 @@ describe('BankInboxService matching', () => {
     const debitRow = await row(checking.id, debit.id, 'pay-d', '-2500', 'Chase payment', '2026-12-10');
     await row(cardAccount.id, credit.id, 'pay-c', '2500', 'Payment thank you', '2026-12-10');
     const lone = await row(checking.id, debit.id, 'solo-d', '-1800', 'Card payment', '2026-12-12');
-    await service().list();
+    await service().persistSuggestions();
 
     await expect(service().confirmMatch(debitRow.id, null, payment.id)).resolves.toMatchObject({
       status: 'LINKED',
@@ -223,7 +225,7 @@ describe('BankInboxService matching', () => {
     const first = await expense(debit.id, period.id, subcategory.id, 12.5, '2026-12-10');
     const second = await expense(debit.id, period.id, subcategory.id, 12.5, '2026-12-11');
     const bank = await row(checking.id, debit.id, 'exp-1', '-1250', 'Coffee Shop', '2026-12-10');
-    await service().list();
+    await service().persistSuggestions();
     await bank.reload();
     const suggested = bank.matchExpenseId;
     const other = suggested === first.id ? second.id : first.id;
@@ -256,7 +258,7 @@ describe('BankInboxService matching', () => {
     });
     const debitRow = await row(checking.id, debit.id, 'pay-d', '-2500', 'Chase payment', '2026-12-10');
     await row(cardAccount.id, credit.id, 'pay-c', '2500', 'Payment thank you', '2026-12-10');
-    await service().list();
+    await service().persistSuggestions();
     await service().confirmMatch(debitRow.id, null, payment.id);
     await service().unlink(debitRow.id);
     await expect(CardPayment.count()).resolves.toBe(1);
@@ -272,7 +274,7 @@ describe('BankInboxService matching', () => {
     const other = await expense(credit.id, period.id, subcategory.id, 99, '2026-12-10');
     const bank = await row(checking.id, debit.id, 'exp-1', '-1250', 'Coffee Shop', '2026-12-10');
     const linked = await row(checking.id, debit.id, 'link-1', '-100', 'Linked', '2026-12-10', 'LINKED');
-    await service().list();
+    await service().persistSuggestions();
 
     await expect(codeOf(service().confirmMatch(bank.id, null, null))).resolves.toBe('VALIDATION_ERROR');
     await expect(codeOf(service().confirmMatch(bank.id, recorded.id, 'pay'))).resolves.toBe(
@@ -331,7 +333,7 @@ describe('BankInboxService matching', () => {
     });
     const debitRow = await row(checking.id, debit.id, 'pay-d', '-2500', 'Chase payment', '2026-12-10');
     await row(cardAccount.id, credit.id, 'pay-c', '2500', 'Payment thank you', '2026-12-10');
-    await service().list();
+    await service().persistSuggestions();
 
     await expect(
       codeOf(service().confirmMatch(debitRow.id, null, '00000000-0000-4000-8000-000000000088'))
@@ -366,12 +368,12 @@ describe('BankInboxService matching', () => {
       'Payment thank you',
       '2026-12-10'
     );
-    await service().list();
+    await service().persistSuggestions();
     await debitRow.reload();
     await creditRow.update({ status: 'IGNORED' });
-    await expect(service().confirmMatch(debitRow.id, null, payment.id)).resolves.toMatchObject({
-      status: 'LINKED',
-    });
+    await expect(codeOf(service().confirmMatch(debitRow.id, null, payment.id))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
 
     const lone = await row(checking.id, debit.id, 'pair-missing', '-2500', 'Chase payment', '2026-12-10');
     await lone.update({ pairId: debitRow.pairId ?? '00000000-0000-4000-8000-000000000041' });
@@ -382,6 +384,95 @@ describe('BankInboxService matching', () => {
     await expect(codeOf(service().confirmMatch(lone.id, null, payment.id))).resolves.toBe(
       'VALIDATION_ERROR'
     );
+  });
+
+  it('does not match an expense in another currency and rejects a refund confirm', async () => {
+    const { debit, credit, checking, cardAccount, period, subcategory } = await connect();
+    await db().query('PRAGMA foreign_keys = OFF');
+    const mxn = await expense(debit.id, period.id, subcategory.id, 12.5, '2026-12-10');
+    await mxn.update({ currency: 'MXN' });
+    await row(checking.id, debit.id, 'exp-mxn', '-1250', 'Coffee Shop', '2026-12-10');
+    const refunded = await expense(credit.id, period.id, subcategory.id, 40, '2026-12-08');
+    const refund = await row(cardAccount.id, credit.id, 'ref-1', '800', 'Store credit', '2026-12-10');
+    await service().persistSuggestions();
+    const inbox = await service().list();
+    expect(inbox.find((item) => item.description === 'Coffee Shop')?.matchExpenseId).toBeNull();
+    expect(inbox.find((item) => item.id === refund.id)?.matchExpenseId).toBe(refunded.id);
+    await expect(codeOf(service().confirmMatch(refund.id, refunded.id, null))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+    await expect(refund.reload()).resolves.toMatchObject({ status: 'TO_REVIEW', expenseId: null });
+  });
+
+  it('suggests a refund against an expense already linked to its bank row', async () => {
+    const { credit, cardAccount, period, subcategory } = await connect();
+    await db().query('PRAGMA foreign_keys = OFF');
+    const recorded = await expense(credit.id, period.id, subcategory.id, 40, '2026-12-08');
+    const purchase = await row(cardAccount.id, credit.id, 'buy-1', '-4000', 'Store', '2026-12-08');
+    await service().confirmMatch(purchase.id, recorded.id, null);
+    await row(cardAccount.id, credit.id, 'ref-1', '800', 'Store credit', '2026-12-10');
+    await service().persistSuggestions();
+    await expect(service().list({ kind: 'REFUND' })).resolves.toEqual([
+      expect.objectContaining({ matchExpenseId: recorded.id }),
+    ]);
+  });
+
+  it('rejects a paired debit payment that belongs to another credit card', async () => {
+    const { debit, credit, checking, cardAccount } = await connect();
+    const connection = await BankConnection.findOne({ where: { userId } });
+    const otherCredit = await Card.create({ userId, bank: 'Wells', isDebit: false });
+    await BankAccount.create({
+      userId,
+      connectionId: connection?.id ?? '',
+      providerAccountId: 'cc-2',
+      name: 'Other card',
+      currency: 'USD',
+      cardId: otherCredit.id,
+      importEnabled: true,
+    });
+    const otherPayment = await CardPayment.create({
+      userId,
+      cardId: otherCredit.id,
+      amount: '25.00',
+      paidOn: '2026-12-10',
+    });
+    const debitRow = await row(checking.id, debit.id, 'pay-d', '-2500', 'Chase payment', '2026-12-10');
+    await row(cardAccount.id, credit.id, 'pay-c', '2500', 'Payment thank you', '2026-12-10');
+    await service().persistSuggestions();
+    await expect(codeOf(service().confirmMatch(debitRow.id, null, otherPayment.id))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+  });
+
+  it('maps a unique link race to a validation error', async () => {
+    const { debit, credit, checking, cardAccount, period, subcategory } = await connect();
+    await db().query('PRAGMA foreign_keys = OFF');
+    const recorded = await expense(debit.id, period.id, subcategory.id, 12.5, '2026-12-10');
+    const bank = await row(checking.id, debit.id, 'exp-race', '-1250', 'Coffee Shop', '2026-12-10');
+    const update = vi
+      .spyOn(BankTransactionRepository.prototype, 'update')
+      .mockRejectedValueOnce(Object.assign(new Error('unique'), { name: 'SequelizeUniqueConstraintError' }));
+    await expect(codeOf(service().confirmMatch(bank.id, recorded.id, null))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+    update.mockRestore();
+
+    const payment = await CardPayment.create({
+      userId,
+      cardId: credit.id,
+      amount: '25.00',
+      paidOn: '2026-12-10',
+    });
+    const debitRow = await row(checking.id, debit.id, 'pay-race', '-2500', 'Chase payment', '2026-12-10');
+    await row(cardAccount.id, credit.id, 'pay-race-c', '2500', 'Payment thank you', '2026-12-10');
+    await service().persistSuggestions();
+    const paymentUpdate = vi
+      .spyOn(BankTransactionRepository.prototype, 'update')
+      .mockRejectedValueOnce(Object.assign(new Error('unique'), { name: 'SequelizeUniqueConstraintError' }));
+    await expect(codeOf(service().confirmMatch(debitRow.id, null, payment.id))).resolves.toBe(
+      'VALIDATION_ERROR'
+    );
+    paymentUpdate.mockRestore();
   });
 
   it('leaves undated review rows without a suggestion', async () => {
@@ -414,6 +505,7 @@ describe('BankInboxService matching', () => {
       periodId: period.id,
     });
     const payroll = await row(checking.id, debit.id, 'inc-tie', '400000', 'ACME PAYROLL', '2026-12-10');
+    await service().persistSuggestions();
     const inbox = await service().list();
     const expected = [first.id, second.id].sort()[0];
     expect(inbox.find((item) => item.id === payroll.id)?.matchIncomeId).toBe(expected);
@@ -432,6 +524,7 @@ describe('BankInboxService matching', () => {
       incomeId: expected,
     });
     await payroll.update({ dismissedMatches: [] });
+    await service().persistSuggestions();
     const remaining = expected === first.id ? second.id : first.id;
     await expect(service().list({ kind: 'INCOME' })).resolves.toEqual([
       expect.objectContaining({ matchIncomeId: remaining }),
@@ -440,6 +533,7 @@ describe('BankInboxService matching', () => {
       dismissedMatches: [{ kind: 'income', id: remaining }],
       matchIncomeId: remaining,
     });
+    await service().persistSuggestions();
     await expect(service().list({ kind: 'INCOME' })).resolves.toEqual([
       expect.objectContaining({ matchIncomeId: null }),
     ]);

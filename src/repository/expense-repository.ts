@@ -414,7 +414,9 @@ export class ExpenseRepository {
       id: string;
       cardId: string | null;
       total: string | number;
+      currency: string;
       originalTotal: string | null;
+      originalCurrency: string | null;
       payBefore: Date;
       categoryKey: string | null;
     }[]
@@ -430,7 +432,9 @@ export class ExpenseRepository {
         id: row.id,
         cardId: row.cardId ?? null,
         total: row.total,
+        currency: row.currency,
         originalTotal: row.originalTotal,
+        originalCurrency: row.originalCurrency,
         payBefore: row.payBefore,
         categoryKey: row.sub_category?.category?.key ?? null,
       };

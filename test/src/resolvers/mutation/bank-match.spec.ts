@@ -1,3 +1,4 @@
+import { Sequelize } from 'sequelize';
 import { BankAccount } from '../../../../src/models/bank-account.js';
 import { BankConnection } from '../../../../src/models/bank-connection.js';
 import { BankTransaction } from '../../../../src/models/bank-transaction.js';
@@ -6,13 +7,14 @@ import { Category } from '../../../../src/models/category.js';
 import { Expense } from '../../../../src/models/expense.js';
 import { Period } from '../../../../src/models/periods.js';
 import { SubCategory } from '../../../../src/models/sub-category.js';
+import { BankInboxService } from '../../../../src/service/bank-inbox-service.js';
 import { useSqliteModels } from '../../repository/sqlite-test-db.js';
 import { execute, userId } from '../graphql-test-server.js';
 
 vi.mock('../../../../src/logger.js', () => ({ logger: { info: vi.fn(), error: vi.fn() } }));
 
 describe('bank match mutations', () => {
-  useSqliteModels();
+  const db = useSqliteModels();
 
   it('confirms, dismisses and unlinks a suggested expense', async () => {
     const debit = await Card.create({ userId, bank: 'BofA', isDebit: true });
@@ -64,6 +66,7 @@ describe('bank match mutations', () => {
       status: 'TO_REVIEW',
     });
 
+    await new BankInboxService(userId, db() as Sequelize).persistSuggestions();
     const inbox = await execute<{ bankInbox: { matchExpenseId: string | null }[] }>(
       'query { bankInbox { matchExpenseId } }'
     );
