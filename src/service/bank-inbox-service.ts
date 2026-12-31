@@ -202,8 +202,8 @@ export class BankInboxService {
         const period = await this.periodView(item.row.postedOn, periods);
         return {
           id: item.row.id,
-          accountId: item.row.accountId as string,
-          cardId: item.row.cardId as string,
+          accountId: item.row.accountId,
+          cardId: item.row.cardId,
           amountCents: String(item.row.amountCents),
           currency: item.row.currency,
           description: item.row.description,

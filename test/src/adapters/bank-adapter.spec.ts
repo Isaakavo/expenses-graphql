@@ -94,6 +94,36 @@ describe('bank adapter', () => {
     });
   });
 
+  it('keeps a disconnected row with a null account and card', () => {
+    expect(
+      adaptBankTransaction({
+        id: 'kept-1',
+        accountId: null,
+        cardId: null,
+        amountCents: '-400',
+        currency: 'USD',
+        description: 'Kept',
+        postedOn: '2026-12-10',
+        pending: false,
+        status: 'LINKED',
+        suggestedKind: 'EXPENSE',
+        suggestedCategoryId: null,
+        suggestedSubcategoryId: null,
+        pairId: null,
+        pairedTransactionId: null,
+        matchExpenseId: null,
+        periodId: null,
+        periodLabel: '',
+        periodWillBeCreated: false,
+        startsBeforeFirstPeriod: false,
+      })
+    ).toMatchObject({
+      id: 'kept-1',
+      accountId: null,
+      cardId: null,
+    });
+  });
+
   it('wraps the connection in a sync result', () => {
     const connection = {
       status: 'ACTIVE',

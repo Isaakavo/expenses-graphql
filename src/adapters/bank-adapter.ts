@@ -24,8 +24,8 @@ export const formatBankCents = (cents: bigint): string => {
 
 export type BankInboxView = {
   id: string;
-  accountId: string;
-  cardId: string;
+  accountId: string | null;
+  cardId: string | null;
   amountCents: string;
   currency: string;
   description: string;

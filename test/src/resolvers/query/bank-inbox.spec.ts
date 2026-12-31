@@ -1,3 +1,6 @@
+import { readFileSync } from 'fs';
+import { buildSchema, graphql } from 'graphql';
+import { adaptBankTransaction } from '../../../../src/adapters/bank-adapter.js';
 import { BankAccount } from '../../../../src/models/bank-account.js';
 import { BankConnection } from '../../../../src/models/bank-connection.js';
 import { BankTransaction } from '../../../../src/models/bank-transaction.js';
@@ -81,6 +84,46 @@ describe('bank inbox queries', () => {
         accountId: account.id,
         cardId: debit.id,
       },
+    ]);
+  });
+
+  it('serializes a kept row whose account and card ids are null', async () => {
+    const schema = buildSchema(
+      readFileSync(new URL('../../../../schema.graphql', import.meta.url), 'utf8')
+    );
+    const kept = adaptBankTransaction({
+      id: 'kept-1',
+      accountId: null,
+      cardId: null,
+      amountCents: '-400',
+      currency: 'USD',
+      description: 'Kept',
+      postedOn: '2026-12-10',
+      pending: false,
+      status: 'LINKED',
+      suggestedKind: 'EXPENSE',
+      suggestedCategoryId: null,
+      suggestedSubcategoryId: null,
+      pairId: null,
+      pairedTransactionId: null,
+      matchExpenseId: null,
+      periodId: null,
+      periodLabel: '',
+      periodWillBeCreated: false,
+      startsBeforeFirstPeriod: false,
+    });
+    const result = await graphql({
+      schema,
+      source: 'query { bankInbox { id accountId cardId } }',
+      rootValue: {
+        bankInbox: () => [kept],
+        bankInboxCount: () => 0,
+      },
+    });
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.bankInbox).toEqual([
+      { id: 'kept-1', accountId: null, cardId: null },
     ]);
   });
 });
