@@ -147,24 +147,29 @@ export class BankSyncService {
       Date.now()
     );
 
-    const stored = await this.connections.find(connection.id);
-    if (!stored || !this.isLive(stored)) {
-      return this.outcome(stored ?? connection, progress.moreRemaining);
-    }
+    const stored = await this.requireLiveConnection(connection.id);
     if (progress.moreRemaining) {
-      const partial = await this.connections.update(connection.id, {
+      await this.connections.update(connection.id, {
         lastErrors: writeLastErrors(progress.messages),
         syncContinuationUntil: continuationUntil(startedAt),
       });
-      return this.outcome(partial ?? stored, true);
+      return this.outcome(await this.requireLiveConnection(connection.id), true);
     }
-    const finished = await this.connections.update(connection.id, {
+    await this.connections.update(connection.id, {
       lastErrors: writeLastErrors(progress.messages),
       syncContinuationUntil: null,
       ...(progress.completed && { lastSyncedAt: startedAt }),
       status: progress.status ?? (progress.messages.length > 0 ? stored.status : 'ACTIVE'),
     });
-    return this.outcome(finished ?? stored, false);
+    return this.outcome(await this.requireLiveConnection(connection.id), false);
+  }
+
+  private async requireLiveConnection(id: string): Promise<BankConnection> {
+    const stored = await this.connections.find(id);
+    if (stored && this.isLive(stored)) {
+      return stored;
+    }
+    throw stored?.status === 'REVOKED' ? bankConnectionRevoked() : bankNotConnected();
   }
 
   private isLive(connection: BankConnection): boolean {
@@ -500,7 +505,7 @@ export class BankSyncService {
     moreRemaining: boolean
   ): Promise<BankSyncOutcome> {
     return {
-      connection: (await this.connections.find(connection.id)) ?? connection,
+      connection: await this.requireLiveConnection(connection.id),
       accounts: await this.accounts.listForConnection(connection.id),
       moreRemaining,
     };

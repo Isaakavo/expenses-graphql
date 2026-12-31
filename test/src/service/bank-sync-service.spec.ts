@@ -904,8 +904,7 @@ describe('BankSyncService', () => {
       return accountSet();
     });
 
-    const result = await sync.syncNow(now);
-    expect(result.connection.id).toBe(connected.connection.id);
+    await expect(codeOf(sync.syncNow(now))).resolves.toBe('BANK_NOT_CONNECTED');
     await expect(BankConnection.findByPk(connected.connection.id)).resolves.toBeNull();
     await expect(BankConnection.count()).resolves.toBe(0);
     await expect(BankAccount.count()).resolves.toBe(0);
@@ -919,6 +918,19 @@ describe('BankSyncService', () => {
     await expect(
       BankTransaction.findOne({ where: { providerTransactionId: 'txn-1' } })
     ).resolves.toBeNull();
+  });
+
+  it('returns revoked when the connection is no longer live at the end of sync', async () => {
+    const { connected } = await connectAndMap();
+    provider.fetchAccounts.mockImplementation(async () => {
+      await BankConnection.update({ status: 'REVOKED' }, { where: { id: connected.connection.id } });
+      return accountSet();
+    });
+
+    await expect(codeOf(sync.syncNow(now))).resolves.toBe('BANK_CONNECTION_REVOKED');
+    await expect(BankConnection.findByPk(connected.connection.id)).resolves.toMatchObject({
+      status: 'REVOKED',
+    });
   });
 
   it('rejects an unreadable credential', async () => {
