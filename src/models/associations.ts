@@ -96,11 +96,21 @@ export const associateModels = () => {
   BankAccount.hasMany(BankTransaction, {
     foreignKey: 'accountId',
     as: 'transactions',
-    onDelete: 'CASCADE',
+    onDelete: 'SET NULL',
   });
   BankTransaction.belongsTo(BankAccount, {
     foreignKey: 'accountId',
     as: 'account',
+  });
+  BankTransaction.belongsTo(Card, {
+    foreignKey: 'cardId',
+    as: 'card',
+    onDelete: 'SET NULL',
+  });
+  Card.hasMany(BankTransaction, {
+    foreignKey: 'cardId',
+    as: 'bankTransactions',
+    onDelete: 'SET NULL',
   });
   BankTransaction.belongsTo(Expense, {
     foreignKey: 'expenseId',

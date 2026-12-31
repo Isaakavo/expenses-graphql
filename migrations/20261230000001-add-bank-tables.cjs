@@ -141,9 +141,15 @@ module.exports = {
           user_id: { type: Sequelize.STRING(255), allowNull: false },
           account_id: {
             type: Sequelize.UUID,
-            allowNull: false,
+            allowNull: true,
             references: { model: 'bank_accounts', key: 'id' },
-            onDelete: 'CASCADE',
+            onDelete: 'SET NULL',
+          },
+          card_id: {
+            type: Sequelize.UUID,
+            allowNull: true,
+            references: { model: 'Cards', key: 'id' },
+            onDelete: 'SET NULL',
           },
           provider_transaction_id: { type: Sequelize.STRING(255), allowNull: false },
           amount_cents: { type: Sequelize.BIGINT, allowNull: false },
@@ -197,12 +203,12 @@ module.exports = {
         },
         { transaction }
       );
-      await queryInterface.addConstraint('bank_transactions', {
-        fields: ['account_id', 'provider_transaction_id'],
-        type: 'unique',
-        name: 'bank_transactions_account_provider_transaction_id_key',
-        transaction,
-      });
+      await queryInterface.sequelize.query(
+        `CREATE UNIQUE INDEX bank_transactions_account_provider_transaction_id_key
+           ON bank_transactions (account_id, provider_transaction_id)
+           WHERE account_id IS NOT NULL`,
+        { transaction }
+      );
       await queryInterface.sequelize.query(
         `ALTER TABLE bank_transactions
            ADD CONSTRAINT bank_transactions_status_check
@@ -228,6 +234,10 @@ module.exports = {
       });
       await queryInterface.addIndex('bank_transactions', ['account_id'], {
         name: 'bank_transactions_account_id_idx',
+        transaction,
+      });
+      await queryInterface.addIndex('bank_transactions', ['card_id'], {
+        name: 'bank_transactions_card_id_idx',
         transaction,
       });
       await queryInterface.addIndex('bank_transactions', ['pair_id'], {
@@ -309,6 +319,22 @@ module.exports = {
       );
       await queryInterface.sequelize.query(
         'DROP INDEX IF EXISTS bank_transactions_card_payment_id_active_idx',
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        'DROP INDEX IF EXISTS bank_transactions_account_provider_transaction_id_key',
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        'ALTER TABLE IF EXISTS bank_transactions DROP CONSTRAINT IF EXISTS bank_transactions_account_id_fkey',
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        'ALTER TABLE IF EXISTS bank_transactions DROP CONSTRAINT IF EXISTS bank_transactions_card_id_fkey',
+        { transaction }
+      );
+      await queryInterface.sequelize.query(
+        'ALTER TABLE IF EXISTS bank_transactions DROP COLUMN IF EXISTS card_id',
         { transaction }
       );
       await queryInterface.dropTable('bank_transactions', { transaction });

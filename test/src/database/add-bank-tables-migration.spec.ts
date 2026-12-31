@@ -32,14 +32,21 @@ describe.skipIf(!url)('add-bank-tables migration', () => {
   const insertTransaction = async (
     accountId: string,
     providerTransactionId: string,
-    links: { expenseId?: string; cardPaymentId?: string; incomeId?: string; amountCents?: number } = {}
+    links: {
+      expenseId?: string;
+      cardPaymentId?: string;
+      incomeId?: string;
+      cardId?: string;
+      amountCents?: number;
+    } = {}
   ) =>
     db.query(
       `INSERT INTO bank_transactions (
-          user_id, account_id, provider_transaction_id, amount_cents, currency, description,
+          user_id, account_id, card_id, provider_transaction_id, amount_cents, currency, description,
           normalized_description, status, expense_id, card_payment_id, income_id
         ) VALUES (
-          '${userId}', '${accountId}', '${providerTransactionId}', ${links.amountCents ?? -1250}, 'USD', 'Coffee', 'coffee', 'TO_REVIEW',
+          '${userId}', '${accountId}', ${links.cardId ? `'${links.cardId}'` : 'NULL'}, '${providerTransactionId}',
+          ${links.amountCents ?? -1250}, 'USD', 'Coffee', 'coffee', 'TO_REVIEW',
           ${links.expenseId ? `'${links.expenseId}'` : 'NULL'},
           ${links.cardPaymentId ? `'${links.cardPaymentId}'` : 'NULL'},
           ${links.incomeId ? `'${links.incomeId}'` : 'NULL'}
@@ -250,11 +257,37 @@ describe.skipIf(!url)('add-bank-tables migration', () => {
     ).toEqual([{ suggested_category_id: null, suggested_subcategory_id: null }]);
   });
 
+  it('keeps a linked transaction and its expense when the account is deleted', async () => {
+    await up();
+    const cardId = await idOf('SELECT id FROM "Cards" LIMIT 1');
+    const accountId = await insertAccount(await insertConnection(), 'acct-1', cardId);
+    const expenseId = await idOf('SELECT id FROM expenses LIMIT 1');
+    await insertTransaction(accountId, 'txn-1', { expenseId, cardId });
+
+    await db.query(`DELETE FROM bank_accounts WHERE id = '${accountId}'`);
+
+    expect(
+      await rows(
+        'SELECT account_id, card_id, expense_id, provider_transaction_id FROM bank_transactions'
+      )
+    ).toEqual([
+      { account_id: null, card_id: cardId, expense_id: expenseId, provider_transaction_id: 'txn-1' },
+    ]);
+    expect(await rows('SELECT id FROM expenses')).toEqual([{ id: expenseId }]);
+
+    await db.query('DELETE FROM "Cards"');
+    expect(await rows('SELECT card_id, expense_id FROM bank_transactions')).toEqual([
+      { card_id: null, expense_id: expenseId },
+    ]);
+    expect(await rows('SELECT id FROM expenses')).toEqual([{ id: expenseId }]);
+  });
+
   it('reverts cleanly', async () => {
     await up();
     await down();
 
     expect(await rows('SELECT to_regclass(\'bank_connections\') AS connections')).toEqual([{ connections: null }]);
+    expect(await rows('SELECT to_regclass(\'bank_transactions\') AS transactions')).toEqual([{ transactions: null }]);
     expect(await rows('SELECT bank FROM "Cards"')).toEqual([{ bank: 'BofA' }]);
   });
 });

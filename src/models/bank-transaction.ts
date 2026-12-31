@@ -19,7 +19,8 @@ export type BankSuggestedKind =
 export class BankTransaction extends Model {
   public id!: string;
   public userId!: string;
-  public accountId!: string;
+  public accountId!: string | null;
+  public cardId!: string | null;
   public providerTransactionId!: string;
   // BIGINT columns are returned as strings, DATEONLY as 'yyyy-MM-dd'
   public amountCents!: string;
@@ -57,8 +58,17 @@ export const initBankTransactionModel = (sequelize: Sequelize) => {
       },
       accountId: {
         type: DataTypes.UUID,
-        allowNull: false,
+        allowNull: true,
         field: 'account_id',
+        references: { model: 'bank_accounts', key: 'id' },
+        onDelete: 'SET NULL',
+      },
+      cardId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'card_id',
+        references: { model: 'Cards', key: 'id' },
+        onDelete: 'SET NULL',
       },
       providerTransactionId: {
         type: DataTypes.STRING(255),
@@ -158,9 +168,11 @@ export const initBankTransactionModel = (sequelize: Sequelize) => {
           name: 'bank_transactions_account_provider_transaction_id_key',
           unique: true,
           fields: ['account_id', 'provider_transaction_id'],
+          where: { account_id: { [Op.ne]: null } },
         },
         { name: 'bank_transactions_user_id_status_idx', fields: ['user_id', 'status'] },
         { name: 'bank_transactions_account_id_idx', fields: ['account_id'] },
+        { name: 'bank_transactions_card_id_idx', fields: ['card_id'] },
         { name: 'bank_transactions_pair_id_idx', fields: ['pair_id'] },
         {
           name: 'bank_transactions_expense_id_active_idx',
