@@ -81,7 +81,8 @@ export class BankTransactionRepository {
 
   async listForAccounts(
     accountIds: string[],
-    statuses?: BankTransactionStatus[]
+    statuses?: BankTransactionStatus[],
+    transaction?: Transaction
   ): Promise<BankTransaction[]> {
     if (accountIds.length === 0) {
       return [];
@@ -96,6 +97,7 @@ export class BankTransactionRepository {
         ['postedOn', 'DESC NULLS LAST'],
         ['createdAt', 'DESC'],
       ],
+      transaction,
     });
   }
 
@@ -148,9 +150,16 @@ export class BankTransactionRepository {
     return BankTransaction.create({ ...fields, userId: this.userId });
   }
 
-  async update(id: string, fields: BankTransactionUpdate): Promise<BankTransaction | null> {
-    const transaction = await BankTransaction.findOne({ where: { id, userId: this.userId } });
-    return transaction && transaction.update(fields);
+  async update(
+    id: string,
+    fields: BankTransactionUpdate,
+    transaction?: Transaction
+  ): Promise<BankTransaction | null> {
+    const row = await BankTransaction.findOne({
+      where: { id, userId: this.userId },
+      transaction,
+    });
+    return row && row.update(fields, { transaction });
   }
 
   async delete(id: string): Promise<number> {

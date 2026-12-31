@@ -9,7 +9,10 @@ import { Expense } from '../../../src/models/expense.js';
 import { Period } from '../../../src/models/periods.js';
 import { SubCategory } from '../../../src/models/sub-category.js';
 import { BankTransactionRepository } from '../../../src/repository/bank-transaction-repository.js';
+import { PeriodRepository } from '../../../src/repository/period-repository.js';
 import { BankInboxService } from '../../../src/service/bank-inbox-service.js';
+import { normalizeConcept } from '../../../src/utils/concept-match.js';
+import { isoDay } from '../../../src/utils/iso-date.js';
 import { useSqliteModels } from '../repository/sqlite-test-db.js';
 
 vi.mock('../../../src/logger.js', () => ({ logger: { info: vi.fn(), error: vi.fn() } }));
@@ -79,7 +82,7 @@ describe('BankInboxService', () => {
       amountCents,
       currency: 'USD',
       description,
-      normalizedDescription: description.toLowerCase(),
+      normalizedDescription: normalizeConcept(description),
       postedOn,
       status,
     });
@@ -87,6 +90,7 @@ describe('BankInboxService', () => {
   it('returns an empty inbox when no live mapped account exists', async () => {
     await expect(service().list()).resolves.toEqual([]);
     await expect(service().count()).resolves.toBe(0);
+    await expect(service().persistSuggestions()).resolves.toBeUndefined();
   });
 
   it('lists review rows of mapped import-enabled accounts and hides the rest', async () => {
@@ -177,6 +181,9 @@ describe('BankInboxService', () => {
     );
     await expect(service().list({ kind: 'INCOME' })).resolves.toEqual([]);
     await expect(service().list({ periodId: period!.id, status: 'NEEDS_DATE' })).resolves.toEqual([]);
+    await expect(
+      BankTransaction.findOne({ where: { providerTransactionId: 'exp-1' } })
+    ).resolves.toMatchObject({ suggestedKind: null, pairId: null });
   });
 
   it('suggests a category from the last matching expense', async () => {
@@ -214,6 +221,10 @@ describe('BankInboxService', () => {
     await row(cardAccount.id, credit.id, 'pay-c', '2500', 'Payment thank you', '2026-12-11');
     await row(checking.id, debit.id, 'solo-d', '-1800', 'Card payment', '2026-12-12');
 
+    await expect(service().list()).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ pairId: null })])
+    );
+    await service().persistSuggestions();
     const inbox = await service().list();
     const pairedDebit = inbox.find((item) => item.description === 'Chase payment');
     const pairedCredit = inbox.find((item) => item.description === 'Payment thank you');
@@ -225,9 +236,43 @@ describe('BankInboxService', () => {
     await expect(BankTransaction.findOne({ where: { providerTransactionId: 'pay-d' } })).resolves.toMatchObject(
       { pairId: pairedDebit?.pairId, status: 'TO_REVIEW' }
     );
+    await service().persistSuggestions();
     await expect(service().list()).resolves.toEqual(
       expect.arrayContaining([expect.objectContaining({ pairId: pairedDebit?.pairId })])
     );
+  });
+
+  it('keeps a linked pair id after an inbox read', async () => {
+    const { debit, credit, checking, cardAccount } = await connect();
+    const left = await row(
+      checking.id,
+      debit.id,
+      'link-d',
+      '-2500',
+      'Chase payment',
+      '2026-12-10',
+      'LINKED'
+    );
+    const right = await row(
+      cardAccount.id,
+      credit.id,
+      'link-c',
+      '2500',
+      'Payment thank you',
+      '2026-12-11',
+      'LINKED'
+    );
+    await left.update({ pairId: 'pair-linked' });
+    await right.update({ pairId: 'pair-linked' });
+
+    await expect(service().list({ status: 'LINKED' })).resolves.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: left.id, pairId: 'pair-linked' }),
+        expect.objectContaining({ id: right.id, pairId: 'pair-linked' }),
+      ])
+    );
+    await expect(left.reload()).resolves.toMatchObject({ pairId: 'pair-linked', status: 'LINKED' });
+    await expect(right.reload()).resolves.toMatchObject({ pairId: 'pair-linked', status: 'LINKED' });
   });
 
   it('ignores a review row and restores it with the posted-date rule', async () => {
@@ -246,6 +291,12 @@ describe('BankInboxService', () => {
     await expect(codeOf(service().ignore('00000000-0000-4000-8000-000000000000'))).resolves.toBe(
       'BANK_TRANSACTION_NOT_FOUND'
     );
+    await expect(codeOf(new BankInboxService('user-b', db() as Sequelize).ignore(review.id))).resolves.toBe(
+      'BANK_TRANSACTION_NOT_FOUND'
+    );
+    await expect(codeOf(new BankInboxService('user-b', db() as Sequelize).restore(undated.id))).resolves.toBe(
+      'BANK_TRANSACTION_NOT_FOUND'
+    );
   });
 
   it('sets startsBeforeFirstPeriod when the date is before the first period', async () => {
@@ -262,8 +313,34 @@ describe('BankInboxService', () => {
       expect.objectContaining({
         startsBeforeFirstPeriod: true,
         periodWillBeCreated: true,
-        periodLabel: 'Periodo nuevo 2026-11-17 - 2026-11-30',
+        periodLabel: 'Periodo nuevo 2026-11-20 - 2026-11-30',
       }),
+    ]);
+  });
+
+  it('projects the same range that createPeriod would create before the first period', async () => {
+    const { debit, checking } = await connect();
+    const periods = new PeriodRepository(userId, db() as Sequelize);
+    await periods.createPeriod(new Date('2026-12-01T00:00:00Z'));
+    await row(checking.id, debit.id, 'early-1', '-1250', 'Coffee Shop', '2026-11-20');
+    await row(checking.id, debit.id, 'early-2', '-800', 'Snack', '2026-11-01');
+
+    const inbox = await service().list();
+    const createdNear = await periods.createPeriod(new Date('2026-11-20T00:00:00Z'));
+    const createdFar = await periods.createPeriod(new Date('2026-11-01T00:00:00Z'));
+    expect(inbox.find((item) => item.description === 'Coffee Shop')?.periodLabel).toBe(
+      `Periodo nuevo ${isoDay(createdNear.startDate)} - ${isoDay(createdNear.endDate)}`
+    );
+    expect(inbox.find((item) => item.description === 'Snack')?.periodLabel).toBe(
+      `Periodo nuevo ${isoDay(createdFar.startDate)} - ${isoDay(createdFar.endDate)}`
+    );
+  });
+
+  it('classifies accented and double-spaced descriptions through the inbox', async () => {
+    const { debit, checking } = await connect();
+    await row(checking.id, debit.id, 'pay-1', '400000', 'Nómina  Acme', '2026-12-10');
+    await expect(service().list()).resolves.toEqual([
+      expect.objectContaining({ description: 'Nómina  Acme', suggestedKind: 'INCOME' }),
     ]);
   });
 

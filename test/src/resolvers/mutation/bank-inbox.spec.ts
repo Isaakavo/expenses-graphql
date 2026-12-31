@@ -58,5 +58,9 @@ describe('bank inbox mutations', () => {
     );
     expect(restored.errors).toBeUndefined();
     expect(restored.data?.restoreBankTransaction.status).toBe('TO_REVIEW');
+    await expect(transaction.reload()).resolves.toMatchObject({
+      status: 'TO_REVIEW',
+      suggestedKind: 'EXPENSE',
+    });
   });
 });

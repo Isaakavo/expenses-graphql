@@ -1,5 +1,5 @@
 import { parseISO } from 'date-fns';
-import { Sequelize } from 'sequelize';
+import { Sequelize, Transaction } from 'sequelize';
 import { BankInboxView } from '../adapters/bank-adapter.js';
 import { BankAccount } from '../models/bank-account.js';
 import { BankConnection } from '../models/bank-connection.js';
@@ -14,17 +14,15 @@ import { PeriodRepository } from '../repository/period-repository.js';
 import { bankTransactionNotFound } from '../utils/bank-errors.js';
 import {
   BankInboxFilter,
-  CategoryHint,
   REVIEW_BANK_STATUSES,
   cardPaymentPairIds,
+  classifyInboxRow,
   pairedTransactionIdFor,
-  periodCivilDay,
   periodLabelFor,
   projectPeriodForDate,
-  suggestedCategoryFor,
-  suggestedKindFor,
 } from '../utils/bank-inbox.js';
 import { restoredReviewStatus } from '../utils/bank-sync.js';
+import { isoDay } from '../utils/iso-date.js';
 import { PeriodDays } from '../utils/period-utils.js';
 import { validationError } from '../utils/validation-error.js';
 
@@ -73,8 +71,8 @@ export class BankInboxService {
       if (view.postedOn == null) {
         return false;
       }
-      const start = periodCivilDay(new Date(period.startDate));
-      const end = periodCivilDay(new Date(period.endDate));
+      const start = isoDay(new Date(period.startDate));
+      const end = isoDay(new Date(period.endDate));
       return view.postedOn >= start && view.postedOn <= end;
     });
   }
@@ -84,12 +82,61 @@ export class BankInboxService {
     return prepared.views.filter((view) => REVIEW_BANK_STATUSES.includes(view.status)).length;
   }
 
+  async persistSuggestions(transaction?: Transaction): Promise<void> {
+    const sequelize = BankTransaction.sequelize as Sequelize;
+    const run = async (txn: Transaction): Promise<void> => {
+      const live = await this.liveMappedAccounts();
+      if (live.mapped.length === 0) {
+        return;
+      }
+      const stored = await this.transactions.listForAccounts(live.accountIds, undefined, txn);
+      const expenses = await this.expenses.listConceptCategories();
+      const mapped = live.mapped.map((item) => ({
+        accountId: item.account.id,
+        isDebit: item.card.isDebit === true,
+      }));
+      const classified = stored.flatMap((row) => classifyInboxRow(row, mapped, expenses));
+      const pairIds = cardPaymentPairIds(classified.map((item) => item.candidate));
+      await classified.reduce(async (previous, item) => {
+        await previous;
+        const pairId =
+          item.row.status === 'TO_REVIEW' ? (pairIds.get(item.row.id) ?? null) : item.row.pairId;
+        if (
+          item.row.suggestedKind !== item.kind ||
+          item.row.suggestedCategoryId !== item.categoryId ||
+          item.row.suggestedSubcategoryId !== item.subcategoryId ||
+          item.row.pairId !== pairId
+        ) {
+          await this.transactions.update(
+            item.row.id,
+            {
+              suggestedKind: item.kind,
+              suggestedCategoryId: item.categoryId,
+              suggestedSubcategoryId: item.subcategoryId,
+              pairId,
+            },
+            txn
+          );
+        }
+      }, Promise.resolve());
+    };
+    if (transaction) {
+      await run(transaction);
+      return;
+    }
+    await sequelize.transaction(run);
+  }
+
   async ignore(bankTransactionId: string): Promise<BankInboxView> {
     const row = await this.requireInboxRow(bankTransactionId);
     if (!REVIEW_BANK_STATUSES.includes(row.status)) {
       throw validationError('Only a reviewable bank transaction can be ignored', 'bankTransactionId');
     }
-    await this.transactions.update(row.id, { status: 'IGNORED', pairId: null });
+    const sequelize = BankTransaction.sequelize as Sequelize;
+    await sequelize.transaction(async (transaction) => {
+      await this.transactions.update(row.id, { status: 'IGNORED', pairId: null }, transaction);
+      await this.persistSuggestions(transaction);
+    });
     return this.viewAfterChange(row.id);
   }
 
@@ -98,7 +145,15 @@ export class BankInboxService {
     if (row.status !== 'IGNORED') {
       throw validationError('Only an ignored bank transaction can be restored', 'bankTransactionId');
     }
-    await this.transactions.update(row.id, { status: restoredReviewStatus(row.postedOn) });
+    const sequelize = BankTransaction.sequelize as Sequelize;
+    await sequelize.transaction(async (transaction) => {
+      await this.transactions.update(
+        row.id,
+        { status: restoredReviewStatus(row.postedOn) },
+        transaction
+      );
+      await this.persistSuggestions(transaction);
+    });
     return this.viewAfterChange(row.id);
   }
 
@@ -131,35 +186,19 @@ export class BankInboxService {
       return { views: [] };
     }
     const stored = await this.transactions.listForAccounts(live.accountIds);
-    const cards = live.mapped;
     const expenses = await this.expenses.listConceptCategories();
     const periods = await this.periodDays();
-    const classified = stored.flatMap((row) => this.classify(row, cards, expenses));
-    const pairIds = cardPaymentPairIds(classified.map((item) => item.candidate));
-    await classified.reduce(async (previous, item) => {
-      await previous;
-      const pairId = pairIds.get(item.row.id) ?? null;
-      if (
-        item.row.suggestedKind !== item.kind ||
-        item.row.suggestedCategoryId !== item.categoryId ||
-        item.row.suggestedSubcategoryId !== item.subcategoryId ||
-        item.row.pairId !== pairId
-      ) {
-        await this.transactions.update(item.row.id, {
-          suggestedKind: item.kind,
-          suggestedCategoryId: item.categoryId,
-          suggestedSubcategoryId: item.subcategoryId,
-          pairId,
-        });
-      }
-    }, Promise.resolve());
+    const mapped = live.mapped.map((item) => ({
+      accountId: item.account.id,
+      isDebit: item.card.isDebit === true,
+    }));
+    const classified = stored.flatMap((row) => classifyInboxRow(row, mapped, expenses));
     const paired = classified.map((item) => ({
       id: item.row.id,
-      pairId: pairIds.get(item.row.id) ?? null,
+      pairId: item.row.pairId,
     }));
     const views = await Promise.all(
       classified.map(async (item) => {
-        const pairId = pairIds.get(item.row.id) ?? null;
         const period = await this.periodView(item.row.postedOn, periods);
         return {
           id: item.row.id,
@@ -174,50 +213,14 @@ export class BankInboxService {
           suggestedKind: item.kind,
           suggestedCategoryId: item.categoryId,
           suggestedSubcategoryId: item.subcategoryId,
-          pairId,
-          pairedTransactionId: pairedTransactionIdFor(item.row.id, pairId, paired),
+          pairId: item.row.pairId,
+          pairedTransactionId: pairedTransactionIdFor(item.row.id, item.row.pairId, paired),
           matchExpenseId: item.row.matchExpenseId,
           ...period,
         };
       })
     );
     return { views };
-  }
-
-  private classify(
-    row: BankTransaction,
-    mapped: InboxAccount[],
-    expenses: CategoryHint[]
-  ) {
-    if (row.accountId == null || row.cardId == null) {
-      return [];
-    }
-    const mappedAccount = mapped.find((item) => item.account.id === row.accountId);
-    if (!mappedAccount) {
-      return [];
-    }
-    const kind = suggestedKindFor(
-      mappedAccount.card.isDebit === true,
-      BigInt(row.amountCents),
-      row.normalizedDescription
-    );
-    const category = suggestedCategoryFor(row.normalizedDescription, expenses);
-    return [
-      {
-        row,
-        kind,
-        categoryId: category?.categoryId ?? null,
-        subcategoryId: category?.subcategoryId ?? null,
-        candidate: {
-          id: row.id,
-          isDebit: mappedAccount.card.isDebit === true,
-          amountCents: BigInt(row.amountCents),
-          postedOn: row.postedOn,
-          status: row.status,
-          pairId: row.pairId,
-        },
-      },
-    ];
   }
 
   private async periodView(
@@ -239,8 +242,8 @@ export class BankInboxService {
     }
     const existing = await this.periods.getPeriodBy({ date: parseISO(postedOn) });
     if (existing) {
-      const start = periodCivilDay(new Date(existing.startDate));
-      const end = periodCivilDay(new Date(existing.endDate));
+      const start = isoDay(new Date(existing.startDate));
+      const end = isoDay(new Date(existing.endDate));
       return {
         periodId: existing.id,
         periodLabel: periodLabelFor({
@@ -266,8 +269,8 @@ export class BankInboxService {
   private async periodDays(): Promise<PeriodDays[]> {
     return (await this.periods.getAllPeriods()).map((period) => ({
       id: period.id,
-      from: periodCivilDay(new Date(period.startDate)),
-      to: periodCivilDay(new Date(period.endDate)),
+      from: isoDay(new Date(period.startDate)),
+      to: isoDay(new Date(period.endDate)),
     }));
   }
 
