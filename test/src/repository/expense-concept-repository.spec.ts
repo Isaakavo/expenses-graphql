@@ -52,6 +52,28 @@ describe('ExpenseRepository.getLatestExpenseWithConcept', () => {
     await expect(new ExpenseRepository(userA, db()).getLatestExpenseWithConcept('Uber')).resolves.toBeNull();
   });
 
+  it('lists concept categories for the user only', async () => {
+    await newExpense(userA, 'Uber', transportId, '2026-02-01T00:00:00Z');
+    await newExpense(userB, 'Taxi', foodId, '2026-02-01T00:00:00Z');
+
+    await expect(new ExpenseRepository(userA, db()).listConceptCategories()).resolves.toEqual([
+      expect.objectContaining({ concept: 'Uber', subcategoryId: transportId }),
+    ]);
+  });
+
+  it('skips expenses whose category cannot be loaded', async () => {
+    await Expense.create({
+      userId: userA,
+      concept: 'Orphan',
+      total: 10,
+      payBefore: new Date('2026-02-01'),
+      subCategoryId: '55555555-5555-4555-8555-555555555555',
+      periodId,
+    });
+
+    await expect(new ExpenseRepository(userA, db()).listConceptCategories()).resolves.toEqual([]);
+  });
+
   it('returns null for a blank concept without querying', async () => {
     const findAll = vi.spyOn(Expense, 'findAll');
 

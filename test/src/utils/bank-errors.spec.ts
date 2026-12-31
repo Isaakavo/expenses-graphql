@@ -7,6 +7,7 @@ import {
   bankSyncInProgress,
   bankSyncRateLimited,
   bankSyncUnavailable,
+  bankTransactionNotFound,
   graphqlErrorForBankFailure,
   setupTokenRejected,
 } from '../../../src/utils/bank-errors.js';
@@ -22,6 +23,7 @@ describe('bank errors', () => {
     expect(bankNeedsAttention().extensions.code).toBe('BANK_NEEDS_ATTENTION');
     expect(bankSyncInProgress().extensions.code).toBe('BANK_SYNC_IN_PROGRESS');
     expect(bankSyncRateLimited().extensions.code).toBe('BANK_SYNC_RATE_LIMITED');
+    expect(bankTransactionNotFound().extensions.code).toBe('BANK_TRANSACTION_NOT_FOUND');
   });
 
   it.each([

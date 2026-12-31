@@ -69,11 +69,64 @@ export enum BankConnectionStatus {
   REVOKED = 'REVOKED'
 }
 
+export enum BankInboxKind {
+  CARD_PAYMENT = 'CARD_PAYMENT',
+  EXPENSE = 'EXPENSE',
+  INCOME = 'INCOME',
+  OTHER_INFLOW = 'OTHER_INFLOW',
+  REFUND = 'REFUND',
+  SAVINGS_TRANSFER = 'SAVINGS_TRANSFER'
+}
+
+export enum BankSuggestedKind {
+  CARD_PAYMENT = 'CARD_PAYMENT',
+  EXPENSE = 'EXPENSE',
+  INCOME = 'INCOME',
+  OTHER_INFLOW = 'OTHER_INFLOW',
+  REFUND = 'REFUND',
+  SAVINGS_TRANSFER = 'SAVINGS_TRANSFER'
+}
+
 export type BankSyncResult = {
   __typename?: 'BankSyncResult';
   connection: BankConnection;
   moreRemaining: Scalars['Boolean']['output'];
 };
+
+export type BankTransaction = {
+  __typename?: 'BankTransaction';
+  accountId: Scalars['ID']['output'];
+  amount: Scalars['String']['output'];
+  badge?: Maybe<Scalars['String']['output']>;
+  cardId: Scalars['ID']['output'];
+  currency: CurrencyCode;
+  description: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  matchCardPaymentId?: Maybe<Scalars['ID']['output']>;
+  matchExpenseId?: Maybe<Scalars['ID']['output']>;
+  matchIncomeId?: Maybe<Scalars['ID']['output']>;
+  pairId?: Maybe<Scalars['ID']['output']>;
+  pairedTransactionId?: Maybe<Scalars['ID']['output']>;
+  pending: Scalars['Boolean']['output'];
+  periodId?: Maybe<Scalars['ID']['output']>;
+  periodLabel: Scalars['String']['output'];
+  periodWillBeCreated: Scalars['Boolean']['output'];
+  postedOn?: Maybe<Scalars['String']['output']>;
+  startsBeforeFirstPeriod: Scalars['Boolean']['output'];
+  status: BankTransactionStatus;
+  suggestedCategoryId?: Maybe<Scalars['ID']['output']>;
+  suggestedKind: BankSuggestedKind;
+  suggestedSubcategoryId?: Maybe<Scalars['ID']['output']>;
+};
+
+export enum BankTransactionStatus {
+  IGNORED = 'IGNORED',
+  IMPORTED = 'IMPORTED',
+  LINKED = 'LINKED',
+  NEEDS_DATE = 'NEEDS_DATE',
+  REMOVED = 'REMOVED',
+  TO_REVIEW = 'TO_REVIEW'
+}
 
 export type Card = {
   __typename?: 'Card';
@@ -573,8 +626,10 @@ export type Mutation = {
   deleteSavingsFund: Scalars['Boolean']['output'];
   deleteSavingsMovement: Scalars['Boolean']['output'];
   disconnectBank: Scalars['Boolean']['output'];
+  ignoreBankTransaction: BankTransaction;
   reconcileSavingsFund?: Maybe<SavingsMovement>;
   recordCardPayment: CardPayment;
+  restoreBankTransaction: BankTransaction;
   setCardCreditSettings: Card;
   syncBankIfStale: BankSyncResult;
   syncBankNow: BankSyncResult;
@@ -732,6 +787,11 @@ export type MutationDisconnectBankArgs = {
 };
 
 
+export type MutationIgnoreBankTransactionArgs = {
+  bankTransactionId: Scalars['ID']['input'];
+};
+
+
 export type MutationReconcileSavingsFundArgs = {
   input: ReconcileSavingsFundInput;
 };
@@ -739,6 +799,11 @@ export type MutationReconcileSavingsFundArgs = {
 
 export type MutationRecordCardPaymentArgs = {
   input: RecordCardPaymentInput;
+};
+
+
+export type MutationRestoreBankTransactionArgs = {
+  bankTransactionId: Scalars['ID']['input'];
 };
 
 
@@ -859,6 +924,8 @@ export type Query = {
   allExpenses?: Maybe<Array<Maybe<Expense>>>;
   allInvestmentRecords?: Maybe<Array<InvestmentRecord>>;
   bankConnection?: Maybe<BankConnection>;
+  bankInbox: Array<BankTransaction>;
+  bankInboxCount: Scalars['Int']['output'];
   cardBalances: CardBalances;
   cardById?: Maybe<Card>;
   cardList?: Maybe<Array<Maybe<Card>>>;
@@ -886,6 +953,13 @@ export type Query = {
   savingsLedger: SavingsLedger;
   udiValue: UdiValue;
   userSettings: UserSettings;
+};
+
+
+export type QueryBankInboxArgs = {
+  kind?: InputMaybe<BankInboxKind>;
+  periodId?: InputMaybe<Scalars['ID']['input']>;
+  status?: InputMaybe<BankTransactionStatus>;
 };
 
 
@@ -1348,7 +1422,11 @@ export type ResolversTypes = ResolversObject<{
   BankAccount: ResolverTypeWrapper<BankAccount>;
   BankConnection: ResolverTypeWrapper<BankConnection>;
   BankConnectionStatus: BankConnectionStatus;
+  BankInboxKind: BankInboxKind;
+  BankSuggestedKind: BankSuggestedKind;
   BankSyncResult: ResolverTypeWrapper<BankSyncResult>;
+  BankTransaction: ResolverTypeWrapper<BankTransaction>;
+  BankTransactionStatus: BankTransactionStatus;
   Boolean: ResolverTypeWrapper<Scalars['Boolean']['output']>;
   Card: ResolverTypeWrapper<Card>;
   CardBalance: ResolverTypeWrapper<CardBalance>;
@@ -1457,6 +1535,7 @@ export type ResolversParentTypes = ResolversObject<{
   BankAccount: BankAccount;
   BankConnection: BankConnection;
   BankSyncResult: BankSyncResult;
+  BankTransaction: BankTransaction;
   Boolean: Scalars['Boolean']['output'];
   Card: Card;
   CardBalance: CardBalance;
@@ -1568,6 +1647,31 @@ export type BankConnectionResolvers<ContextType = Context, ParentType extends Re
 export type BankSyncResultResolvers<ContextType = Context, ParentType extends ResolversParentTypes['BankSyncResult'] = ResolversParentTypes['BankSyncResult']> = ResolversObject<{
   connection?: Resolver<ResolversTypes['BankConnection'], ParentType, ContextType>;
   moreRemaining?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+}>;
+
+export type BankTransactionResolvers<ContextType = Context, ParentType extends ResolversParentTypes['BankTransaction'] = ResolversParentTypes['BankTransaction']> = ResolversObject<{
+  accountId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  badge?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  cardId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  currency?: Resolver<ResolversTypes['CurrencyCode'], ParentType, ContextType>;
+  description?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  matchCardPaymentId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  matchExpenseId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  matchIncomeId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  pairId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  pairedTransactionId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  pending?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  periodId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  periodLabel?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  periodWillBeCreated?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  postedOn?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  startsBeforeFirstPeriod?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['BankTransactionStatus'], ParentType, ContextType>;
+  suggestedCategoryId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
+  suggestedKind?: Resolver<ResolversTypes['BankSuggestedKind'], ParentType, ContextType>;
+  suggestedSubcategoryId?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
 }>;
 
 export type CardResolvers<ContextType = Context, ParentType extends ResolversParentTypes['Card'] = ResolversParentTypes['Card']> = ResolversObject<{
@@ -1873,8 +1977,10 @@ export type MutationResolvers<ContextType = Context, ParentType extends Resolver
   deleteSavingsFund?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteSavingsFundArgs, 'id'>>;
   deleteSavingsMovement?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDeleteSavingsMovementArgs, 'id'>>;
   disconnectBank?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, RequireFields<MutationDisconnectBankArgs, 'deleteUnreviewed'>>;
+  ignoreBankTransaction?: Resolver<ResolversTypes['BankTransaction'], ParentType, ContextType, RequireFields<MutationIgnoreBankTransactionArgs, 'bankTransactionId'>>;
   reconcileSavingsFund?: Resolver<Maybe<ResolversTypes['SavingsMovement']>, ParentType, ContextType, RequireFields<MutationReconcileSavingsFundArgs, 'input'>>;
   recordCardPayment?: Resolver<ResolversTypes['CardPayment'], ParentType, ContextType, RequireFields<MutationRecordCardPaymentArgs, 'input'>>;
+  restoreBankTransaction?: Resolver<ResolversTypes['BankTransaction'], ParentType, ContextType, RequireFields<MutationRestoreBankTransactionArgs, 'bankTransactionId'>>;
   setCardCreditSettings?: Resolver<ResolversTypes['Card'], ParentType, ContextType, RequireFields<MutationSetCardCreditSettingsArgs, 'cardId'>>;
   syncBankIfStale?: Resolver<ResolversTypes['BankSyncResult'], ParentType, ContextType>;
   syncBankNow?: Resolver<ResolversTypes['BankSyncResult'], ParentType, ContextType>;
@@ -1916,6 +2022,8 @@ export type QueryResolvers<ContextType = Context, ParentType extends ResolversPa
   allExpenses?: Resolver<Maybe<Array<Maybe<ResolversTypes['Expense']>>>, ParentType, ContextType>;
   allInvestmentRecords?: Resolver<Maybe<Array<ResolversTypes['InvestmentRecord']>>, ParentType, ContextType>;
   bankConnection?: Resolver<Maybe<ResolversTypes['BankConnection']>, ParentType, ContextType>;
+  bankInbox?: Resolver<Array<ResolversTypes['BankTransaction']>, ParentType, ContextType, Partial<QueryBankInboxArgs>>;
+  bankInboxCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   cardBalances?: Resolver<ResolversTypes['CardBalances'], ParentType, ContextType, RequireFields<QueryCardBalancesArgs, 'today'>>;
   cardById?: Resolver<Maybe<ResolversTypes['Card']>, ParentType, ContextType, RequireFields<QueryCardByIdArgs, 'cardId'>>;
   cardList?: Resolver<Maybe<Array<Maybe<ResolversTypes['Card']>>>, ParentType, ContextType, Partial<QueryCardListArgs>>;
@@ -2042,6 +2150,7 @@ export type Resolvers<ContextType = Context> = ResolversObject<{
   BankAccount?: BankAccountResolvers<ContextType>;
   BankConnection?: BankConnectionResolvers<ContextType>;
   BankSyncResult?: BankSyncResultResolvers<ContextType>;
+  BankTransaction?: BankTransactionResolvers<ContextType>;
   Card?: CardResolvers<ContextType>;
   CardBalance?: CardBalanceResolvers<ContextType>;
   CardBalanceTotal?: CardBalanceTotalResolvers<ContextType>;

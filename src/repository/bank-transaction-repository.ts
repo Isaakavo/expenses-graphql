@@ -79,6 +79,26 @@ export class BankTransactionRepository {
     });
   }
 
+  async listForAccounts(
+    accountIds: string[],
+    statuses?: BankTransactionStatus[]
+  ): Promise<BankTransaction[]> {
+    if (accountIds.length === 0) {
+      return [];
+    }
+    return BankTransaction.findAll({
+      where: {
+        userId: this.userId,
+        accountId: { [Op.in]: accountIds },
+        ...(statuses && { status: { [Op.in]: statuses } }),
+      },
+      order: [
+        ['postedOn', 'DESC NULLS LAST'],
+        ['createdAt', 'DESC'],
+      ],
+    });
+  }
+
   async listForAccount(accountId: string): Promise<BankTransaction[]> {
     return BankTransaction.findAll({
       where: { userId: this.userId, accountId },

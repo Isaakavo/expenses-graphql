@@ -50,6 +50,8 @@ import {
   disconnectBank,
   syncBankNow,
   syncBankIfStale,
+  ignoreBankTransaction,
+  restoreBankTransaction,
 } from './mutation/index.js';
 
 //TODO add mutation for deletion
@@ -104,6 +106,8 @@ const mutations: MutationResolvers = {
   disconnectBank: withErrorHandling('disconnectBank', disconnectBank),
   syncBankNow: withErrorHandling('syncBankNow', syncBankNow),
   syncBankIfStale: withErrorHandling('syncBankIfStale', syncBankIfStale),
+  ignoreBankTransaction: withErrorHandling('ignoreBankTransaction', ignoreBankTransaction),
+  restoreBankTransaction: withErrorHandling('restoreBankTransaction', restoreBankTransaction),
 };
 
 export default mutations;
