@@ -9,7 +9,7 @@ export const createExpense: MutationResolvers['createExpense'] = async (
   { user: { userId }, sequelizeClient }
 ) => {
   if (input.bankTransactionId) {
-    const created = await new BankConfirmService(userId, sequelizeClient).createExpense(input);
+    const created = await new BankConfirmService(userId).createExpense(input);
     return adaptExpensesDTOInput(created);
   }
   const expenseService = new ExpensesService(userId, sequelizeClient);

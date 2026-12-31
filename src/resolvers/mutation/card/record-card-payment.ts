@@ -6,11 +6,11 @@ import { CardPaymentService } from '../../../service/card-payment-service.js';
 export const recordCardPayment: MutationResolvers['recordCardPayment'] = async (
   _,
   { input },
-  { user: { userId }, sequelizeClient }
+  { user: { userId } }
 ) => {
   const service = new CardPaymentService(userId);
   const payment = input.bankTransactionId
-    ? await new BankConfirmService(userId, sequelizeClient).recordCardPayment(input)
+    ? await new BankConfirmService(userId).recordCardPayment(input)
     : await service.record(input);
   return adaptCardPayment(payment, await service.fromBank(payment.id));
 };

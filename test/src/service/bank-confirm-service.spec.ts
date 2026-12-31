@@ -45,7 +45,7 @@ const argumentOf = async (work: Promise<unknown>): Promise<string | undefined> =
 
 describe('BankConfirmService', () => {
   const db = useSqliteModels();
-  const confirm = () => new BankConfirmService(userId, db() as Sequelize);
+  const confirm = () => new BankConfirmService(userId);
   const inbox = () => new BankInboxService(userId, db() as Sequelize);
 
   const connect = async (tracked = true) => {
@@ -123,7 +123,7 @@ describe('BankConfirmService', () => {
     });
 
   const dismissLive = async (id: string): Promise<void> => {
-    await inbox().list();
+    await inbox().persistSuggestions();
     const current = await BankTransaction.findByPk(id);
     if (current?.matchExpenseId || current?.matchCardPaymentId || current?.matchIncomeId) {
       await inbox().dismissMatch(id);
@@ -209,7 +209,7 @@ describe('BankConfirmService', () => {
     ).resolves.toBe('VALIDATION_ERROR');
     await expect(
       codeOf(
-        new BankConfirmService('user-b', db() as Sequelize).createExpense(
+        new BankConfirmService('user-b').createExpense(
           expenseInput(subcategory.id, category.id, period.id, txn.id)
         )
       )
@@ -252,7 +252,7 @@ describe('BankConfirmService', () => {
     const { debit, credit, checking, cardAccount, period } = await connect();
     const debitRow = await row(checking.id, debit.id, 'pay-d', '-2500', 'Chase payment', '2026-12-10');
     const creditRow = await row(cardAccount.id, credit.id, 'pay-c', '2500', 'Payment thank you', '2026-12-11');
-    await inbox().list();
+    await inbox().persistSuggestions();
 
     const payment = await confirm().recordCardPayment({
       cardId: credit.id,
@@ -346,7 +346,7 @@ describe('BankConfirmService', () => {
       periodId: mxnPeriod.id,
     });
     const convertRow = await row(checking.id, debit.id, 'pay-fx', '10000', 'ACME PAYROLL', '2026-12-20');
-    await inbox().list();
+    await inbox().persistSuggestions();
     await inbox().dismissMatch(convertRow.id);
     await expect(
       argumentOf(confirm().confirmIncome(convertRow.id, BankIncomeMode.UPDATE_EXISTING))
@@ -455,7 +455,7 @@ describe('BankConfirmService', () => {
       paymentDate: new Date('2026-12-10T00:00:00Z'),
       periodId: period.id,
     });
-    await inbox().list();
+    await inbox().persistSuggestions();
     await inbox().dismissMatch(convertMissing.id);
     await expect(
       argumentOf(confirm().confirmIncome(convertMissing.id, BankIncomeMode.CONVERT_TO_PERIOD_CURRENCY))
@@ -521,7 +521,7 @@ describe('BankConfirmService', () => {
       'Payment thank you',
       '2026-12-12'
     );
-    await inbox().list();
+    await inbox().persistSuggestions();
     await expect(
       argumentOf(
         confirm().recordCardPayment({
@@ -633,13 +633,13 @@ describe('BankConfirmService', () => {
       periodId: period.id,
     });
     const firstPay = await row(checking.id, debit.id, 'pay-link-1', '150000', 'ACME PAYROLL', '2026-12-10');
-    await inbox().list();
+    await inbox().persistSuggestions();
     if ((await firstPay.reload()).matchIncomeId) {
       await inbox().dismissMatch(firstPay.id);
     }
     await confirm().confirmIncome(firstPay.id, BankIncomeMode.UPDATE_EXISTING);
     const secondPay = await row(checking.id, debit.id, 'pay-link-2', '160000', 'ACME PAYROLL', '2026-12-10');
-    await inbox().list();
+    await inbox().persistSuggestions();
     if ((await secondPay.reload()).matchIncomeId) {
       await inbox().dismissMatch(secondPay.id);
     }
@@ -863,7 +863,7 @@ describe('BankConfirmService', () => {
       periodId: period.id,
     });
     const payroll = await row(checking.id, debit.id, 'pay-sug', '150000', 'ACME PAYROLL', '2026-12-10');
-    await inbox().list();
+    await inbox().persistSuggestions();
     await expect(payroll.reload()).resolves.toMatchObject({ matchIncomeId: expect.any(String) });
     await confirm().confirmIncome(payroll.id, BankIncomeMode.UPDATE_EXISTING);
     await expect(payroll.reload()).resolves.toMatchObject({ status: 'IMPORTED' });
@@ -878,7 +878,7 @@ describe('BankConfirmService', () => {
       payBefore: new Date('2026-12-08T00:00:00Z'),
     });
     const refund = await row(cardAccount.id, credit.id, 'ref-sug', '500', 'Store refund', '2026-12-10');
-    await inbox().list();
+    await inbox().persistSuggestions();
     await expect(refund.reload()).resolves.toMatchObject({ matchExpenseId: expense.id });
     await confirm().confirmRefund(refund.id, expense.id);
     await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ total: 15 });

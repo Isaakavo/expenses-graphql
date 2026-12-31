@@ -47,10 +47,8 @@ export class BankConfirmService {
   private cards: CardService;
   private settings: UserSettingsService;
 
-  constructor(
-    private userId: string,
-    private sequelize: Sequelize
-  ) {
+  constructor(private userId: string) {
+    const sequelize = BankTransaction.sequelize as Sequelize;
     this.inbox = new BankInboxService(userId, sequelize);
     this.transactions = new BankTransactionRepository(userId);
     this.expenses = new ExpensesService(userId, sequelize);
@@ -226,6 +224,7 @@ export class BankConfirmService {
   private async reviewable(bankTransactionId: string): Promise<BankTransaction> {
     const row = await this.inbox.requireLiveRow(bankTransactionId);
     assertReviewableCreate(row);
+    await this.inbox.persistSuggestions();
     return this.inbox.refreshReview(row.id);
   }
 
@@ -237,7 +236,7 @@ export class BankConfirmService {
       transaction: Transaction
     ) => Promise<T>
   ): Promise<T> {
-    const transaction = await this.sequelize.transaction();
+    const transaction = await (BankTransaction.sequelize as Sequelize).transaction();
     try {
       const current = await this.transactions.find(id, { transaction, lock: true });
       if (!current) {

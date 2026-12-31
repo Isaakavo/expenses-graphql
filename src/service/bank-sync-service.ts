@@ -75,25 +75,13 @@ export class BankSyncService {
   private transactions: BankTransactionRepository;
   private requests: BankSyncRequestRepository;
   private expenses: ExpensesService;
-  private sequelize: Sequelize;
 
-  constructor(
-    private userId: string,
-    sequelize?: Sequelize
-  ) {
+  constructor(private userId: string) {
     this.connections = new BankConnectionRepository(userId);
     this.accounts = new BankAccountRepository(userId);
     this.transactions = new BankTransactionRepository(userId);
     this.requests = new BankSyncRequestRepository(userId);
-    this.expenses = new ExpensesService(
-      userId,
-      sequelize ?? (BankTransaction.sequelize as Sequelize)
-    );
-    this.sequelize = sequelize as Sequelize;
-  }
-
-  private db(): Sequelize {
-    return this.sequelize ?? BankTransaction.sequelize;
+    this.expenses = new ExpensesService(userId, BankTransaction.sequelize as Sequelize);
   }
 
   async syncNow(now: Date = new Date()): Promise<BankSyncOutcome> {
@@ -562,7 +550,7 @@ export class BankSyncService {
     if (!postedChange) {
       return this.transactions.update(row.id, fields);
     }
-    return this.db().transaction(async (transaction) => {
+    return (BankTransaction.sequelize as Sequelize).transaction(async (transaction) => {
       try {
         await this.expenses.applyPostedBankAmount(
           row.expenseId as string,

@@ -5,9 +5,9 @@ import { BankConfirmService } from '../../../service/bank-confirm-service.js';
 export const confirmBankRefund: MutationResolvers['confirmBankRefund'] = async (
   _,
   { bankTransactionId, expenseId },
-  { user: { userId }, sequelizeClient }
+  { user: { userId } }
 ) => {
-  const row = await new BankConfirmService(userId, sequelizeClient).confirmRefund(
+  const row = await new BankConfirmService(userId).confirmRefund(
     bankTransactionId,
     expenseId
   );
