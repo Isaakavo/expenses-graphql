@@ -16,6 +16,13 @@ export type BankSuggestedKind =
   | 'SAVINGS_TRANSFER'
   | 'OTHER_INFLOW';
 
+export type DismissedMatchKind = 'expense' | 'card_payment' | 'income';
+
+export type DismissedMatch = {
+  kind: DismissedMatchKind;
+  id: string;
+};
+
 export class BankTransaction extends Model {
   public id!: string;
   public userId!: string;
@@ -38,6 +45,9 @@ export class BankTransaction extends Model {
   public cardPaymentId!: string | null;
   public incomeId!: string | null;
   public matchExpenseId!: string | null;
+  public matchCardPaymentId!: string | null;
+  public matchIncomeId!: string | null;
+  public dismissedMatches!: DismissedMatch[];
   public confirmedAmountCents!: string | null;
   public createdAt!: Date;
   public updatedAt!: Date;
@@ -152,6 +162,26 @@ export const initBankTransactionModel = (sequelize: Sequelize) => {
         field: 'match_expense_id',
         references: { model: 'expenses', key: 'id' },
         onDelete: 'SET NULL',
+      },
+      matchCardPaymentId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'match_card_payment_id',
+        references: { model: 'card_payments', key: 'id' },
+        onDelete: 'SET NULL',
+      },
+      matchIncomeId: {
+        type: DataTypes.UUID,
+        allowNull: true,
+        field: 'match_income_id',
+        references: { model: 'incomes', key: 'id' },
+        onDelete: 'SET NULL',
+      },
+      dismissedMatches: {
+        type: DataTypes.JSONB,
+        allowNull: false,
+        defaultValue: [],
+        field: 'dismissed_matches',
       },
       confirmedAmountCents: {
         type: DataTypes.BIGINT,

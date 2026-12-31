@@ -4,6 +4,7 @@ import { Period } from '../../../src/models/periods.js';
 import { SubCategory } from '../../../src/models/sub-category.js';
 import { BankTransaction } from '../../../src/models/bank-transaction.js';
 import { Card } from '../../../src/models/card.js';
+import { CardPayment } from '../../../src/models/card-payment.js';
 import { BankAccountRepository } from '../../../src/repository/bank-account-repository.js';
 import { BankConnectionRepository } from '../../../src/repository/bank-connection-repository.js';
 import { BankTransactionRepository } from '../../../src/repository/bank-transaction-repository.js';
@@ -211,5 +212,32 @@ describe('BankTransactionRepository', () => {
     await expect(owner.copyCardIdIfMissing(account.id, next.id)).resolves.toBe(1);
     await expect(kept.reload()).resolves.toMatchObject({ cardId: next.id });
     await expect(already.reload()).resolves.toMatchObject({ cardId: previous.id });
+  });
+
+  it('lists pair members and live links only for the owner', async () => {
+    const account = await setup();
+    const pairId = '00000000-0000-4000-8000-000000000021';
+    const card = await Card.create({ userId: 'user-a', bank: 'Chase', isDebit: false });
+    const payment = await CardPayment.create({
+      userId: 'user-a',
+      cardId: card.id,
+      amount: '12.50',
+      paidOn: '2026-12-15',
+    });
+    await owner.create({
+      ...movement(account.id, 'txn-pair', '2026-12-15'),
+      pairId,
+      cardPaymentId: payment.id,
+      status: 'LINKED',
+    });
+    await owner.create({
+      ...movement(account.id, 'txn-open', '2026-12-16'),
+    });
+    await expect(owner.listByPairId(pairId)).resolves.toHaveLength(1);
+    await expect(stranger.listByPairId(pairId)).resolves.toEqual([]);
+    await expect(owner.listLiveLinks()).resolves.toEqual([
+      expect.objectContaining({ providerTransactionId: 'txn-pair' }),
+    ]);
+    await expect(stranger.listLiveLinks()).resolves.toEqual([]);
   });
 });

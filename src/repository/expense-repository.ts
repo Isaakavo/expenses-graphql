@@ -409,6 +409,34 @@ export class ExpenseRepository {
     );
   }
 
+  async listMatchCandidates(): Promise<
+    {
+      id: string;
+      cardId: string | null;
+      total: string | number;
+      originalTotal: string | null;
+      payBefore: Date;
+      categoryKey: string | null;
+    }[]
+    > {
+    const expenses = await Expense.findAll({
+      where: { userId: this.userId },
+      include: this.relations(),
+      order: [['payBefore', 'DESC']],
+    });
+    return expenses.map((expense) => {
+      const row = expense as ExpenseWithCategory;
+      return {
+        id: row.id,
+        cardId: row.cardId ?? null,
+        total: row.total,
+        originalTotal: row.originalTotal,
+        payBefore: row.payBefore,
+        categoryKey: row.sub_category?.category?.key ?? null,
+      };
+    });
+  }
+
   async listConceptCategories(): Promise<
     { concept: string; categoryId: string; subcategoryId: string; createdAt: Date }[]
     > {

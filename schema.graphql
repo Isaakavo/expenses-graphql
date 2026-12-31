@@ -924,6 +924,10 @@ type Mutation {
   syncBankIfStale: BankSyncResult!
   ignoreBankTransaction(bankTransactionId: ID!): BankTransaction!
   restoreBankTransaction(bankTransactionId: ID!): BankTransaction!
+  # Exactly one of expenseId or cardPaymentId. Links the existing record; does not create another
+  confirmBankMatch(bankTransactionId: ID!, expenseId: ID, cardPaymentId: ID): BankTransaction!
+  dismissBankMatch(bankTransactionId: ID!): BankTransaction!
+  unlinkBankTransaction(bankTransactionId: ID!): BankTransaction!
 }
 
 enum BankConnectionStatus {

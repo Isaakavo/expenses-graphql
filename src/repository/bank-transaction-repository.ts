@@ -25,6 +25,9 @@ export type BankTransactionCreate = Pick<
       | 'cardPaymentId'
       | 'incomeId'
       | 'matchExpenseId'
+      | 'matchCardPaymentId'
+      | 'matchIncomeId'
+      | 'dismissedMatches'
       | 'confirmedAmountCents'
     >
   >;
@@ -48,6 +51,9 @@ export type BankTransactionUpdate = Partial<
     | 'cardPaymentId'
     | 'incomeId'
     | 'matchExpenseId'
+    | 'matchCardPaymentId'
+    | 'matchIncomeId'
+    | 'dismissedMatches'
     | 'confirmedAmountCents'
     | 'cardId'
   >
@@ -98,6 +104,30 @@ export class BankTransactionRepository {
         ['createdAt', 'DESC'],
       ],
       transaction,
+    });
+  }
+
+  async listByPairId(pairId: string): Promise<BankTransaction[]> {
+    return BankTransaction.findAll({
+      where: { userId: this.userId, pairId },
+      order: [
+        ['postedOn', 'ASC'],
+        ['createdAt', 'ASC'],
+      ],
+    });
+  }
+
+  async listLiveLinks(): Promise<BankTransaction[]> {
+    return BankTransaction.findAll({
+      where: {
+        userId: this.userId,
+        status: { [Op.ne]: 'IGNORED' },
+        [Op.or]: [
+          { expenseId: { [Op.ne]: null } },
+          { cardPaymentId: { [Op.ne]: null } },
+          { incomeId: { [Op.ne]: null } },
+        ],
+      },
     });
   }
 

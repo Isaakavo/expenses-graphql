@@ -63,7 +63,7 @@ describe('bank adapter', () => {
     });
   });
 
-  it('formats an inbox row and leaves match and badge fields empty', () => {
+  it('formats an inbox row and returns stored match ids', () => {
     expect(
       adaptBankTransaction({
         id: 'txn-1',
@@ -81,6 +81,8 @@ describe('bank adapter', () => {
         pairId: null,
         pairedTransactionId: null,
         matchExpenseId: null,
+        matchCardPaymentId: null,
+        matchIncomeId: null,
         periodId: 'period-1',
         periodLabel: '2026-12-01 - 2026-12-14',
         periodWillBeCreated: false,
@@ -88,6 +90,7 @@ describe('bank adapter', () => {
       })
     ).toMatchObject({
       amount: '-$12.50',
+      matchExpenseId: null,
       matchCardPaymentId: null,
       matchIncomeId: null,
       badge: null,

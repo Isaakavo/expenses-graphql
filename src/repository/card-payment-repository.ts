@@ -7,6 +7,20 @@ export type CardPaymentFields = Pick<CardPayment, 'cardId' | 'amount' | 'paidOn'
 export class CardPaymentRepository {
   constructor(private userId: string) {}
 
+  async find(id: string): Promise<CardPayment | null> {
+    return CardPayment.findOne({ where: { id, userId: this.userId } });
+  }
+
+  async list(): Promise<CardPayment[]> {
+    return CardPayment.findAll({
+      where: { userId: this.userId },
+      order: [
+        ['paidOn', 'DESC'],
+        ['createdAt', 'DESC'],
+      ],
+    });
+  }
+
   async listForCard(cardId: string): Promise<CardPayment[]> {
     return CardPayment.findAll({
       where: { userId: this.userId, cardId },

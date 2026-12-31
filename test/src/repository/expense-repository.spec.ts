@@ -124,4 +124,17 @@ describe('ExpenseRepository goal spending exclusion', () => {
     const other = new ExpenseRepository(userB, sequelize);
     expect(await other.getAllExpenses()).toEqual([]);
   });
+
+  it('lists match candidates with the category key for the caller only', async () => {
+    await Category.update({ key: 'SAVINGS' }, { where: { id: categoryId } });
+    const listed = await repo.listMatchCandidates();
+    expect(listed.map((row) => row.categoryKey)).toEqual(['SAVINGS', 'SAVINGS', 'SAVINGS']);
+    expect(await new ExpenseRepository(userB, sequelize).listMatchCandidates()).toEqual([]);
+  });
+
+  it('lists a match candidate whose category is missing', async () => {
+    await SubCategory.destroy({ where: { id: subCategoryId } });
+    const listed = await repo.listMatchCandidates();
+    expect(listed.every((row) => row.categoryKey == null)).toBe(true);
+  });
 });
