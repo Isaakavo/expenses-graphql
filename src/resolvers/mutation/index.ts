@@ -36,6 +36,7 @@ export { updateBankImportStart } from './bank/update-bank-import-start.js';
 export { updateBankAccount } from './bank/update-bank-account.js';
 export { disconnectBank } from './bank/disconnect-bank.js';
 export { syncBankNow } from './bank/sync-bank-now.js';
+export { syncBankIfStale } from './bank/sync-bank-if-stale.js';
 export { createSavingsFund } from './savings/create-savings-fund.js';
 export { updateSavingsFund } from './savings/update-savings-fund.js';
 export { archiveSavingsFund } from './savings/archive-savings-fund.js';

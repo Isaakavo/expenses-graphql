@@ -12,6 +12,7 @@ export const MANUAL_SYNC_LIMIT = 15;
 export const MANUAL_SYNC_GAP_MS = 30 * 60 * 1000;
 export const PENDING_MATCH_DAYS = 7;
 export const SYNC_CONTINUATION_MS = 5 * 60 * 1000;
+export const DAILY_SYNC_STALE_MS = 24 * 60 * 60 * 1000;
 
 export const leaseUntil = (now: Date): Date => new Date(now.getTime() + SYNC_LEASE_MS);
 
@@ -20,6 +21,19 @@ export const continuationUntil = (now: Date): Date =>
 
 export const continuationOpen = (until: Date | null, now: Date): boolean =>
   until != null && until.getTime() > now.getTime();
+
+export const dailySyncIsStale = (lastSyncedAt: Date | null, now: Date): boolean =>
+  lastSyncedAt == null || now.getTime() - lastSyncedAt.getTime() >= DAILY_SYNC_STALE_MS;
+
+export const skipsDailyBankSync = (
+  status: BankConnectionStatus,
+  lastSyncedAt: Date | null,
+  continuationUntil: Date | null,
+  now: Date
+): boolean =>
+  status === 'REVOKED' ||
+  status === 'PAYMENT_REQUIRED' ||
+  (!continuationOpen(continuationUntil, now) && !dailySyncIsStale(lastSyncedAt, now));
 
 export const pendingMatchSince = (today: CivilDate): CivilDate =>
   shiftDays(today, -PENDING_MATCH_DAYS);
@@ -36,8 +50,9 @@ export const httpStatusForBankFailure = (code: BankFailureCode): number | null =
 
 export const fetchKindForCall = (
   continuation: boolean,
-  fetchIndex: number
-): BankSyncRequestKind => (!continuation && fetchIndex === 0 ? 'MANUAL' : 'BACKFILL');
+  fetchIndex: number,
+  startedKind: Extract<BankSyncRequestKind, 'MANUAL' | 'DAILY'>
+): BankSyncRequestKind => (!continuation && fetchIndex === 0 ? startedKind : 'BACKFILL');
 
 export type BankRunErrorOutcome = {
   status: BankConnectionStatus | null;

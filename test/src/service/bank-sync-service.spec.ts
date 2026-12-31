@@ -946,4 +946,169 @@ describe('BankSyncService', () => {
     });
     await expect(codeOf(sync.syncNow(now))).resolves.toBe('BANK_SYNC_UNAVAILABLE');
   });
+
+  it('syncs when stale and records the first fetch as DAILY', async () => {
+    await connectAndMap();
+    provider.fetchAccounts.mockClear();
+    const result = await sync.syncIfStale(now);
+
+    expect(provider.fetchAccounts).toHaveBeenCalledTimes(1);
+    expect(result.moreRemaining).toBe(false);
+    expect(result.connection.lastSyncedAt).toEqual(now);
+    expect(
+      (await requests.listSince(new Date('2026-12-30T08:00:00Z'))).map((row) => row.kind).sort()
+    ).toEqual(['BACKFILL', 'DAILY']);
+  });
+
+  it('skips a daily sync inside 24 hours and spends no quota', async () => {
+    await connectAndMap();
+    await sync.syncIfStale(now);
+    provider.fetchAccounts.mockClear();
+    const before = await BankSyncRequest.count();
+
+    const skipped = await sync.syncIfStale(new Date('2026-12-30T21:00:00Z'));
+    expect(skipped.moreRemaining).toBe(false);
+    expect(skipped.connection.lastSyncedAt).toEqual(now);
+    expect(provider.fetchAccounts).not.toHaveBeenCalled();
+    await expect(BankSyncRequest.count()).resolves.toBe(before);
+  });
+
+  it('runs a daily sync once lastSyncedAt is 24 hours old', async () => {
+    await connectAndMap();
+    await sync.syncIfStale(now);
+    provider.fetchAccounts.mockClear();
+
+    const later = await sync.syncIfStale(new Date('2026-12-31T20:00:00Z'));
+    expect(provider.fetchAccounts).toHaveBeenCalledTimes(1);
+    expect(later.connection.lastSyncedAt).toEqual(new Date('2026-12-31T20:00:00Z'));
+  });
+
+  it('continues a partial daily sync inside the 24-hour window', async () => {
+    const { connected } = await connectAndMap();
+    await sync.syncIfStale(now);
+    provider.planWindows.mockReturnValue([
+      { startOn: '2026-12-01', endOnExclusive: '2026-12-16' },
+      { startOn: '2026-12-16', endOnExclusive: '2026-12-24' },
+      { startOn: '2026-12-24', endOnExclusive: '2026-12-31' },
+    ]);
+    await new BankConnectionRepository('user-a').update(connected.connection.id, {
+      syncedThrough: '2026-12-16',
+      syncContinuationUntil: new Date('2026-12-30T20:05:00Z'),
+    });
+    provider.fetchAccounts.mockClear();
+
+    const continued = await sync.syncIfStale(new Date('2026-12-30T20:01:00Z'));
+    expect(continued.moreRemaining).toBe(true);
+    expect(continued.connection.lastSyncedAt).toEqual(now);
+    expect(provider.fetchAccounts).toHaveBeenCalled();
+    expect((await BankSyncRequest.findAll()).every((row) => row.kind !== 'MANUAL')).toBe(true);
+  });
+
+  it('returns the current connection for REVOKED and PAYMENT_REQUIRED without fetching', async () => {
+    const { connected } = await connectAndMap();
+    await new BankConnectionRepository('user-a').update(connected.connection.id, {
+      status: 'REVOKED',
+    });
+    provider.fetchAccounts.mockClear();
+    const revoked = await sync.syncIfStale(now);
+    expect(revoked.connection.status).toBe('REVOKED');
+    expect(revoked.moreRemaining).toBe(false);
+    expect(provider.fetchAccounts).not.toHaveBeenCalled();
+
+    await new BankConnectionRepository('user-a').update(connected.connection.id, {
+      status: 'PAYMENT_REQUIRED',
+    });
+    const unpaid = await sync.syncIfStale(now);
+    expect(unpaid.connection.status).toBe('PAYMENT_REQUIRED');
+    expect(unpaid.moreRemaining).toBe(false);
+    expect(provider.fetchAccounts).not.toHaveBeenCalled();
+  });
+
+  it('returns the current connection when another sync holds the lease', async () => {
+    const { connected } = await connectAndMap();
+    await new BankConnectionRepository('user-a').update(connected.connection.id, {
+      syncLeaseUntil: new Date('2026-12-30T20:00:20Z'),
+    });
+    provider.fetchAccounts.mockClear();
+    const idle = await sync.syncIfStale(now);
+    expect(idle.moreRemaining).toBe(false);
+    expect(idle.connection.status).toBe('ACTIVE');
+    expect(provider.fetchAccounts).not.toHaveBeenCalled();
+
+    await new BankConnectionRepository('user-a').update(connected.connection.id, {
+      lastSyncedAt: now,
+      syncContinuationUntil: new Date('2026-12-30T20:05:00Z'),
+    });
+    const waiting = await sync.syncIfStale(now);
+    expect(waiting.moreRemaining).toBe(true);
+    expect(provider.fetchAccounts).not.toHaveBeenCalled();
+  });
+
+  it('ignores the manual gap and still applies the daily fetch budget', async () => {
+    await connectAndMap();
+    await sync.syncNow(now);
+    await new BankConnectionRepository('user-a').update((await BankConnection.findOne())!.id, {
+      lastSyncedAt: new Date('2026-12-29T20:00:00Z'),
+    });
+    provider.fetchAccounts.mockClear();
+    await expect(sync.syncIfStale(new Date('2026-12-30T20:10:00Z'))).resolves.toMatchObject({
+      moreRemaining: false,
+    });
+    expect(provider.fetchAccounts).toHaveBeenCalledTimes(1);
+
+    const connection = (await BankConnection.findOne())!;
+    await Promise.all(
+      [...Array(20).keys()].map(() =>
+        requests.create({
+          connectionId: connection.id,
+          kind: 'BACKFILL',
+          requestedAt: new Date('2026-12-31T20:00:00Z'),
+        })
+      )
+    );
+    await new BankConnectionRepository('user-a').update(connection.id, {
+      lastSyncedAt: new Date('2026-12-30T20:10:00Z'),
+    });
+    await expect(codeOf(sync.syncIfStale(new Date('2026-12-31T20:10:00Z')))).resolves.toBe(
+      'BANK_SYNC_RATE_LIMITED'
+    );
+    await expect(BankConnection.findByPk(connection.id)).resolves.toMatchObject({
+      syncLeaseUntil: null,
+    });
+  });
+
+  it('returns unavailable for a daily sync when real calls or the key are missing', async () => {
+    await connectAndMap();
+    const before = await BankSyncRequest.count();
+    delete process.env.BANK_SYNC_ALLOW_REAL;
+    await expect(codeOf(sync.syncIfStale(now))).resolves.toBe('BANK_SYNC_UNAVAILABLE');
+    process.env.BANK_SYNC_ALLOW_REAL = 'true';
+    delete process.env.BANK_SECRET_KEY;
+    await expect(codeOf(sync.syncIfStale(now))).resolves.toBe('BANK_SYNC_UNAVAILABLE');
+    await expect(BankSyncRequest.count()).resolves.toBe(before);
+  });
+
+  it('rejects a missing connection and a vanished row after a held lease', async () => {
+    await expect(codeOf(sync.syncIfStale(now))).resolves.toBe('BANK_NOT_CONNECTED');
+    await connectAndMap();
+    const acquire = vi
+      .spyOn(BankConnectionRepository.prototype, 'tryAcquireLease')
+      .mockResolvedValue(false);
+    const find = vi.spyOn(BankConnectionRepository.prototype, 'find').mockResolvedValue(null);
+    await expect(codeOf(sync.syncIfStale(now))).resolves.toBe('BANK_NOT_CONNECTED');
+    acquire.mockRestore();
+    find.mockRestore();
+  });
+
+  it('syncs a needs-attention connection when the last sync is stale', async () => {
+    const { connected } = await connectAndMap();
+    await new BankConnectionRepository('user-a').update(connected.connection.id, {
+      status: 'NEEDS_ATTENTION',
+      lastSyncedAt: new Date('2026-12-29T20:00:00Z'),
+    });
+    provider.fetchAccounts.mockClear();
+    const result = await sync.syncIfStale(now);
+    expect(provider.fetchAccounts).toHaveBeenCalledTimes(1);
+    expect(result.connection.status).toBe('ACTIVE');
+  });
 });

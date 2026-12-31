@@ -2,12 +2,14 @@ import { BankAccountError } from '../../../src/clients/bank/types.js';
 import {
   continuationOpen,
   continuationUntil,
+  dailySyncIsStale,
   fetchKindForCall,
   httpStatusForBankFailure,
   leaseUntil,
   outcomeForBankErrors,
   pendingMatchSince,
   restoredReviewStatus,
+  skipsDailyBankSync,
   statusAfterBankRowUpdate,
 } from '../../../src/utils/bank-sync.js';
 
@@ -105,10 +107,31 @@ describe('bank sync helpers', () => {
     expect(httpStatusForBankFailure('REQUEST_FAILED')).toBeNull();
   });
 
-  it('records only the first fetch of a new manual sync as MANUAL', () => {
-    expect(fetchKindForCall(false, 0)).toBe('MANUAL');
-    expect(fetchKindForCall(false, 1)).toBe('BACKFILL');
-    expect(fetchKindForCall(true, 0)).toBe('BACKFILL');
+  it('records only the first fetch of a new sync as the started kind', () => {
+    expect(fetchKindForCall(false, 0, 'MANUAL')).toBe('MANUAL');
+    expect(fetchKindForCall(false, 0, 'DAILY')).toBe('DAILY');
+    expect(fetchKindForCall(false, 1, 'DAILY')).toBe('BACKFILL');
+    expect(fetchKindForCall(true, 0, 'DAILY')).toBe('BACKFILL');
+  });
+
+  it('treats a missing or 24-hour-old last sync as stale', () => {
+    const now = new Date('2026-12-30T20:00:00Z');
+    expect(dailySyncIsStale(null, now)).toBe(true);
+    expect(dailySyncIsStale(new Date('2026-12-29T20:00:00Z'), now)).toBe(true);
+    expect(dailySyncIsStale(new Date('2026-12-29T20:00:01Z'), now)).toBe(false);
+  });
+
+  it('skips a daily sync that is fresh, revoked, or unpaid unless a continuation is open', () => {
+    const now = new Date('2026-12-30T20:00:00Z');
+    const recent = new Date('2026-12-30T19:00:00Z');
+    const stale = new Date('2026-12-29T19:00:00Z');
+    const open = new Date('2026-12-30T20:04:00Z');
+    expect(skipsDailyBankSync('ACTIVE', recent, null, now)).toBe(true);
+    expect(skipsDailyBankSync('ACTIVE', stale, null, now)).toBe(false);
+    expect(skipsDailyBankSync('ACTIVE', recent, open, now)).toBe(false);
+    expect(skipsDailyBankSync('NEEDS_ATTENTION', stale, null, now)).toBe(false);
+    expect(skipsDailyBankSync('REVOKED', stale, open, now)).toBe(true);
+    expect(skipsDailyBankSync('PAYMENT_REQUIRED', stale, open, now)).toBe(true);
   });
 
   it('restores review status from the posted date', () => {

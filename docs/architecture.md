@@ -96,7 +96,7 @@ src/
 │   ├── recurrence-service.ts   # Recurring series (create, edit/delete from an occurrence)
 │   ├── savings-service.ts      # Savings funds and ledger movements
 │   ├── bank-connection-service.ts # Connect, map, import start and disconnect
-│   ├── bank-sync-service.ts    # syncBankNow: lease, budget, windows, upsert
+│   ├── bank-sync-service.ts    # syncBankNow and syncBankIfStale: lease, budget, windows, upsert
 │   ├── user-settings-service.ts # Default currency (USD when no row)
 │   ├── exchange-rate-service.ts # Banxico FIX cache: lazy gap fill, stale fallback, throttle, backfill
 │   └── ...
@@ -120,7 +120,7 @@ src/
 │   │   ├── bank/               # bank-connection
 │   │   └── login/              # login resolver (checks the JWT only)
 │   ├── mutation/               # One file per mutation, organized by feature
-│   │   └── bank/               # connect, map, import start, disconnect, syncBankNow
+│   │   └── bank/               # connect, map, import start, disconnect, syncBankNow, syncBankIfStale
 ├── mcp/                        # Model Context Protocol server
 │   ├── index.ts                # Entry point (requires MCP_USER_ID)
 │   ├── server.ts               # Tool registration orchestrator

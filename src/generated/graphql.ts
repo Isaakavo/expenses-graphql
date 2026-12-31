@@ -576,6 +576,7 @@ export type Mutation = {
   reconcileSavingsFund?: Maybe<SavingsMovement>;
   recordCardPayment: CardPayment;
   setCardCreditSettings: Card;
+  syncBankIfStale: BankSyncResult;
   syncBankNow: BankSyncResult;
   transferSavings: Array<SavingsMovement>;
   unarchiveCard: Card;
@@ -1875,6 +1876,7 @@ export type MutationResolvers<ContextType = Context, ParentType extends Resolver
   reconcileSavingsFund?: Resolver<Maybe<ResolversTypes['SavingsMovement']>, ParentType, ContextType, RequireFields<MutationReconcileSavingsFundArgs, 'input'>>;
   recordCardPayment?: Resolver<ResolversTypes['CardPayment'], ParentType, ContextType, RequireFields<MutationRecordCardPaymentArgs, 'input'>>;
   setCardCreditSettings?: Resolver<ResolversTypes['Card'], ParentType, ContextType, RequireFields<MutationSetCardCreditSettingsArgs, 'cardId'>>;
+  syncBankIfStale?: Resolver<ResolversTypes['BankSyncResult'], ParentType, ContextType>;
   syncBankNow?: Resolver<ResolversTypes['BankSyncResult'], ParentType, ContextType>;
   transferSavings?: Resolver<Array<ResolversTypes['SavingsMovement']>, ParentType, ContextType, RequireFields<MutationTransferSavingsArgs, 'input'>>;
   unarchiveCard?: Resolver<ResolversTypes['Card'], ParentType, ContextType, RequireFields<MutationUnarchiveCardArgs, 'id'>>;

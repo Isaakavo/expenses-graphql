@@ -1,6 +1,6 @@
 # Bank sync
 
-Status: design for bank import. Tables, connection GraphQL and the sync engine ship in stacked PRs. Inbox, matching and `syncBankIfStale` stay in later PRs.
+Status: design for bank import. Tables, connection GraphQL, the sync engine and `syncBankIfStale` ship in stacked PRs. Inbox and matching stay in later PRs.
 
 The backend talks to a bank provider interface. SimpleFIN Bridge is the first adapter. Later sync, inbox and connection code depend on the shared types and `getBankProvider()`, not on SimpleFIN request details. Adding another provider means a new adapter plus a factory registration.
 
@@ -60,15 +60,15 @@ Bank of America debit and the Wells Fargo, Bank of America and Chase credit card
 
 ## Sync
 
-`syncBankNow` ships with the sync PR. `syncBankIfStale` stays for the next PR. It does nothing when the last sync is newer than 24 hours, the connection is `REVOKED` or `PAYMENT_REQUIRED`, or another sync holds the lease.
+`syncBankNow` ships with the sync PR. `syncBankIfStale` is present and returns the same `BankSyncResult`. It does nothing, spends no quota, and returns the current connection when the connection is `REVOKED` or `PAYMENT_REQUIRED`, `lastSyncedAt` is newer than 24 hours, or another sync holds the lease. `moreRemaining` is false on that no-op unless a continuation is already in progress. A run that set `sync_continuation_until` may continue even though `lastSyncedAt` is inside the 24-hour window. A finished sync does not restart inside 24 hours. A missing connection still returns `BANK_NOT_CONNECTED`. Daily fetches record kind `DAILY`, then `BACKFILL` for later windows and continuations. The 30-minute manual gap and the 15-a-day manual cap do not apply. The daily 20-request budget still applies.
 
-The lease is a conditional update of `sync_lease_until` to 30 seconds ahead when it is null or expired. If no row updates, the call returns `BANK_SYNC_IN_PROGRESS`. Each provider request renews the lease. The lease is cleared when the call finishes.
+The lease is a conditional update of `sync_lease_until` to 30 seconds ahead when it is null or expired. If no row updates, `syncBankNow` returns `BANK_SYNC_IN_PROGRESS` and `syncBankIfStale` returns the current connection. Each provider request renews the lease. The lease is cleared when the call finishes.
 
 One GraphQL call makes at most two account fetches and at most 20 seconds of work, then returns `moreRemaining` when windows remain. The window starts at `max(import_start_date, synced_through - 5 days)` and ends tomorrow in `America/Los_Angeles`, exclusive. `planWindows` splits that range into 85-day slices, oldest first. After a slice completes, `synced_through` advances to that slice end. It does not advance when the fetch has a general or connection error, or when an `act.*` error skipped a mapped import-enabled account.
 
 `bank_sync_requests` records every `/accounts` fetch, including balances-only and the connect listing. The setup-token claim is not recorded. The daily budget is 20 fetches per civil day in `America/Los_Angeles`. A new manual sync needs 30 minutes since the previous manual sync and at most 15 manual syncs that day. A continuation that only finishes remaining windows after `moreRemaining` is not a new manual sync and is not blocked by the 30-minute rule. That continuation is allowed only while `sync_continuation_until` is still in the future; the marker lasts five minutes and a partial run does not clear `last_synced_at`. It still spends the daily request budget. Over either cap the call returns `BANK_SYNC_RATE_LIMITED`.
 
-Outside `NODE_ENV=production`, real provider calls run only when `BANK_SYNC_ALLOW_REAL=true`. Otherwise `syncBankNow` returns `BANK_SYNC_UNAVAILABLE` and spends no quota. A missing or invalid `BANK_SECRET_KEY` is also `BANK_SYNC_UNAVAILABLE`.
+Outside `NODE_ENV=production`, real provider calls run only when `BANK_SYNC_ALLOW_REAL=true`. Otherwise `syncBankNow` and `syncBankIfStale` return `BANK_SYNC_UNAVAILABLE` and spend no quota. A missing or invalid `BANK_SECRET_KEY` is also `BANK_SYNC_UNAVAILABLE`.
 
 A stored row copies `card_id` from the mapped account. If the connection is gone when the sync finishes, the call returns `BANK_NOT_CONNECTED`. If it is no longer live, the call returns `BANK_CONNECTION_REVOKED`. A posted transaction updates the pending row with the same id, or the single pending row on that account with the same amount and normalized description in the last 7 days. A confirmed expense whose posted amount changed is updated in the same database transaction. If the new amount fails expense validation, the expense stays and the inbox row returns to review. A pending row that was still `TO_REVIEW` and no longer arrives becomes `REMOVED`.
 
@@ -76,7 +76,7 @@ Run errors: `/accounts` 403 sets `REVOKED`. 402 sets `PAYMENT_REQUIRED`. `con.*`
 
 ## GraphQL
 
-`bankConnection`, `connectSimplefin`, `updateBankImportStart`, `updateBankAccount` and `disconnectBank` ship with the connection PR. `syncBankNow` and `BankSyncResult` ship with the sync PR. Inbox queries and the remaining mutations stay in later PRs.
+`bankConnection`, `connectSimplefin`, `updateBankImportStart`, `updateBankAccount` and `disconnectBank` ship with the connection PR. `syncBankNow` and `BankSyncResult` ship with the sync PR. `syncBankIfStale` is present. Inbox queries and the remaining mutations stay in later PRs.
 
 Additive queries still to come: `bankInbox`, `bankInboxCount`.
 
