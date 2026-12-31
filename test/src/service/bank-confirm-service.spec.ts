@@ -14,6 +14,7 @@ import { SubCategory } from '../../../src/models/sub-category.js';
 import { ExchangeRateRepository } from '../../../src/repository/exchange-rate-repository.js';
 import { BankConfirmService } from '../../../src/service/bank-confirm-service.js';
 import { BankTransactionRepository } from '../../../src/repository/bank-transaction-repository.js';
+import { ExpenseRepository } from '../../../src/repository/expense-repository.js';
 import { exchangeRateService } from '../../../src/service/exchange-rate-service.js';
 import { BankInboxService } from '../../../src/service/bank-inbox-service.js';
 import { CardPaymentService } from '../../../src/service/card-payment-service.js';
@@ -1092,5 +1093,251 @@ describe('BankConfirmService', () => {
     ).rejects.toMatchObject({ extensions: { argumentName: 'amount' } });
     await posted.rollback();
     await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ originalTotal: 200, total: 10 });
+  });
+
+  it('rechecks income date and amount after the bank row is locked', async () => {
+    const { debit, checking, period } = await connect();
+    await Income.create({
+      userId,
+      total: 1000,
+      currency: 'USD',
+      paymentDate: new Date('2026-12-10T00:00:00Z'),
+      periodId: period.id,
+    });
+    const undated = await row(checking.id, debit.id, 'pay-lock-date', '150000', 'ACME PAYROLL', '2026-12-10');
+    await dismissLive(undated.id);
+    const find = BankTransactionRepository.prototype.find;
+    vi.spyOn(BankTransactionRepository.prototype, 'find').mockImplementation(async function (
+      id,
+      options
+    ) {
+      if (options?.lock) {
+        await BankTransaction.update({ postedOn: null }, { where: { id } });
+      }
+      return find.call(this, id, options);
+    });
+    await expect(argumentOf(confirm().confirmIncome(undated.id, BankIncomeMode.UPDATE_EXISTING))).resolves.toBe(
+      'postedOn'
+    );
+    vi.mocked(BankTransactionRepository.prototype.find).mockRestore();
+
+    const zeroed = await row(checking.id, debit.id, 'pay-lock-amt', '150000', 'ACME PAYROLL', '2026-12-10');
+    await dismissLive(zeroed.id);
+    vi.spyOn(BankTransactionRepository.prototype, 'find').mockImplementation(async function (
+      id,
+      options
+    ) {
+      if (options?.lock) {
+        await BankTransaction.update({ amountCents: '0' }, { where: { id } });
+      }
+      return find.call(this, id, options);
+    });
+    await expect(argumentOf(confirm().confirmIncome(zeroed.id, BankIncomeMode.UPDATE_EXISTING))).resolves.toBe(
+      'amount'
+    );
+    vi.mocked(BankTransactionRepository.prototype.find).mockRestore();
+    await expect(Income.findOne({ where: { periodId: period.id } })).resolves.toMatchObject({
+      total: 1000,
+    });
+  });
+
+  it('rejects confirmation when the locked bank row is gone', async () => {
+    const { debit, credit, checking, cardAccount, period } = await connect();
+    const txn = await row(checking.id, debit.id, 'pay-gone', '400000', 'ACME PAYROLL', '2026-11-20');
+    await dismissLive(txn.id);
+    const find = BankTransactionRepository.prototype.find;
+    vi.spyOn(BankTransactionRepository.prototype, 'find').mockImplementation(async function (
+      id,
+      options
+    ) {
+      if (options?.lock) {
+        return null;
+      }
+      return find.call(this, id, options);
+    });
+    await expect(codeOf(confirm().confirmIncome(txn.id, BankIncomeMode.CREATE))).resolves.toBe(
+      'BANK_TRANSACTION_NOT_FOUND'
+    );
+    vi.mocked(BankTransactionRepository.prototype.find).mockRestore();
+    await expect(txn.reload()).resolves.toMatchObject({ status: 'TO_REVIEW' });
+
+    const debitSide = await row(checking.id, debit.id, 'pair-lock-d', '-900', 'Chase payment', '2026-12-10');
+    const creditSide = await row(
+      cardAccount.id,
+      credit.id,
+      'pair-lock-c',
+      '900',
+      'Payment thank you',
+      '2026-12-10'
+    );
+    await inbox().persistSuggestions();
+    await debitSide.reload();
+    await creditSide.reload();
+    expect(debitSide.pairId).not.toBeNull();
+    const listByPairId = BankTransactionRepository.prototype.listByPairId;
+    vi.spyOn(BankTransactionRepository.prototype, 'listByPairId').mockImplementation(async function (
+      pairId,
+      options
+    ) {
+      const members = await listByPairId.call(this, pairId, options);
+      return options?.lock ? members.filter((item) => item.id !== debitSide.id) : members;
+    });
+    await confirm().recordCardPayment({
+      cardId: credit.id,
+      amount: 9,
+      paidOn: '2026-12-10',
+      periodId: period.id,
+      bankTransactionId: debitSide.id,
+    });
+    vi.mocked(BankTransactionRepository.prototype.listByPairId).mockRestore();
+    await expect(debitSide.reload()).resolves.toMatchObject({ status: 'TO_REVIEW' });
+    await expect(creditSide.reload()).resolves.toMatchObject({ status: 'IMPORTED' });
+  });
+
+  it('rejects a refund on another card, after the expense, or more than 60 days later', async () => {
+    const { credit, cardAccount, period, subcategory } = await connect();
+    const other = await Card.create({
+      userId,
+      bank: 'Other',
+      isDebit: false,
+      currency: 'USD',
+    });
+    const otherExpense = await Expense.create({
+      userId,
+      cardId: other.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Other store',
+      total: 20,
+      payBefore: new Date('2026-12-08T00:00:00Z'),
+    });
+    const otherCardRefund = await row(
+      cardAccount.id,
+      credit.id,
+      'ref-other-card',
+      '500',
+      'Other refund',
+      '2026-12-10'
+    );
+    await expect(
+      confirm().confirmRefund(otherCardRefund.id, otherExpense.id)
+    ).rejects.toMatchObject({
+      message: 'The refund must use the same credit card as the expense',
+      extensions: { argumentName: 'expenseId' },
+    });
+
+    const laterExpense = await Expense.create({
+      userId,
+      cardId: credit.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Later store',
+      total: 20,
+      payBefore: new Date('2026-12-12T00:00:00Z'),
+    });
+    const earlyRefund = await row(
+      cardAccount.id,
+      credit.id,
+      'ref-early',
+      '500',
+      'Early refund',
+      '2026-12-10'
+    );
+    await expect(confirm().confirmRefund(earlyRefund.id, laterExpense.id)).rejects.toMatchObject({
+      message: 'The expense must be dated on or before the refund',
+      extensions: { argumentName: 'expenseId' },
+    });
+
+    const oldExpense = await Expense.create({
+      userId,
+      cardId: credit.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Old store',
+      total: 20,
+      payBefore: new Date('2026-09-01T00:00:00Z'),
+    });
+    const lateRefund = await row(
+      cardAccount.id,
+      credit.id,
+      'ref-late',
+      '500',
+      'Late refund',
+      '2026-12-10'
+    );
+    await expect(confirm().confirmRefund(lateRefund.id, oldExpense.id)).rejects.toMatchObject({
+      message: 'The expense is more than 60 days before the refund',
+      extensions: { argumentName: 'expenseId' },
+    });
+    await expect(otherCardRefund.reload()).resolves.toMatchObject({ status: 'TO_REVIEW' });
+    await expect(earlyRefund.reload()).resolves.toMatchObject({ status: 'TO_REVIEW' });
+    await expect(lateRefund.reload()).resolves.toMatchObject({ status: 'TO_REVIEW' });
+  });
+
+  it('rejects a refund when the stored expense disappears or does not change', async () => {
+    const { credit, period, subcategory } = await connect();
+    const expense = await Expense.create({
+      userId,
+      cardId: credit.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Store',
+      total: 20,
+      payBefore: new Date('2026-12-08T00:00:00Z'),
+    });
+    const read = ExpenseRepository.prototype.getExpenseState;
+    vi.spyOn(ExpenseRepository.prototype, 'getExpenseState').mockImplementation(async function (
+      id,
+      options
+    ) {
+      if (options?.transaction && !options.lock) {
+        return null;
+      }
+      return read.call(this, id, options);
+    });
+    const missing = await db().transaction();
+    await expect(
+      new ExpensesService(userId, db() as Sequelize).applyBankRefund(
+        expense.id,
+        500n,
+        CurrencyCode.USD,
+        '2026-12-10',
+        missing
+      )
+    ).rejects.toMatchObject({
+      message: 'Expense not found',
+      extensions: { argumentName: 'expenseId' },
+    });
+    await missing.rollback();
+    vi.mocked(ExpenseRepository.prototype.getExpenseState).mockRestore();
+
+    vi.spyOn(ExpenseRepository.prototype, 'getExpenseState').mockImplementation(async function (
+      id,
+      options
+    ) {
+      const state = await read.call(this, id, options);
+      if (options?.transaction && !options.lock && state) {
+        state.originalCurrency = 'USD';
+        state.originalTotal = null;
+        state.total = 20;
+      }
+      return state;
+    });
+    const stale = await db().transaction();
+    await expect(
+      new ExpensesService(userId, db() as Sequelize).applyBankRefund(
+        expense.id,
+        500n,
+        CurrencyCode.USD,
+        '2026-12-10',
+        stale
+      )
+    ).rejects.toMatchObject({
+      message: 'The expense amount was not updated',
+      extensions: { argumentName: 'amount' },
+    });
+    await stale.rollback();
+    vi.mocked(ExpenseRepository.prototype.getExpenseState).mockRestore();
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ total: 20 });
   });
 });
