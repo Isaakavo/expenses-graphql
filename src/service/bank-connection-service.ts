@@ -198,32 +198,15 @@ export class BankConnectionService {
           transaction
         );
       }
-      const remaining = await Promise.all(
-        accounts.map(async (account) => ({
-          account,
-          count: await this.transactions.countForAccount(account.id, transaction),
-        }))
-      );
       await Promise.all(
-        remaining
-          .filter((row) => row.count === 0)
-          .map((row) => this.accounts.delete(row.account.id, transaction))
+        accounts.flatMap((account) =>
+          account.cardId == null
+            ? []
+            : [this.transactions.copyCardIdIfMissing(account.id, account.cardId, transaction)]
+        )
       );
-      if (remaining.every((row) => row.count === 0)) {
-        await this.connections.delete(connection.id, transaction);
-        return;
-      }
-      await this.connections.update(
-        connection.id,
-        {
-          credentialCiphertext: 'revoked',
-          credentialIv: 'revoked',
-          credentialAuthTag: 'revoked',
-          status: 'REVOKED',
-          syncLeaseUntil: null,
-        },
-        transaction
-      );
+      await Promise.all(accounts.map((account) => this.accounts.delete(account.id, transaction)));
+      await this.connections.delete(connection.id, transaction);
     });
     logger.info(`Disconnected bank for user ${this.userId}`);
     return true;

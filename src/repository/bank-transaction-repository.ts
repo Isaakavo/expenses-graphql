@@ -48,6 +48,7 @@ export type BankTransactionUpdate = Partial<
     | 'incomeId'
     | 'matchExpenseId'
     | 'confirmedAmountCents'
+    | 'cardId'
   >
 >;
 
@@ -158,5 +159,20 @@ export class BankTransactionRepository {
 
   async countForAccount(accountId: string, transaction?: Transaction): Promise<number> {
     return BankTransaction.count({ where: { userId: this.userId, accountId }, transaction });
+  }
+
+  async copyCardIdIfMissing(
+    accountId: string,
+    cardId: string,
+    transaction?: Transaction
+  ): Promise<number> {
+    const [updated] = await BankTransaction.update(
+      { cardId },
+      {
+        where: { userId: this.userId, accountId, cardId: null },
+        transaction,
+      }
+    );
+    return updated;
   }
 }

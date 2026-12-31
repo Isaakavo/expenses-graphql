@@ -7,6 +7,10 @@ import { BankAccount } from '../../../src/models/bank-account.js';
 import { BankConnection } from '../../../src/models/bank-connection.js';
 import { BankTransaction } from '../../../src/models/bank-transaction.js';
 import { Card } from '../../../src/models/card.js';
+import { Category } from '../../../src/models/category.js';
+import { Expense } from '../../../src/models/expense.js';
+import { Period } from '../../../src/models/periods.js';
+import { SubCategory } from '../../../src/models/sub-category.js';
 import { BankAccountRepository } from '../../../src/repository/bank-account-repository.js';
 import { BankConnectionRepository } from '../../../src/repository/bank-connection-repository.js';
 import { BankConnectionService } from '../../../src/service/bank-connection-service.js';
@@ -586,9 +590,32 @@ describe('BankConnectionService', () => {
     await expect(service.getConnection()).resolves.toBeNull();
   });
 
-  it('keeps linked movements and wipes the credential when unreviewed rows are removed', async () => {
+  it('keeps linked movements and deletes unreviewed rows when the flag is true', async () => {
     const connected = await connect();
     const account = connected.accounts[0];
+    const debit = await Card.create({
+      userId: 'user-a',
+      bank: 'BofA',
+      isDebit: true,
+      currency: 'USD',
+    });
+    await service.updateAccount({ accountId: account.id, cardId: debit.id, importEnabled: true });
+    const category = await Category.create({ name: 'Food' });
+    const subcategory = await SubCategory.create({ name: 'Out', categoryId: category.id });
+    const period = await Period.create({
+      userId: '11111111-1111-4111-8111-111111111111',
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-12-01T00:00:00Z'),
+      endDate: new Date('2026-12-14T00:00:00Z'),
+    });
+    const expense = await Expense.create({
+      userId: '11111111-1111-4111-8111-111111111111',
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Lunch',
+      total: 2,
+      payBefore: new Date('2026-12-03T00:00:00Z'),
+    });
     await BankTransaction.create({
       userId: 'user-a',
       accountId: account.id,
@@ -600,7 +627,7 @@ describe('BankConnectionService', () => {
       postedOn: '2026-12-02',
       status: 'TO_REVIEW',
     });
-    await BankTransaction.create({
+    const linked = await BankTransaction.create({
       userId: 'user-a',
       accountId: account.id,
       providerTransactionId: 'txn-linked',
@@ -610,21 +637,26 @@ describe('BankConnectionService', () => {
       normalizedDescription: 'lunch',
       postedOn: '2026-12-03',
       status: 'LINKED',
+      expenseId: expense.id,
     });
 
     await expect(service.disconnect(true)).resolves.toBe(true);
-    const stored = await BankConnection.findByPk(connected.connection.id);
-    expect(stored).toMatchObject({ status: 'REVOKED', credentialCiphertext: 'revoked' });
-    await expect(BankTransaction.count()).resolves.toBe(1);
-    await expect(BankAccount.count()).resolves.toBe(1);
-    await expect(service.getConnection()).resolves.toMatchObject({
-      connection: { status: 'REVOKED' },
+    await expect(BankConnection.count()).resolves.toBe(0);
+    await expect(BankAccount.count()).resolves.toBe(0);
+    await expect(service.getConnection()).resolves.toBeNull();
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ id: expense.id });
+    await expect(linked.reload()).resolves.toMatchObject({
+      status: 'LINKED',
+      accountId: null,
+      cardId: debit.id,
+      expenseId: expense.id,
     });
+    await expect(BankTransaction.count()).resolves.toBe(1);
   });
 
-  it('keeps review rows when disconnect does not delete them', async () => {
+  it('keeps review rows with a null account when disconnect does not delete them', async () => {
     const connected = await connect();
-    await BankTransaction.create({
+    const review = await BankTransaction.create({
       userId: 'user-a',
       accountId: connected.accounts[0].id,
       providerTransactionId: 'txn-review',
@@ -636,10 +668,13 @@ describe('BankConnectionService', () => {
       status: 'TO_REVIEW',
     });
     await service.disconnect(false);
-    await expect(BankTransaction.count()).resolves.toBe(1);
-    await expect(BankConnection.findByPk(connected.connection.id)).resolves.toMatchObject({
-      status: 'REVOKED',
+    await expect(review.reload()).resolves.toMatchObject({
+      status: 'TO_REVIEW',
+      accountId: null,
     });
+    await expect(BankConnection.count()).resolves.toBe(0);
+    await expect(BankAccount.count()).resolves.toBe(0);
+    await expect(service.getConnection()).resolves.toBeNull();
   });
 
   it('rejects disconnect when nothing is connected', async () => {
