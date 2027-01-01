@@ -477,7 +477,7 @@ export class BankInboxService {
   }
 
   async refreshReview(id: string): Promise<BankTransaction> {
-    await this.prepareInbox();
+    await this.prepareInbox((row) => row.id === id);
     return this.requireInboxRow(id);
   }
 
