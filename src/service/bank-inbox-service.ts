@@ -1,4 +1,3 @@
-import { parseISO } from 'date-fns';
 import { Sequelize, Transaction } from 'sequelize';
 import { BankInboxView } from '../adapters/bank-adapter.js';
 import { BankAccount } from '../models/bank-account.js';
@@ -18,8 +17,7 @@ import {
   cardPaymentPairIds,
   classifyInboxRow,
   pairedTransactionIdFor,
-  periodLabelFor,
-  projectPeriodForDate,
+  periodView,
 } from '../utils/bank-inbox.js';
 import { restoredReviewStatus } from '../utils/bank-sync.js';
 import { isoDay } from '../utils/iso-date.js';
@@ -52,16 +50,13 @@ export class BankInboxService {
   }
 
   async list(filter: BankInboxFilter = {}): Promise<BankInboxView[]> {
-    const prepared = await this.prepareInbox();
     const statuses = filter.status ? [filter.status] : REVIEW_BANK_STATUSES;
+    const prepared = await this.prepareInbox((row) => statuses.includes(row.status));
     const period = filter.periodId ? await this.periods.getPeriodBy({ id: filter.periodId }) : null;
     if (filter.periodId && period == null) {
       return [];
     }
     return prepared.views.filter((view) => {
-      if (!statuses.includes(view.status)) {
-        return false;
-      }
       if (filter.kind && view.suggestedKind !== filter.kind) {
         return false;
       }
@@ -78,8 +73,8 @@ export class BankInboxService {
   }
 
   async count(): Promise<number> {
-    const prepared = await this.prepareInbox();
-    return prepared.views.filter((view) => REVIEW_BANK_STATUSES.includes(view.status)).length;
+    const prepared = await this.prepareInbox((row) => REVIEW_BANK_STATUSES.includes(row.status));
+    return prepared.views.length;
   }
 
   async persistSuggestions(transaction?: Transaction): Promise<void> {
@@ -158,7 +153,7 @@ export class BankInboxService {
   }
 
   private async viewAfterChange(id: string): Promise<BankInboxView> {
-    const prepared = await this.prepareInbox();
+    const prepared = await this.prepareInbox((row) => row.id === id);
     const view = prepared.views.find((item) => item.id === id);
     if (!view) {
       throw bankTransactionNotFound();
@@ -180,7 +175,9 @@ export class BankInboxService {
     return row;
   }
 
-  private async prepareInbox(): Promise<{ views: BankInboxView[] }> {
+  private async prepareInbox(
+    includes: (row: BankTransaction) => boolean
+  ): Promise<{ views: BankInboxView[] }> {
     const live = await this.liveMappedAccounts();
     if (live.mapped.length === 0) {
       return { views: [] };
@@ -197,9 +194,10 @@ export class BankInboxService {
       id: item.row.id,
       pairId: item.row.pairId,
     }));
-    const views = await Promise.all(
-      classified.map(async (item) => {
-        const period = await this.periodView(item.row.postedOn, periods);
+    const views = classified
+      .filter((item) => includes(item.row))
+      .map((item) => {
+        const period = periodView(item.row.postedOn, periods);
         return {
           id: item.row.id,
           accountId: item.row.accountId,
@@ -218,52 +216,8 @@ export class BankInboxService {
           matchExpenseId: item.row.matchExpenseId,
           ...period,
         };
-      })
-    );
+      });
     return { views };
-  }
-
-  private async periodView(
-    postedOn: string | null,
-    periods: PeriodDays[]
-  ): Promise<{
-    periodId: string | null;
-    periodLabel: string;
-    periodWillBeCreated: boolean;
-    startsBeforeFirstPeriod: boolean;
-  }> {
-    if (postedOn == null) {
-      return {
-        periodId: null,
-        periodLabel: '',
-        periodWillBeCreated: false,
-        startsBeforeFirstPeriod: false,
-      };
-    }
-    const existing = await this.periods.getPeriodBy({ date: parseISO(postedOn) });
-    if (existing) {
-      const start = isoDay(new Date(existing.startDate));
-      const end = isoDay(new Date(existing.endDate));
-      return {
-        periodId: existing.id,
-        periodLabel: periodLabelFor({
-          periodId: existing.id,
-          start,
-          end,
-          willBeCreated: false,
-          startsBeforeFirstPeriod: false,
-        }),
-        periodWillBeCreated: false,
-        startsBeforeFirstPeriod: false,
-      };
-    }
-    const projected = projectPeriodForDate(postedOn, periods);
-    return {
-      periodId: null,
-      periodLabel: periodLabelFor(projected),
-      periodWillBeCreated: true,
-      startsBeforeFirstPeriod: projected.startsBeforeFirstPeriod,
-    };
   }
 
   private async periodDays(): Promise<PeriodDays[]> {
