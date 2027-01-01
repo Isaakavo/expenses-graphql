@@ -96,6 +96,31 @@ export const periodLabelFor = (projected: ProjectedPeriod): string =>
     ? projectedPeriodLabel(projected.start, projected.end)
     : periodRangeLabel(projected.start, projected.end);
 
+export type BankInboxPeriodView = {
+  periodId: string | null;
+  periodLabel: string;
+  periodWillBeCreated: boolean;
+  startsBeforeFirstPeriod: boolean;
+};
+
+export const periodView = (postedOn: string | null, periods: PeriodDays[]): BankInboxPeriodView => {
+  if (postedOn == null) {
+    return {
+      periodId: null,
+      periodLabel: '',
+      periodWillBeCreated: false,
+      startsBeforeFirstPeriod: false,
+    };
+  }
+  const projected = projectPeriodForDate(postedOn, periods);
+  return {
+    periodId: projected.willBeCreated ? null : projected.periodId,
+    periodLabel: periodLabelFor(projected),
+    periodWillBeCreated: projected.willBeCreated,
+    startsBeforeFirstPeriod: projected.startsBeforeFirstPeriod,
+  };
+};
+
 const containsAny = (text: string, needles: string[]): boolean =>
   needles.some((needle) => text.includes(needle));
 
