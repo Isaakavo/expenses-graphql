@@ -5,6 +5,7 @@ import {
   firstTwoWords,
   pairedTransactionIdFor,
   periodLabelFor,
+  periodView,
   projectPeriodForDate,
   suggestedCategoryFor,
   suggestedKindFor,
@@ -411,5 +412,36 @@ describe('classifyInboxRow', () => {
     expect(classifyInboxRow({ ...row, accountId: null }, mapped, [])).toEqual([]);
     expect(classifyInboxRow({ ...row, cardId: null }, mapped, [])).toEqual([]);
     expect(classifyInboxRow({ ...row, accountId: 'other' }, mapped, [])).toEqual([]);
+  });
+});
+
+describe('periodView', () => {
+  const periods = [{ id: 'p1', from: '2026-12-01', to: '2026-12-15' }];
+
+  it('uses the loaded period that covers the date', () => {
+    expect(periodView('2026-12-10', periods)).toEqual({
+      periodId: 'p1',
+      periodLabel: '2026-12-01 - 2026-12-15',
+      periodWillBeCreated: false,
+      startsBeforeFirstPeriod: false,
+    });
+  });
+
+  it('projects a new period when none covers the date', () => {
+    expect(periodView('2026-11-20', periods)).toEqual({
+      periodId: null,
+      periodLabel: periodLabelFor(projectPeriodForDate('2026-11-20', periods)),
+      periodWillBeCreated: true,
+      startsBeforeFirstPeriod: true,
+    });
+  });
+
+  it('leaves an undated movement without a period', () => {
+    expect(periodView(null, periods)).toEqual({
+      periodId: null,
+      periodLabel: '',
+      periodWillBeCreated: false,
+      startsBeforeFirstPeriod: false,
+    });
   });
 });
