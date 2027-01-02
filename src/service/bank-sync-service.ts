@@ -1,3 +1,4 @@
+import { Sequelize } from 'sequelize';
 import {
   BankAccountSet,
   BankDateWindow,
@@ -18,6 +19,7 @@ import { BankAccountRepository } from '../repository/bank-account-repository.js'
 import { BankConnectionRepository } from '../repository/bank-connection-repository.js';
 import { BankSyncRequestRepository } from '../repository/bank-sync-request-repository.js';
 import { BankTransactionRepository } from '../repository/bank-transaction-repository.js';
+import { BankInboxService } from './bank-inbox-service.js';
 import { assertBankConnectAvailable } from '../utils/bank-access.js';
 import { bankAccountKind, isSupportedBankCurrency } from '../utils/bank-account-kind.js';
 import { LIVE_BANK_CONNECTION_STATUSES } from '../utils/bank-connection.js';
@@ -201,6 +203,7 @@ export class BankSyncService {
     );
 
     const stored = await this.requireLiveConnection(connection.id);
+    await this.persistInbox();
     if (progress.moreRemaining) {
       await this.connections.update(connection.id, {
         lastErrors: writeLastErrors(progress.messages),
@@ -215,6 +218,13 @@ export class BankSyncService {
       status: progress.status ?? (progress.messages.length > 0 ? stored.status : 'ACTIVE'),
     });
     return this.outcome(await this.requireLiveConnection(connection.id), false);
+  }
+
+  private async persistInbox(): Promise<void> {
+    await new BankInboxService(
+      this.userId,
+      BankTransaction.sequelize as Sequelize
+    ).persistSuggestions();
   }
 
   private async requireLiveConnection(id: string): Promise<BankConnection> {

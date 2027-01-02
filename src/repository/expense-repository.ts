@@ -6,7 +6,7 @@ import {
   adaptRawListExpense,
   adaptSingleRawExpenseDTO,
 } from '../adapters/expense-adapter.js';
-import {Card, Category, Expense, SubCategory} from '../models/index.js';
+import {Card, Category, Expense, ExpenseWithCategory, SubCategory} from '../models/index.js';
 import {ExpenseInput} from '../service/expenses-service.js';
 import {toCamelCaseDeep} from '../utils/case-converter.js';
 import {logger} from '../logger.js';
@@ -407,6 +407,30 @@ export class ExpenseRepository {
         type: QueryTypes.SELECT,
       }
     );
+  }
+
+  async listConceptCategories(): Promise<
+    { concept: string; categoryId: string; subcategoryId: string; createdAt: Date }[]
+    > {
+    const expenses = await Expense.findAll({
+      where: { userId: this.userId },
+      include: this.relations(),
+      order: [['createdAt', 'DESC']],
+    });
+    return expenses.flatMap((expense) => {
+      const row = expense as ExpenseWithCategory;
+      const categoryId = row.sub_category?.category?.id;
+      return categoryId == null
+        ? []
+        : [
+          {
+            concept: row.concept,
+            categoryId,
+            subcategoryId: row.subCategoryId,
+            createdAt: row.createdAt,
+          },
+        ];
+    });
   }
 
   async getLatestExpenseWithConcept(concept: string): Promise<ExpenseDTO | null> {

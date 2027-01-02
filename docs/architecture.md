@@ -97,6 +97,7 @@ src/
 │   ├── savings-service.ts      # Savings funds and ledger movements
 │   ├── bank-connection-service.ts # Connect, map, import start and disconnect
 │   ├── bank-sync-service.ts    # syncBankNow and syncBankIfStale: lease, budget, windows, upsert
+│   ├── bank-inbox-service.ts   # Inbox, suggestions, card-payment pairs, ignore and restore
 │   ├── user-settings-service.ts # Default currency (USD when no row)
 │   ├── exchange-rate-service.ts # Banxico FIX cache: lazy gap fill, stale fallback, throttle, backfill
 │   └── ...
@@ -117,10 +118,10 @@ src/
 │   │   ├── exchange-rate/      # latest-exchange-rate, exchange-rates
 │   │   ├── goal/               # goals-list, goal-by-id
 │   │   ├── savings/            # savings-funds, savings-ledger
-│   │   ├── bank/               # bank-connection
+│   │   ├── bank/               # bank-connection, bank-inbox, bank-inbox-count, bank-transaction
 │   │   └── login/              # login resolver (checks the JWT only)
 │   ├── mutation/               # One file per mutation, organized by feature
-│   │   └── bank/               # connect, map, import start, disconnect, syncBankNow, syncBankIfStale
+│   │   └── bank/               # connect, map, import start, disconnect, sync, ignore, restore
 ├── mcp/                        # Model Context Protocol server
 │   ├── index.ts                # Entry point (requires MCP_USER_ID)
 │   ├── server.ts               # Tool registration orchestrator
@@ -132,7 +133,8 @@ src/
 │   │   ├── period-tools.ts
 │   │   ├── exchange-rate-tools.ts # get-exchange-rate
 │   │   ├── goal-tools.ts       # list-goals, add-goal-reimbursement
-│   │   └── savings-tools.ts    # funds, ledger, movements, transfers, reconcile
+│   │   ├── savings-tools.ts    # funds, ledger, movements, transfers, reconcile
+│   │   └── bank-tools.ts       # connection status, inbox count, review list
 │   └── utils.ts                # textResponse, errorResponse helpers
 ├── clients/
 │   ├── banxico/
@@ -147,6 +149,7 @@ src/
     ├── date-utils.ts           # Fortnight calculation, date helpers
     ├── decimal.ts              # BigInt fixed-point parse/round-half-up/convert for foreign amounts and rates
     ├── secret-box.ts           # AES-256-GCM seal/open for the bank provider credential
+    ├── bank-*.ts               # Bank inbox classification, pairs and periods, sync windows, errors, account kinds
     ├── validation-error.ts     # validationError(message, argumentName) -> VALIDATION_ERROR GraphQLError
     ├── conflict-error.ts       # conflictError(message) -> CONFLICT GraphQLError
     ├── split-expense.ts, split-installments.ts # Exact cent splits (split expenses, series totals)

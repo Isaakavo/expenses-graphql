@@ -1,6 +1,6 @@
 # Bank sync
 
-Status: design for bank import. Tables, connection GraphQL, the sync engine and `syncBankIfStale` ship in stacked PRs. Inbox and matching stay in later PRs.
+Status: design for bank import. Tables, connection GraphQL, the sync engine, `syncBankIfStale` and the review inbox ship in stacked PRs. Matching and confirmation stay in later PRs.
 
 The backend talks to a bank provider interface. SimpleFIN Bridge is the first adapter. Later sync, inbox and connection code depend on the shared types and `getBankProvider()`, not on SimpleFIN request details. Adding another provider means a new adapter plus a factory registration.
 
@@ -76,17 +76,23 @@ Run errors: `/accounts` 403 sets `REVOKED`. 402 sets `PAYMENT_REQUIRED`. `con.*`
 
 ## GraphQL
 
-`bankConnection`, `connectSimplefin`, `updateBankImportStart`, `updateBankAccount` and `disconnectBank` ship with the connection PR. `syncBankNow` and `BankSyncResult` ship with the sync PR. `syncBankIfStale` is present. Inbox queries and the remaining mutations stay in later PRs.
+`bankConnection`, `connectSimplefin`, `updateBankImportStart`, `updateBankAccount` and `disconnectBank` ship with the connection PR. `syncBankNow` and `BankSyncResult` ship with the sync PR. `syncBankIfStale` is present.
 
-Additive queries still to come: `bankInbox`, `bankInboxCount`.
+The inbox PR adds `bankInbox(status, periodId, kind)` and `bankInboxCount`. Only rows of the current user's live connection on mapped accounts with `importEnabled` appear. Amounts use `formatCurrency()` strings. Dates are `yyyy-MM-dd`. `periodLabel` is the existing period range, or `Periodo nuevo` plus the projected 14-day range. Reading does not create a period. A date before the first period projects `start = date` and `end = min(periodEnd(date), first.from - 1 day)` and sets `startsBeforeFirstPeriod`. When `status` is omitted, the query returns `TO_REVIEW` and `NEEDS_DATE`. `bankInboxCount` counts those review rows. `bankTransaction(id)` returns one row of any status under the same rules, or `BANK_TRANSACTION_NOT_FOUND`; the app's movement detail reads it instead of combining the inbox of every status.
 
-Additive mutations: `connectSimplefin`, `updateBankImportStart`, `updateBankAccount`, `syncBankNow`, `syncBankIfStale`, `confirmBankMatch`, `confirmBankIncome`, `confirmBankRefund`, `dismissBankMatch`, `unlinkBankTransaction`, `ignoreBankTransaction`, `restoreBankTransaction`, `disconnectBank`.
+Suggested kind uses the normalized description. Suggested category is the category of the last expense with the same normalized description, otherwise the most frequent category among expenses whose normalized description shares the first two words. A debit outflow and a credit inflow whose absolute amounts match to the cent and whose dates are at most 3 days apart share one `pairId`. One side alone stays `TO_REVIEW`. Pairing does not confirm a card payment. Inbox reads compute the kind in memory, take the category stored by the last persist instead of reading the expense history, and do not write or mint a `pairId`. An expense created after a sync changes the category suggestion at the next persist. Sync, ignore and restore persist suggestions and recompute pairs for `TO_REVIEW` rows in a transaction. Other statuses keep their stored `pairId`.
+
+`ignoreBankTransaction` moves a `TO_REVIEW` or `NEEDS_DATE` row to `IGNORED`. `restoreBankTransaction` returns an ignored row to `TO_REVIEW` or `NEEDS_DATE` with the posted-date rule. Linked or imported rows are not changed by these mutations.
+
+Match suggestions, confirm, dismiss, unlink, create-from-inbox and the remaining mutations stay in later PRs.
+
+Additive mutations still to come: `confirmBankMatch`, `confirmBankIncome`, `confirmBankRefund`, `dismissBankMatch`, `unlinkBankTransaction`.
 
 `connectSimplefin` is the SimpleFIN connect edge. Sync and inbox call `getBankProvider()`.
 
 `bankTransactionId` is added to `CreateExpenseInput` and `RecordCardPaymentInput`. `CreateIncomeInput` and `AddSavingsMovementInput` stay unchanged. Income confirmation goes through `confirmBankIncome`.
 
-MCP gets read-only inbox tools in the inbox PR. Confirming and syncing stay in the app.
+MCP in the inbox PR is read-only: `get-bank-connection`, `bank-inbox-count` and `list-bank-inbox`. No MCP tool confirms, syncs, ignores or restores. Confirming and syncing stay in the app.
 
 ## First PR
 

@@ -859,6 +859,11 @@ type Query {
   udiValue: UdiValue!
   # Null when the user has never connected a bank
   bankConnection: BankConnection
+  # Rows of the live connection on mapped accounts with import enabled. status omitted: TO_REVIEW and NEEDS_DATE
+  bankInbox(status: BankTransactionStatus, periodId: ID, kind: BankInboxKind): [BankTransaction!]!
+  bankInboxCount: Int!
+  # Any status, as long as the row's account is still mapped on the live connection
+  bankTransaction(id: ID!): BankTransaction!
 }
 
 type Mutation {
@@ -919,6 +924,8 @@ type Mutation {
   syncBankNow: BankSyncResult!
   # Same result as syncBankNow. Does nothing unless the last sync is older than 24 hours or a continuation is open
   syncBankIfStale: BankSyncResult!
+  ignoreBankTransaction(bankTransactionId: ID!): BankTransaction!
+  restoreBankTransaction(bankTransactionId: ID!): BankTransaction!
 }
 
 enum BankConnectionStatus {
@@ -959,4 +966,57 @@ input UpdateBankAccountInput {
 type BankSyncResult {
   connection: BankConnection!
   moreRemaining: Boolean!
+}
+
+enum BankTransactionStatus {
+  TO_REVIEW
+  LINKED
+  IMPORTED
+  IGNORED
+  REMOVED
+  NEEDS_DATE
+}
+
+enum BankSuggestedKind {
+  EXPENSE
+  CARD_PAYMENT
+  INCOME
+  REFUND
+  SAVINGS_TRANSFER
+  OTHER_INFLOW
+}
+
+enum BankInboxKind {
+  EXPENSE
+  CARD_PAYMENT
+  INCOME
+  REFUND
+  SAVINGS_TRANSFER
+  OTHER_INFLOW
+}
+
+type BankTransaction {
+  id: ID!
+  accountId: ID
+  cardId: ID
+  amount: String!
+  currency: CurrencyCode!
+  description: String!
+  # yyyy-MM-dd in America/Los_Angeles
+  postedOn: String
+  pending: Boolean!
+  status: BankTransactionStatus!
+  suggestedKind: BankSuggestedKind!
+  suggestedCategoryId: ID
+  suggestedSubcategoryId: ID
+  pairId: ID
+  pairedTransactionId: ID
+  matchExpenseId: ID
+  matchCardPaymentId: ID
+  matchIncomeId: ID
+  periodId: ID
+  periodLabel: String!
+  periodWillBeCreated: Boolean!
+  startsBeforeFirstPeriod: Boolean!
+  badge: String
 }

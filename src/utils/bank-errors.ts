@@ -37,6 +37,9 @@ export const bankSyncInProgress = () =>
 export const bankSyncRateLimited = () =>
   bankError('BANK_SYNC_RATE_LIMITED', 'Bank sync is rate limited', 429);
 
+export const bankTransactionNotFound = () =>
+  bankError('BANK_TRANSACTION_NOT_FOUND', 'Bank transaction not found', 404);
+
 export const graphqlErrorForBankFailure = (
   code: Exclude<BankFailureCode, 'INVALID_CONNECT'>
 ): GraphQLError => {

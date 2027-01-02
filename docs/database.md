@@ -19,6 +19,9 @@ other variables are optional:
 | `BMX_TOKEN` | Banxico API token for exchange rates and UDI values |
 | `MCP_USER_ID` | User the MCP server (`pnpm mcp`) acts as |
 | `CURRENCY_MIGRATION_TEST_URL` | Postgres URL that enables the migration and Postgres specs |
+| `BANK_SECRET_KEY` | 32 bytes in Base64 that seal the bank provider credential (`src/utils/secret-box.ts`); without it bank connect and sync return `BANK_SYNC_UNAVAILABLE` |
+| `BANK_PROVIDER` | Bank adapter name; `simplefin` when unset |
+| `BANK_SYNC_ALLOW_REAL` | `true` lets a non-production server call the real bank provider |
 
 Production uses `DATABASE_URL` (Fly.io).
 

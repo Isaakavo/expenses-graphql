@@ -102,6 +102,11 @@ describe('BankTransactionRepository', () => {
       'txn-on',
       'txn-3',
     ]);
+    await expect(owner.listForAccounts([])).resolves.toEqual([]);
+    await expect(owner.listForAccounts([account.id], ['TO_REVIEW'])).resolves.toEqual(
+      expect.arrayContaining([expect.objectContaining({ providerTransactionId: 'txn-1' })])
+    );
+    await expect(stranger.listForAccounts([account.id])).resolves.toEqual([]);
     await expect(stranger.list()).resolves.toEqual([]);
     await expect(stranger.listForAccount(account.id)).resolves.toEqual([]);
     await expect(stranger.listPendingReview(account.id, '2026-12-01')).resolves.toEqual([]);
