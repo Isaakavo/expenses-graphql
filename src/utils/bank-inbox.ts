@@ -241,6 +241,19 @@ export type InboxMappedAccount = {
   isDebit: boolean;
 };
 
+export type SuggestedCategory = {
+  categoryId: string | null;
+  subcategoryId: string | null;
+};
+
+export const storedCategory = (row: {
+  suggestedCategoryId: string | null;
+  suggestedSubcategoryId: string | null;
+}): SuggestedCategory => ({
+  categoryId: row.suggestedCategoryId,
+  subcategoryId: row.suggestedSubcategoryId,
+});
+
 export type ClassifiedInboxRow<T> = {
   row: T;
   kind: BankSuggestedKind;
@@ -263,7 +276,7 @@ export const classifyInboxRow = <
 >(
     row: T,
     mapped: InboxMappedAccount[],
-    expenses: CategoryHint[]
+    categoryFor: (row: T) => SuggestedCategory | null
   ): ClassifiedInboxRow<T>[] => {
   if (row.accountId == null || row.cardId == null) {
     return [];
@@ -277,7 +290,7 @@ export const classifyInboxRow = <
     BigInt(row.amountCents),
     row.normalizedDescription
   );
-  const category = suggestedCategoryFor(row.normalizedDescription, expenses);
+  const category = categoryFor(row);
   return [
     {
       row,

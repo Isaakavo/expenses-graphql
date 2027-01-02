@@ -25,6 +25,7 @@ export { savingsLedger } from './savings/savings-ledger.js';
 export { bankConnection } from './bank/bank-connection.js';
 export { bankInbox } from './bank/bank-inbox.js';
 export { bankInboxCount } from './bank/bank-inbox-count.js';
+export { bankTransaction } from './bank/bank-transaction.js';
 export { periodsList } from './period/periods-list.js';
 export { period } from './period/period.js'
 export { allInvestmentRecords } from './investment/all-investment-records.js'
