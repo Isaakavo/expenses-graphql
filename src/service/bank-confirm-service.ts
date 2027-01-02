@@ -190,7 +190,7 @@ export class BankConfirmService {
       );
       await this.linkImported(row, { incomeId: created.id }, transaction);
     });
-    return this.inbox.present(reviewed.id);
+    return this.inbox.transaction(reviewed.id);
   }
 
   async confirmRefund(bankTransactionId: string, expenseId: string) {
@@ -218,7 +218,7 @@ export class BankConfirmService {
         transaction
       );
     });
-    return this.inbox.present(reviewed.id);
+    return this.inbox.transaction(reviewed.id);
   }
 
   private async reviewable(bankTransactionId: string): Promise<BankTransaction> {

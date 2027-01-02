@@ -9,6 +9,7 @@ import {
   periodLabelFor,
   periodView,
   projectPeriodForDate,
+  storedCategory,
   suggestedCategoryFor,
   suggestedKindFor,
 } from '../../../src/utils/bank-inbox.js';
@@ -422,16 +423,23 @@ describe('classifyInboxRow', () => {
   };
 
   it('classifies a mapped row and drops rows that are not inbox rows', () => {
-    expect(classifyInboxRow(row, mapped, [])).toEqual([
+    expect(classifyInboxRow(row, mapped, () => null)).toEqual([
       expect.objectContaining({
         kind: 'EXPENSE',
         categoryId: null,
         candidate: expect.objectContaining({ id: 'txn-1', isDebit: true }),
       }),
     ]);
-    expect(classifyInboxRow({ ...row, accountId: null }, mapped, [])).toEqual([]);
-    expect(classifyInboxRow({ ...row, cardId: null }, mapped, [])).toEqual([]);
-    expect(classifyInboxRow({ ...row, accountId: 'other' }, mapped, [])).toEqual([]);
+    expect(classifyInboxRow({ ...row, accountId: null }, mapped, () => null)).toEqual([]);
+    expect(classifyInboxRow({ ...row, cardId: null }, mapped, () => null)).toEqual([]);
+    expect(classifyInboxRow({ ...row, accountId: 'other' }, mapped, () => null)).toEqual([]);
+  });
+
+  it('takes the category from the given lookup', () => {
+    const stored = { ...row, suggestedCategoryId: 'food', suggestedSubcategoryId: 'out' };
+    expect(classifyInboxRow(stored, mapped, (item) => storedCategory(item))).toEqual([
+      expect.objectContaining({ kind: 'EXPENSE', categoryId: 'food', subcategoryId: 'out' }),
+    ]);
   });
 });
 

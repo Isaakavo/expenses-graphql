@@ -969,6 +969,7 @@ export type Query = {
   bankConnection?: Maybe<BankConnection>;
   bankInbox: Array<BankTransaction>;
   bankInboxCount: Scalars['Int']['output'];
+  bankTransaction: BankTransaction;
   cardBalances: CardBalances;
   cardById?: Maybe<Card>;
   cardList?: Maybe<Array<Maybe<Card>>>;
@@ -1003,6 +1004,11 @@ export type QueryBankInboxArgs = {
   kind?: InputMaybe<BankInboxKind>;
   periodId?: InputMaybe<Scalars['ID']['input']>;
   status?: InputMaybe<BankTransactionStatus>;
+};
+
+
+export type QueryBankTransactionArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -2075,6 +2081,7 @@ export type QueryResolvers<ContextType = Context, ParentType extends ResolversPa
   bankConnection?: Resolver<Maybe<ResolversTypes['BankConnection']>, ParentType, ContextType>;
   bankInbox?: Resolver<Array<ResolversTypes['BankTransaction']>, ParentType, ContextType, Partial<QueryBankInboxArgs>>;
   bankInboxCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  bankTransaction?: Resolver<ResolversTypes['BankTransaction'], ParentType, ContextType, RequireFields<QueryBankTransactionArgs, 'id'>>;
   cardBalances?: Resolver<ResolversTypes['CardBalances'], ParentType, ContextType, RequireFields<QueryCardBalancesArgs, 'today'>>;
   cardById?: Resolver<Maybe<ResolversTypes['Card']>, ParentType, ContextType, RequireFields<QueryCardByIdArgs, 'cardId'>>;
   cardList?: Resolver<Maybe<Array<Maybe<ResolversTypes['Card']>>>, ParentType, ContextType, Partial<QueryCardListArgs>>;
