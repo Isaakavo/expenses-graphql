@@ -11,6 +11,7 @@ import {
   restoredReviewStatus,
   skipsDailyBankSync,
   statusAfterBankRowUpdate,
+  uniquePendingMatch,
 } from '../../../src/utils/bank-sync.js';
 
 const error = (
@@ -148,4 +149,49 @@ describe('bank sync helpers', () => {
     expect(statusAfterBankRowUpdate('NEEDS_DATE', null)).toBe('NEEDS_DATE');
     expect(statusAfterBankRowUpdate('TO_REVIEW', '2026-12-30')).toBe('TO_REVIEW');
   });
+
+  it('matches a unique pending row only when the posted amount is the same', () => {
+    const pending = [
+      {
+        providerTransactionId: 'p-1',
+        amountCents: '-1250',
+        normalizedDescription: 'coffee shop',
+      },
+    ];
+    expect(uniquePendingMatch(pending, [], '-1300', 'coffee shop')).toBeNull();
+    expect(uniquePendingMatch(pending, [], '-1250', 'coffee shop')?.providerTransactionId).toBe('p-1');
+    expect(uniquePendingMatch(pending, ['p-1'], '-1250', 'coffee shop')).toBeNull();
+    expect(
+      uniquePendingMatch(
+        [
+          ...pending,
+          {
+            providerTransactionId: 'p-2',
+            amountCents: '-1250',
+            normalizedDescription: 'coffee shop',
+          },
+        ],
+        [],
+        '-1250',
+        'coffee shop'
+      )
+    ).toBeNull();
+    expect(
+      uniquePendingMatch(
+        [
+          pending[0],
+          {
+            providerTransactionId: 'p-2',
+            amountCents: '-900',
+            normalizedDescription: 'coffee shop',
+          },
+        ],
+        [],
+        '-1300',
+        'coffee shop'
+      )
+    ).toBeNull();
+    expect(uniquePendingMatch(pending, [], '1300', 'coffee shop')).toBeNull();
+  });
 });
+

@@ -57,6 +57,7 @@ const setup = (
     applyUpdate: vi.fn<ApplyCall>((plan) => ({ id: plan.id, payBefore: plan.payBefore })),
     writeUpdate: vi.fn<ApplyCall>((plan) => ({ id: plan.id, payBefore: plan.payBefore })),
     deleteExpense: vi.fn().mockResolvedValue(true),
+    ignoreBankLinks: vi.fn().mockResolvedValue(undefined),
     planSeriesExtension: vi.fn((templates: SeriesTemplate[], dates: Date[]) =>
       dates.map((payBefore, i) => ({ payBefore, template: templates[i] }))
     ),
@@ -241,11 +242,13 @@ describe('RecurrenceService.updateExpense', () => {
 
 describe('RecurrenceService.deleteExpense', () => {
   it('deletes this and following, keeping the series', async () => {
-    const { service, expenseRepository, recurrenceRepository } = setup();
+    const { service, expenseRepository, recurrenceRepository, expensesService } = setup();
 
     const deleted = await service.deleteExpense('e3', RecurrenceScope.FOLLOWING);
 
     expect(deleted).toBe(2);
+    expect(expensesService.ignoreBankLinks).toHaveBeenCalledWith('e3', transaction);
+    expect(expensesService.ignoreBankLinks).toHaveBeenCalledWith('e4', transaction);
     expect(expenseRepository.deleteExpenses).toHaveBeenCalledWith(['e3', 'e4'], { transaction });
     expect(recurrenceRepository.delete).not.toHaveBeenCalled();
   });
@@ -330,10 +333,12 @@ describe('RecurrenceService.updateRecurrence', () => {
   });
 
   it('removes the last upcoming expenses when shortened', async () => {
-    const { service, expenseRepository } = setup();
+    const { service, expenseRepository, expensesService } = setup();
 
     await service.updateRecurrence({ id: 'r1', count: 3 });
 
+    expect(expensesService.ignoreBankLinks).toHaveBeenCalledWith('e3', transaction);
+    expect(expensesService.ignoreBankLinks).toHaveBeenCalledWith('e4', transaction);
     expect(expenseRepository.deleteExpenses).toHaveBeenCalledWith(['e3', 'e4'], { transaction });
   });
 

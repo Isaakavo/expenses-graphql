@@ -165,6 +165,10 @@ export class RecurrenceService {
     return this.sequelize.transaction(async (transaction) => {
       const { series } = await this.lockSeries(selected.recurrenceId, transaction);
       const targets = inScope(series, selected, scope);
+      await targets.reduce(async (previous, target) => {
+        await previous;
+        await this.expensesService.ignoreBankLinks(target.id, transaction);
+      }, Promise.resolve());
       const deleted = await this.expenseRepository.deleteExpenses(
         targets.map((target) => target.id),
         { transaction }
@@ -226,6 +230,10 @@ export class RecurrenceService {
       }
       const moved = await sequential(moves, (plan) => this.expensesService.writeUpdate(plan, transaction));
       if (removed.length > 0) {
+        await removed.reduce(async (previous, expense) => {
+          await previous;
+          await this.expensesService.ignoreBankLinks(expense.id, transaction);
+        }, Promise.resolve());
         await this.expenseRepository.deleteExpenses(
           removed.map((expense) => expense.id),
           { transaction }

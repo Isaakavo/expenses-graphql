@@ -50,7 +50,7 @@ export class ExpenseRepository {
     input: Partial<ExpenseWrite>,
     options: { transaction?: Transaction } = {}
   ) {
-    const updatedExpense = await Expense.update(
+    const [affected] = await Expense.update(
       {
         ...input,
       },
@@ -59,7 +59,6 @@ export class ExpenseRepository {
           id,
           userId: this.userId,
         },
-        returning: true,
         validate: true,
         transaction: options.transaction,
       }
@@ -67,13 +66,17 @@ export class ExpenseRepository {
 
     logger.info(`Updated expense id ${id} for user ${this.userId}`);
 
-    if (updatedExpense[1].length === 0) {
+    if (!affected) {
       throw new Error('Expense id not found');
     }
 
-    return await this.getExpenseByPK(updatedExpense[1][0].id, {
+    const updated = await this.getExpenseByPK(id, {
       transaction: options.transaction,
     });
+    if (!updated) {
+      throw new Error('Expense id not found');
+    }
+    return updated;
   }
 
   async deleteExpense(id: string, options: { transaction?: Transaction } = {}) {

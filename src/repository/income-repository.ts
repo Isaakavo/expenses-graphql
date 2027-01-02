@@ -81,6 +81,14 @@ export class IncomeRepository {
     });
   }
 
+  async lockByPeriod(periodId: string, transaction: Transaction) {
+    return Income.findOne({
+      where: { userId: this.userId, periodId },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+  }
+
   async getIncomeByMonth() {
     const results = await this.sequelize.query(
       `
@@ -189,82 +197,93 @@ export class IncomeRepository {
 
   async createIncome(
     incomeData: Partial<Income>,
-    options: { relabelCurrency?: boolean } = {}
+    options: { relabelCurrency?: boolean; transaction?: Transaction } = {}
   ) {
-    return await this.sequelize.transaction(async (t) => {
-      const period: Period = await this.periodRepository.createPeriod(
-        incomeData.paymentDate,
-        { transaction: t }
-      );
+    if (options.transaction) {
+      return this.writeIncome(incomeData, options, options.transaction);
+    }
+    return await this.sequelize.transaction(async (t) => this.writeIncome(incomeData, options, t));
+  }
 
-      let income = await Income.findOne({
-        where: {
-          userId: this.userId,
-          periodId: period.id,
-        },
-        transaction: t,
-      });
+  private async writeIncome(
+    incomeData: Partial<Income>,
+    options: { relabelCurrency?: boolean },
+    t: Transaction
+  ) {
+    const period: Period = await this.periodRepository.createPeriod(
+      incomeData.paymentDate,
+      { transaction: t }
+    );
 
-      if (
-        income &&
+    let income = await Income.findOne({
+      where: {
+        userId: this.userId,
+        periodId: period.id,
+      },
+      transaction: t,
+      lock: t.LOCK.UPDATE,
+    });
+
+    if (
+      income &&
         options.relabelCurrency &&
         income.currency !== incomeData.currency
-      ) {
-        await this.assertNoForeignExpenses(
-          period.id,
-          incomeData.currency,
-          'currency',
-          t
-        );
-        await this.relabelPeriod(period.id, incomeData.currency, t);
-        await income.reload({ transaction: t });
-      }
+    ) {
+      await this.assertNoForeignExpenses(
+        period.id,
+        incomeData.currency,
+        'currency',
+        t
+      );
+      await this.relabelPeriod(period.id, incomeData.currency, t);
+      await income.reload({ transaction: t });
+    }
 
-      if (!income) {
-        await this.assertNoForeignExpenses(
-          period.id,
-          incomeData.currency,
-          'currency',
-          t
-        );
-        income = await Income.create(
-          { ...incomeData, userId: this.userId, periodId: period.id },
-          { transaction: t }
-        );
-        // Expenses created before the first income carry the fallback default
-        await Expense.update(
-          { currency: incomeData.currency },
-          { where: { userId: this.userId, periodId: period.id }, transaction: t }
-        );
-        logger.info(
-          `Created new income for user ${this.userId} on date ${incomeData.paymentDate}`
-        );
-      }
+    if (!income) {
+      await this.assertNoForeignExpenses(
+        period.id,
+        incomeData.currency,
+        'currency',
+        t
+      );
+      income = await Income.create(
+        { ...incomeData, userId: this.userId, periodId: period.id },
+        { transaction: t }
+      );
+      // Expenses created before the first income carry the fallback default
+      await Expense.update(
+        { currency: incomeData.currency },
+        { where: { userId: this.userId, periodId: period.id }, transaction: t }
+      );
+      logger.info(
+        `Created new income for user ${this.userId} on date ${incomeData.paymentDate}`
+      );
+    }
 
-      if (income.total !== incomeData.total) {
-        logger.info(
-          `Updating existing income with id ${income.id} for user ${this.userId}`
-        );
-        income = await income.update(
-          { total: incomeData.total },
-          { transaction: t }
-        );
-      } else {
-        logger.info(
-          `Income already exists for user ${this.userId} on date ${incomeData.paymentDate}`
-        );
-      }
+    if (income.total !== incomeData.total) {
+      logger.info(
+        `Updating existing income with id ${income.id} for user ${this.userId}`
+      );
+      income = await income.update(
+        { total: incomeData.total },
+        { transaction: t }
+      );
+    } else {
+      logger.info(
+        `Income already exists for user ${this.userId} on date ${incomeData.paymentDate}`
+      );
+    }
 
-      // TODO this should be its own respository
-      const categorySetting = await CategorySettings.findAll({
-        where: {
-          userId: this.userId,
-        },
-      });
+    // TODO this should be its own respository
+    const categorySetting = await CategorySettings.findAll({
+      where: {
+        userId: this.userId,
+      },
+    });
 
-      await Promise.all(
-        categorySetting.map(async (setting) => {
-          const [allocation, created] =
+    await Promise.all(
+      categorySetting.map(async (setting) => {
+        const [allocation, created] =
             // TODO this should be its own respository
             await IncomeCategoryAllocation.findOrCreate({
               where: {
@@ -279,32 +298,31 @@ export class IncomeRepository {
               transaction: t,
             });
 
-          if (!created) {
-            // Update allocation if percentage or amountAllocated changed
-            if (
-              allocation.percentage !== setting.percentage ||
+        if (!created) {
+          // Update allocation if percentage or amountAllocated changed
+          if (
+            allocation.percentage !== setting.percentage ||
               allocation.amountAllocated !== income.total * setting.percentage
-            ) {
-              await allocation.update(
-                {
-                  percentage: setting.percentage,
-                  amountAllocated: income.total * setting.percentage,
-                },
-                { transaction: t }
-              );
-            }
+          ) {
+            await allocation.update(
+              {
+                percentage: setting.percentage,
+                amountAllocated: income.total * setting.percentage,
+              },
+              { transaction: t }
+            );
           }
-        })
-      );
+        }
+      })
+    );
 
-      const incomeWithPeriod = {
-        ...income.get(),
-        period_id: period.id,
-        period: period,
-      } as Income;
+    const incomeWithPeriod = {
+      ...income.get(),
+      period_id: period.id,
+      period: period,
+    } as Income;
 
-      return incomeWithPeriod;
-    });
+    return incomeWithPeriod;
   }
 
   async updateIncome(

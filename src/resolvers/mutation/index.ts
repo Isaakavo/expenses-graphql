@@ -42,6 +42,8 @@ export { restoreBankTransaction } from './bank/restore-bank-transaction.js';
 export { confirmBankMatch } from './bank/confirm-bank-match.js';
 export { dismissBankMatch } from './bank/dismiss-bank-match.js';
 export { unlinkBankTransaction } from './bank/unlink-bank-transaction.js';
+export { confirmBankIncome } from './bank/confirm-bank-income.js';
+export { confirmBankRefund } from './bank/confirm-bank-refund.js';
 export { createSavingsFund } from './savings/create-savings-fund.js';
 export { updateSavingsFund } from './savings/update-savings-fund.js';
 export { archiveSavingsFund } from './savings/archive-savings-fund.js';

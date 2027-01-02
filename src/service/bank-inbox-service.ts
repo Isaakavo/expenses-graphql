@@ -44,6 +44,7 @@ import {
   sameBankMatch,
   suggestBankMatch,
 } from '../utils/bank-matching.js';
+import { badgeFor, CLEARED_BANK_LINK } from '../utils/bank-confirm.js';
 import { restoredReviewStatus } from '../utils/bank-sync.js';
 import { cardPaymentNotFound } from '../utils/card-errors.js';
 import { isoDay } from '../utils/iso-date.js';
@@ -273,13 +274,23 @@ export class BankInboxService {
     const sequelize = BankTransaction.sequelize as Sequelize;
     await sequelize.transaction(async (transaction) => {
       const row = await this.lockInboxRow(bankTransactionId, transaction);
-      if (row.status !== 'LINKED') {
+      if (row.status !== 'LINKED' && row.status !== 'IMPORTED') {
         throw validationError('Only a linked bank transaction can be unlinked', 'bankTransactionId');
+      }
+      if (
+        row.status === 'IMPORTED' &&
+        row.expenseId == null &&
+        row.cardPaymentId == null &&
+        row.incomeId == null
+      ) {
+        throw validationError('A confirmed refund cannot be unlinked', 'bankTransactionId');
       }
       const members =
         row.pairId != null && row.cardPaymentId != null
           ? (await this.transactions.listByPairId(row.pairId, { transaction, lock: true })).filter(
-            (item) => item.cardPaymentId === row.cardPaymentId && item.status === 'LINKED'
+            (item) =>
+              item.cardPaymentId === row.cardPaymentId &&
+              (item.status === 'LINKED' || item.status === 'IMPORTED')
           )
           : [row];
       await members.reduce(async (previous, item) => {
@@ -288,11 +299,7 @@ export class BankInboxService {
           item.id,
           {
             status: restoredReviewStatus(item.postedOn),
-            expenseId: null,
-            cardPaymentId: null,
-            incomeId: null,
-            confirmedAmountCents: null,
-            ...clearedBankMatch(),
+            ...CLEARED_BANK_LINK,
           },
           transaction
         );
@@ -465,6 +472,15 @@ export class BankInboxService {
     return mate?.cardId ?? null;
   }
 
+  async requireLiveRow(id: string): Promise<BankTransaction> {
+    return this.requireInboxRow(id);
+  }
+
+  async refreshReview(id: string): Promise<BankTransaction> {
+    await this.prepareInbox((row) => row.id === id);
+    return this.requireInboxRow(id);
+  }
+
   async transaction(id: string): Promise<BankInboxView> {
     return this.viewAfterChange(id);
   }
@@ -546,6 +562,7 @@ export class BankInboxService {
           matchExpenseId: item.row.matchExpenseId,
           matchCardPaymentId: item.row.matchCardPaymentId,
           matchIncomeId: item.row.matchIncomeId,
+          badge: badgeFor(item.row),
           ...period,
         };
       });

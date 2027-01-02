@@ -1,4 +1,4 @@
-import { Sequelize } from 'sequelize';
+import { Sequelize, Transaction } from 'sequelize';
 import {
   adaptIncomeDTO,
   adaptSingleIncome,
@@ -10,6 +10,7 @@ import {
 } from '../generated/graphql.js';
 import { logger } from '../logger.js';
 import { Income } from '../models';
+import { BankTransactionRepository } from '../repository/bank-transaction-repository.js';
 import { IncomeRepository } from '../repository/income-repository.js';
 import { PeriodRepository } from '../repository/period-repository.js';
 import { totalsByCurrency } from '../utils/calculate-total.js';
@@ -28,6 +29,7 @@ export type IncomeInput = {
 export class IncomeService {
   private incomeRepository: IncomeRepository;
   private periodRepository: PeriodRepository;
+  private bankTransactions: BankTransactionRepository;
   private userSettingsService: UserSettingsService;
   userId: string;
   sequelize: Sequelize;
@@ -37,6 +39,7 @@ export class IncomeService {
     this.sequelize = sequelize;
     this.incomeRepository = new IncomeRepository(userId, sequelize);
     this.periodRepository = new PeriodRepository(userId, sequelize);
+    this.bankTransactions = new BankTransactionRepository(userId);
     this.userSettingsService = new UserSettingsService(userId, sequelize);
   }
 
@@ -75,7 +78,7 @@ export class IncomeService {
     return this.incomeRepository.getIncomeByMonth();
   }
 
-  async createIncome(input: CreateIncomeInput) {
+  async createIncome(input: CreateIncomeInput, transaction?: Transaction) {
     const { total, paymentDate, comment } = input;
     const currency =
       input.currency ?? (await this.userSettingsService.getDefaultCurrency());
@@ -91,12 +94,14 @@ export class IncomeService {
     return adaptIncomeDTO(
       await this.incomeRepository.createIncome(incomeData, {
         relabelCurrency: input.currency != null,
+        transaction,
       })
     );
   }
 
   async deleteIncome(input: MutationDeleteIncomeByIdArgs) {
     const { id } = input;
+    await this.bankTransactions.ignoreLiveLinks({ incomeId: id });
     return this.incomeRepository.deleteIncomeById(id);
   }
 

@@ -240,4 +240,56 @@ describe('BankTransactionRepository', () => {
     ]);
     await expect(stranger.listLiveLinks()).resolves.toEqual([]);
   });
+
+  it('ignores live links of the owner and lists linked card payments', async () => {
+    const account = await setup();
+    const card = await Card.create({ userId: 'user-a', bank: 'Chase', isDebit: false });
+    const payment = await CardPayment.create({
+      userId: 'user-a',
+      cardId: card.id,
+      amount: '12.50',
+      paidOn: '2026-12-15',
+    });
+    const period = await Period.create({
+      userId: 'user-a',
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-12-01T00:00:00Z'),
+      endDate: new Date('2026-12-14T00:00:00Z'),
+    });
+    const category = await Category.create({ name: 'Food' });
+    const subcategory = await SubCategory.create({ name: 'Out', categoryId: category.id });
+    const expense = await Expense.create({
+      userId: 'user-a',
+      cardId: card.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Coffee',
+      total: 12.5,
+      payBefore: new Date('2026-12-10T00:00:00Z'),
+    });
+    const linked = await owner.create({
+      ...movement(account.id, 'txn-exp', '2026-12-10'),
+      expenseId: expense.id,
+      status: 'IMPORTED',
+      confirmedAmountCents: '-1250',
+    });
+    await owner.create({
+      ...movement(account.id, 'txn-pay', '2026-12-15'),
+      cardPaymentId: payment.id,
+      status: 'LINKED',
+    });
+
+    await expect(owner.findLiveByCardPaymentId(payment.id)).resolves.toMatchObject({
+      providerTransactionId: 'txn-pay',
+    });
+    await expect(stranger.findLiveByCardPaymentId(payment.id)).resolves.toBeNull();
+    await expect(owner.listLiveCardPaymentIds()).resolves.toEqual([payment.id]);
+    await expect(owner.ignoreLiveLinks({})).resolves.toBe(0);
+    await expect(stranger.ignoreLiveLinks({ expenseId: expense.id })).resolves.toBe(0);
+    await expect(owner.ignoreLiveLinks({ expenseId: expense.id })).resolves.toBe(1);
+    await expect(linked.reload()).resolves.toMatchObject({ status: 'IGNORED', expenseId: null });
+    await expect(owner.update(linked.id, { status: 'TO_REVIEW' })).resolves.toMatchObject({
+      status: 'TO_REVIEW',
+    });
+  });
 });

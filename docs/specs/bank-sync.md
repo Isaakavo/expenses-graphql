@@ -1,6 +1,6 @@
 # Bank sync
 
-Status: design for bank import. Tables, connection GraphQL, the sync engine, `syncBankIfStale`, the review inbox and match confirmation ship in stacked PRs. Create-from-inbox stays in a later PR.
+Status: design for bank import. Tables, connection GraphQL, the sync engine, `syncBankIfStale`, the review inbox, match confirmation and create-from-inbox ship in stacked PRs.
 
 The backend talks to a bank provider interface. SimpleFIN Bridge is the first adapter. Later sync, inbox and connection code depend on the shared types and `getBankProvider()`, not on SimpleFIN request details. Adding another provider means a new adapter plus a factory registration.
 
@@ -70,7 +70,7 @@ One GraphQL call makes at most two account fetches and at most 20 seconds of wor
 
 Outside `NODE_ENV=production`, real provider calls run only when `BANK_SYNC_ALLOW_REAL=true`. Otherwise `syncBankNow` and `syncBankIfStale` return `BANK_SYNC_UNAVAILABLE` and spend no quota. A missing or invalid `BANK_SECRET_KEY` is also `BANK_SYNC_UNAVAILABLE`.
 
-A stored row copies `card_id` from the mapped account. If the connection is gone when the sync finishes, the call returns `BANK_NOT_CONNECTED`. If it is no longer live, the call returns `BANK_CONNECTION_REVOKED`. A posted transaction updates the pending row with the same id, or the single pending row on that account with the same amount and normalized description in the last 7 days. A confirmed expense whose posted amount changed is updated in the same database transaction. If the new amount fails expense validation, the expense stays and the inbox row returns to review. A pending row that was still `TO_REVIEW` and no longer arrives becomes `REMOVED`.
+A stored row copies `card_id` from the mapped account. If the connection is gone when the sync finishes, the call returns `BANK_NOT_CONNECTED`. If it is no longer live, the call returns `BANK_CONNECTION_REVOKED`. A posted transaction updates the pending row with the same id, or the single pending row on that account with the same amount and normalized description in the last 7 days. A confirmed expense whose posted amount changed is updated in the same database transaction. The posted amount must match the currency of the amount being updated. The inbox badge is `UPDATED` when a confirmed expense row is posted and `amount_cents` differs from `confirmed_amount_cents`. If the new amount fails expense validation, the expense stays and the inbox row returns to review with the new amount. A pending row that was still `TO_REVIEW` and no longer arrives becomes `REMOVED`.
 
 Run errors: `/accounts` 403 sets `REVOKED`. 402 sets `PAYMENT_REQUIRED`. `con.*` sets `NEEDS_ATTENTION` so the user can sign in again in the Bridge. `act.*` leaves a warning on that account and the other accounts continue. `gen.auth` sets `REVOKED`. `gen.api` is logged without the access URL and sets `NEEDS_ATTENTION`.
 
@@ -88,13 +88,19 @@ The match PR stores suggestions on `matchExpenseId`, `matchCardPaymentId` and `m
 
 `confirmBankMatch` takes exactly one of `expenseId` or `cardPaymentId`, links that existing record of the same user, and does not create another expense or payment. It rejects a refund row. A card-payment pair that still has only one live side, or whose two live sides no longer form the pair, cannot be confirmed as a payment. Confirming a complete pair links both sides to the same payment, and that payment belongs to the credit side's card. Confirm and unlink run in one transaction and lock the bank row, and the pair when there is one. `dismissBankMatch` appends the current suggestion to `dismissed_matches`, clears the match columns, and stores the next remaining candidate when one exists. `unlinkBankTransaction` removes a confirmed link, including the other side of a linked pair, and returns the row to review without deleting the expense, payment or income.
 
-Create-from-inbox and the remaining mutations stay in a later PR.
+Create-from-inbox ships in the last backend PR. `createExpense` with `bankTransactionId` records a new expense on the mapped card and links the row as `IMPORTED` in one transaction that locks the bank row. Concept, amount, date, `categoryId` and `subCategoryId` stay required. A USD expense in an MXN period needs `foreignAmount`. A live match suggestion blocks create until it is dismissed. Confirming a suggested income or refund does not require dismissing it. The card of a bank expense comes from the mapped account.
 
-Additive mutations still to come: `confirmBankIncome`, `confirmBankRefund`.
+`recordCardPayment` with `bankTransactionId` requires `periodId`. Create and link run in one transaction that locks the bank row and its pair. A complete pair links both sides to the same payment. One side alone can be recorded as that side. A card without payment tracking returns `CARD_NOT_TRACKED`. `CardPayment.fromBank` is true when a live bank row links to that payment.
+
+`confirmBankIncome` is the only inbox income path. Create and link run in one transaction. `UPDATE_EXISTING` updates the period income to the bank amount when the currencies match. `CREATE` opens or fills a period that has no income, in the bank currency, including a covering period that has no income yet. `CONVERT_TO_PERIOD_CURRENCY` adds `convertedTotal` to the existing MXN income when the period is MXN and the bank sent USD, after checking the Banxico FIX for the movement date. Confirming the same row again does not add twice. A missing FIX returns `EXCHANGE_RATE_UNAVAILABLE` and records nothing. An MXN period without conversion returns `VALIDATION_ERROR` on `currency`. The period currency is never changed.
+
+`confirmBankRefund` requires a credit-card inflow whose suggested kind is a refund, the same credit card, and an expense dated on or before the refund and at most 60 days earlier. It subtracts the refund from the expense. The refund currency must match the currency of the amount being reduced. When the expense has `foreignAmount`, that amount is reduced and the total is recalculated. The comment gains `Devolución $X el YYYY-MM-DD`, trimming earlier text if the comment would pass 255 characters. A refund larger than the expense returns `VALIDATION_ERROR` on `amount` and leaves the expense unchanged. The refund row is imported without a second live `expense_id`, because one live expense link stays unique. A confirmed refund cannot be unlinked, and confirming it again leaves the expense unchanged.
+
+Deleting a bank-linked expense, card payment or income sets the bank row to `IGNORED` and clears the link. Restore still returns an ignored row to review.
 
 `connectSimplefin` is the SimpleFIN connect edge. Sync and inbox call `getBankProvider()`.
 
-`bankTransactionId` is added to `CreateExpenseInput` and `RecordCardPaymentInput`. `CreateIncomeInput` and `AddSavingsMovementInput` stay unchanged. Income confirmation goes through `confirmBankIncome`.
+`bankTransactionId` is on `CreateExpenseInput` and `RecordCardPaymentInput`. `CreateIncomeInput` and `AddSavingsMovementInput` stay unchanged. Income confirmation goes through `confirmBankIncome`.
 
 MCP in the inbox PR is read-only: `get-bank-connection`, `bank-inbox-count` and `list-bank-inbox`. No MCP tool confirms, syncs, ignores or restores. Confirming and syncing stay in the app.
 

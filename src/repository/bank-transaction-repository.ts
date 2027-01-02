@@ -1,5 +1,6 @@
 import { Op, Transaction } from 'sequelize';
 import { BankTransaction, BankTransactionStatus } from '../models/bank-transaction.js';
+import { CLEARED_BANK_LINK, CONFIRMED_BANK_STATUSES } from '../utils/bank-confirm.js';
 
 export type BankTransactionCreate = Pick<
   BankTransaction,
@@ -205,6 +206,54 @@ export class BankTransactionRepository {
       transaction,
     });
     return row && row.update(fields, { transaction });
+  }
+
+  async findLiveByCardPaymentId(cardPaymentId: string): Promise<BankTransaction | null> {
+    return BankTransaction.findOne({
+      where: {
+        userId: this.userId,
+        cardPaymentId,
+        status: { [Op.ne]: 'IGNORED' },
+      },
+    });
+  }
+
+  async listLiveCardPaymentIds(): Promise<string[]> {
+    const rows = await BankTransaction.findAll({
+      where: {
+        userId: this.userId,
+        status: { [Op.ne]: 'IGNORED' },
+        cardPaymentId: { [Op.ne]: null },
+      },
+    });
+    return rows.map((row) => row.cardPaymentId as string);
+  }
+
+  async ignoreLiveLinks(
+    link: { expenseId?: string; cardPaymentId?: string; incomeId?: string },
+    options: { transaction?: Transaction } = {}
+  ): Promise<number> {
+    if (link.expenseId == null && link.cardPaymentId == null && link.incomeId == null) {
+      return 0;
+    }
+    const [updated] = await BankTransaction.update(
+      {
+        status: 'IGNORED',
+        pairId: null,
+        ...CLEARED_BANK_LINK,
+      },
+      {
+        where: {
+          userId: this.userId,
+          status: { [Op.in]: CONFIRMED_BANK_STATUSES },
+          ...(link.expenseId && { expenseId: link.expenseId }),
+          ...(link.cardPaymentId && { cardPaymentId: link.cardPaymentId }),
+          ...(link.incomeId && { incomeId: link.incomeId }),
+        },
+        transaction: options.transaction,
+      }
+    );
+    return updated;
   }
 
   async delete(id: string): Promise<number> {

@@ -27,6 +27,7 @@ export type CardPaymentDTO = {
   amount: string;
   paidOn: string;
   comment: string | null;
+  fromBank: boolean;
 };
 
 export type CardBalanceDTO = {

@@ -1,3 +1,4 @@
+import { GraphQLError } from 'graphql';
 import { Sequelize } from 'sequelize';
 import {
   BankAccountSet,
@@ -10,6 +11,7 @@ import {
   syncRangeStart,
   unixAtBankMidnight,
 } from '../clients/bank/index.js';
+import { CurrencyCode } from '../generated/graphql.js';
 import { logger } from '../logger.js';
 import { BankAccount } from '../models/bank-account.js';
 import { BankConnection } from '../models/bank-connection.js';
@@ -18,7 +20,10 @@ import { BankTransaction } from '../models/bank-transaction.js';
 import { BankAccountRepository } from '../repository/bank-account-repository.js';
 import { BankConnectionRepository } from '../repository/bank-connection-repository.js';
 import { BankSyncRequestRepository } from '../repository/bank-sync-request-repository.js';
-import { BankTransactionRepository } from '../repository/bank-transaction-repository.js';
+import {
+  BankTransactionRepository,
+  BankTransactionUpdate,
+} from '../repository/bank-transaction-repository.js';
 import { BankInboxService } from './bank-inbox-service.js';
 import { assertBankConnectAvailable } from '../utils/bank-access.js';
 import { bankAccountKind, isSupportedBankCurrency } from '../utils/bank-account-kind.js';
@@ -51,9 +56,12 @@ import {
   restoredReviewStatus,
   skipsDailyBankSync,
   statusAfterBankRowUpdate,
+  uniquePendingMatch,
 } from '../utils/bank-sync.js';
+import { absCents, CLEARED_BANK_LINK } from '../utils/bank-confirm.js';
 import { normalizeConcept } from '../utils/concept-match.js';
 import { openSecret } from '../utils/secret-box.js';
+import { ExpensesService } from './expenses-service.js';
 
 export type BankSyncOutcome = {
   connection: BankConnection;
@@ -66,12 +74,14 @@ export class BankSyncService {
   private accounts: BankAccountRepository;
   private transactions: BankTransactionRepository;
   private requests: BankSyncRequestRepository;
+  private expenses: ExpensesService;
 
   constructor(private userId: string) {
     this.connections = new BankConnectionRepository(userId);
     this.accounts = new BankAccountRepository(userId);
     this.transactions = new BankTransactionRepository(userId);
     this.requests = new BankSyncRequestRepository(userId);
+    this.expenses = new ExpensesService(userId, BankTransaction.sequelize as Sequelize);
   }
 
   async syncNow(now: Date = new Date()): Promise<BankSyncOutcome> {
@@ -467,7 +477,7 @@ export class BankSyncService {
     const amountCents = remote.amountCents.toString();
     const existing = await this.transactions.findByProviderTransactionId(account.id, remote.id);
     if (existing) {
-      return this.transactions.update(existing.id, {
+      return this.applyPostedOrUpdate(existing, {
         cardId: account.cardId,
         amountCents,
         description: remote.description,
@@ -486,7 +496,7 @@ export class BankSyncService {
         incomingIds
       );
       if (match) {
-        return this.transactions.update(match.id, {
+        return this.applyPostedOrUpdate(match, {
           cardId: account.cardId,
           providerTransactionId: remote.id,
           amountCents,
@@ -519,14 +529,51 @@ export class BankSyncService {
     today: string,
     incomingIds: string[]
   ): Promise<BankTransaction | null> {
-    const pending = (await this.transactions.listPendingReview(accountId, pendingMatchSince(today)))
-      .filter(
-        (row) =>
-          !incomingIds.includes(row.providerTransactionId) &&
-          String(row.amountCents) === amountCents &&
-          row.normalizedDescription === normalizedDescription
-      );
-    return pending.length === 1 ? pending[0] : null;
+    return uniquePendingMatch(
+      await this.transactions.listPendingReview(accountId, pendingMatchSince(today)),
+      incomingIds,
+      amountCents,
+      normalizedDescription
+    );
+  }
+
+  private async applyPostedOrUpdate(
+    row: BankTransaction,
+    fields: BankTransactionUpdate
+  ): Promise<BankTransaction | null> {
+    const postedChange =
+      row.pending &&
+      fields.pending === false &&
+      (row.status === 'LINKED' || row.status === 'IMPORTED') &&
+      row.expenseId != null &&
+      String(row.amountCents) !== String(fields.amountCents);
+    if (!postedChange) {
+      return this.transactions.update(row.id, fields);
+    }
+    return (BankTransaction.sequelize as Sequelize).transaction(async (transaction) => {
+      try {
+        await this.expenses.applyPostedBankAmount(
+          row.expenseId as string,
+          absCents(fields.amountCents as string),
+          row.currency.trim() as CurrencyCode,
+          transaction
+        );
+        return this.transactions.update(row.id, fields, transaction);
+      } catch (error) {
+        if (!(error instanceof GraphQLError) || error.extensions.code !== 'VALIDATION_ERROR') {
+          throw error;
+        }
+        return this.transactions.update(
+          row.id,
+          {
+            ...fields,
+            status: 'TO_REVIEW',
+            ...CLEARED_BANK_LINK,
+          },
+          transaction
+        );
+      }
+    });
   }
 
   private async storeHistoryFrom(

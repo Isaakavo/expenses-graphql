@@ -6,4 +6,8 @@ export const updateCardPayment: MutationResolvers['updateCardPayment'] = async (
   _,
   { input },
   { user: { userId } }
-) => adaptCardPayment(await new CardPaymentService(userId).update(input));
+) => {
+  const service = new CardPaymentService(userId);
+  const payment = await service.update(input);
+  return adaptCardPayment(payment, await service.fromBank(payment.id));
+};

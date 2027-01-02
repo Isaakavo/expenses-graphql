@@ -78,6 +78,12 @@ export enum BankInboxKind {
   SAVINGS_TRANSFER = 'SAVINGS_TRANSFER'
 }
 
+export enum BankIncomeMode {
+  CONVERT_TO_PERIOD_CURRENCY = 'CONVERT_TO_PERIOD_CURRENCY',
+  CREATE = 'CREATE',
+  UPDATE_EXISTING = 'UPDATE_EXISTING'
+}
+
 export enum BankSuggestedKind {
   CARD_PAYMENT = 'CARD_PAYMENT',
   EXPENSE = 'EXPENSE',
@@ -195,6 +201,7 @@ export type CardPayment = {
   amount: Scalars['String']['output'];
   cardId: Scalars['ID']['output'];
   comment?: Maybe<Scalars['String']['output']>;
+  fromBank: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
   paidOn: Scalars['String']['output'];
 };
@@ -325,6 +332,7 @@ export type CreateCategorySettingInput = {
 };
 
 export type CreateExpenseInput = {
+  bankTransactionId?: InputMaybe<Scalars['ID']['input']>;
   cardId?: InputMaybe<Scalars['ID']['input']>;
   categoryId: Scalars['String']['input'];
   comment?: InputMaybe<Scalars['String']['input']>;
@@ -605,7 +613,9 @@ export type Mutation = {
   archiveCard: Card;
   archiveSavingsFund: SavingsFund;
   closeGoal: Goal;
+  confirmBankIncome: BankTransaction;
   confirmBankMatch: BankTransaction;
+  confirmBankRefund: BankTransaction;
   connectSimplefin: BankConnection;
   createCard?: Maybe<Card>;
   createCategorySetting: CategorySetting;
@@ -682,10 +692,23 @@ export type MutationCloseGoalArgs = {
 };
 
 
+export type MutationConfirmBankIncomeArgs = {
+  bankTransactionId: Scalars['ID']['input'];
+  convertedTotal?: InputMaybe<Scalars['Float']['input']>;
+  mode: BankIncomeMode;
+};
+
+
 export type MutationConfirmBankMatchArgs = {
   bankTransactionId: Scalars['ID']['input'];
   cardPaymentId?: InputMaybe<Scalars['ID']['input']>;
   expenseId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
+export type MutationConfirmBankRefundArgs = {
+  bankTransactionId: Scalars['ID']['input'];
+  expenseId: Scalars['ID']['input'];
 };
 
 
@@ -1088,6 +1111,7 @@ export type ReconcileSavingsFundInput = {
 
 export type RecordCardPaymentInput = {
   amount: Scalars['Float']['input'];
+  bankTransactionId?: InputMaybe<Scalars['ID']['input']>;
   cardId: Scalars['ID']['input'];
   comment?: InputMaybe<Scalars['String']['input']>;
   paidOn: Scalars['String']['input'];
@@ -1449,6 +1473,7 @@ export type ResolversTypes = ResolversObject<{
   BankConnection: ResolverTypeWrapper<BankConnection>;
   BankConnectionStatus: BankConnectionStatus;
   BankInboxKind: BankInboxKind;
+  BankIncomeMode: BankIncomeMode;
   BankSuggestedKind: BankSuggestedKind;
   BankSyncResult: ResolverTypeWrapper<BankSyncResult>;
   BankTransaction: ResolverTypeWrapper<BankTransaction>;
@@ -1752,6 +1777,7 @@ export type CardPaymentResolvers<ContextType = Context, ParentType extends Resol
   amount?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   cardId?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   comment?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  fromBank?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   paidOn?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
@@ -1982,7 +2008,9 @@ export type MutationResolvers<ContextType = Context, ParentType extends Resolver
   archiveCard?: Resolver<ResolversTypes['Card'], ParentType, ContextType, RequireFields<MutationArchiveCardArgs, 'id'>>;
   archiveSavingsFund?: Resolver<ResolversTypes['SavingsFund'], ParentType, ContextType, RequireFields<MutationArchiveSavingsFundArgs, 'id'>>;
   closeGoal?: Resolver<ResolversTypes['Goal'], ParentType, ContextType, RequireFields<MutationCloseGoalArgs, 'input'>>;
+  confirmBankIncome?: Resolver<ResolversTypes['BankTransaction'], ParentType, ContextType, RequireFields<MutationConfirmBankIncomeArgs, 'bankTransactionId' | 'mode'>>;
   confirmBankMatch?: Resolver<ResolversTypes['BankTransaction'], ParentType, ContextType, RequireFields<MutationConfirmBankMatchArgs, 'bankTransactionId'>>;
+  confirmBankRefund?: Resolver<ResolversTypes['BankTransaction'], ParentType, ContextType, RequireFields<MutationConfirmBankRefundArgs, 'bankTransactionId' | 'expenseId'>>;
   connectSimplefin?: Resolver<ResolversTypes['BankConnection'], ParentType, ContextType, RequireFields<MutationConnectSimplefinArgs, 'importStartDate' | 'setupToken'>>;
   createCard?: Resolver<Maybe<ResolversTypes['Card']>, ParentType, ContextType, Partial<MutationCreateCardArgs>>;
   createCategorySetting?: Resolver<ResolversTypes['CategorySetting'], ParentType, ContextType, RequireFields<MutationCreateCategorySettingArgs, 'input'>>;

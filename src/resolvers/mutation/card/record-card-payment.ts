@@ -1,9 +1,16 @@
 import { adaptCardPayment } from '../../../adapters/card-adapter.js';
 import { MutationResolvers } from '../../../generated/graphql.js';
+import { BankConfirmService } from '../../../service/bank-confirm-service.js';
 import { CardPaymentService } from '../../../service/card-payment-service.js';
 
 export const recordCardPayment: MutationResolvers['recordCardPayment'] = async (
   _,
   { input },
   { user: { userId } }
-) => adaptCardPayment(await new CardPaymentService(userId).record(input));
+) => {
+  const service = new CardPaymentService(userId);
+  const payment = input.bankTransactionId
+    ? await new BankConfirmService(userId).recordCardPayment(input)
+    : await service.record(input);
+  return adaptCardPayment(payment, await service.fromBank(payment.id));
+};

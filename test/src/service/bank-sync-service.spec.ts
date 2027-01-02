@@ -8,11 +8,16 @@ import { BankConnection } from '../../../src/models/bank-connection.js';
 import { BankSyncRequest } from '../../../src/models/bank-sync-request.js';
 import { BankTransaction } from '../../../src/models/bank-transaction.js';
 import { Card } from '../../../src/models/card.js';
+import { Category } from '../../../src/models/category.js';
+import { Expense } from '../../../src/models/expense.js';
+import { Period } from '../../../src/models/periods.js';
+import { SubCategory } from '../../../src/models/sub-category.js';
 import { BankConnectionRepository } from '../../../src/repository/bank-connection-repository.js';
 import { BankSyncRequestRepository } from '../../../src/repository/bank-sync-request-repository.js';
 import { BankTransactionRepository } from '../../../src/repository/bank-transaction-repository.js';
 import { BankConnectionService } from '../../../src/service/bank-connection-service.js';
 import { BankSyncService } from '../../../src/service/bank-sync-service.js';
+import { ExpensesService } from '../../../src/service/expenses-service.js';
 import { sealSecret } from '../../../src/utils/secret-box.js';
 import { useSqliteModels } from '../repository/sqlite-test-db.js';
 
@@ -1202,5 +1207,245 @@ describe('BankSyncService', () => {
     await expect(BankConnection.findByPk(connected.connection.id)).resolves.toMatchObject({
       syncLeaseUntil: null,
     });
+  });
+
+  it('updates a confirmed expense when a pending posts with another amount', async () => {
+    const { connected } = await connectAndMap();
+    const debit = await Card.findOne({ where: { userId: 'user-a' } });
+    const period = await Period.create({
+      userId: 'user-a',
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-12-21T00:00:00Z'),
+      endDate: new Date('2027-01-03T00:00:00Z'),
+    });
+    const category = await Category.create({ name: 'Food' });
+    const subcategory = await SubCategory.create({ name: 'Out', categoryId: category.id });
+    const expense = await Expense.create({
+      userId: 'user-a',
+      cardId: debit!.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Coffee Shop',
+      total: 12.5,
+      payBefore: new Date('2026-12-28T00:00:00Z'),
+    });
+    await BankTransaction.create({
+      userId: 'user-a',
+      accountId: connected.accounts[0].id,
+      cardId: debit!.id,
+      providerTransactionId: 'pending-1',
+      amountCents: '-1250',
+      currency: 'USD',
+      description: 'Coffee Shop',
+      normalizedDescription: 'coffee shop',
+      postedOn: '2026-12-28',
+      pending: true,
+      status: 'IMPORTED',
+      expenseId: expense.id,
+      confirmedAmountCents: '-1250',
+    });
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        accounts: [
+          {
+            id: 'chk-1',
+            connectionId: 'conn-1',
+            name: 'Adv Plus Checking',
+            currency: 'USD',
+            balanceCents: 8800n,
+            balanceOn: '2026-12-30',
+            transactions: [movement('pending-1', -1300n, 'Coffee Shop', false, '2026-12-28')],
+          },
+        ],
+      })
+    );
+
+    await sync.syncNow(now);
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ total: 13 });
+    await expect(BankTransaction.findOne()).resolves.toMatchObject({
+      amountCents: -1300,
+      confirmedAmountCents: -1250,
+      status: 'IMPORTED',
+      pending: false,
+    });
+  });
+
+  it('does not absorb a confirmed pending when the posted id and amount both differ', async () => {
+    const { connected } = await connectAndMap();
+    const debit = await Card.findOne({ where: { userId: 'user-a' } });
+    const period = await Period.create({
+      userId: 'user-a',
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-12-21T00:00:00Z'),
+      endDate: new Date('2027-01-03T00:00:00Z'),
+    });
+    const category = await Category.create({ name: 'Food' });
+    const subcategory = await SubCategory.create({ name: 'Out', categoryId: category.id });
+    const expense = await Expense.create({
+      userId: 'user-a',
+      cardId: debit!.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Coffee Shop',
+      total: 12.5,
+      payBefore: new Date('2026-12-28T00:00:00Z'),
+    });
+    await BankTransaction.create({
+      userId: 'user-a',
+      accountId: connected.accounts[0].id,
+      cardId: debit!.id,
+      providerTransactionId: 'pending-1',
+      amountCents: '-1250',
+      currency: 'USD',
+      description: 'Coffee Shop',
+      normalizedDescription: 'coffee shop',
+      postedOn: '2026-12-28',
+      pending: true,
+      status: 'IMPORTED',
+      expenseId: expense.id,
+      confirmedAmountCents: '-1250',
+    });
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        accounts: [
+          {
+            id: 'chk-1',
+            connectionId: 'conn-1',
+            name: 'Adv Plus Checking',
+            currency: 'USD',
+            balanceCents: 8800n,
+            balanceOn: '2026-12-30',
+            transactions: [movement('posted-1', -1300n, 'Coffee Shop', false, '2026-12-28')],
+          },
+        ],
+      })
+    );
+
+    await sync.syncNow(now);
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ total: 12.5 });
+    await expect(
+      BankTransaction.findOne({ where: { providerTransactionId: 'pending-1' } })
+    ).resolves.toMatchObject({ status: 'IMPORTED', amountCents: -1250 });
+    await expect(
+      BankTransaction.findOne({ where: { providerTransactionId: 'posted-1' } })
+    ).resolves.toMatchObject({ status: 'TO_REVIEW', amountCents: -1300 });
+  });
+
+  it('returns a confirmed pending to review when the posted amount fails validation', async () => {
+    const { connected } = await connectAndMap();
+    const debit = await Card.findOne({ where: { userId: 'user-a' } });
+    const period = await Period.create({
+      userId: 'user-a',
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-12-21T00:00:00Z'),
+      endDate: new Date('2027-01-03T00:00:00Z'),
+    });
+    const category = await Category.create({ name: 'Food' });
+    const subcategory = await SubCategory.create({ name: 'Out', categoryId: category.id });
+    const expense = await Expense.create({
+      userId: 'user-a',
+      cardId: debit!.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Coffee Shop',
+      total: 12.5,
+      payBefore: new Date('2026-12-28T00:00:00Z'),
+    });
+    await BankTransaction.create({
+      userId: 'user-a',
+      accountId: connected.accounts[0].id,
+      cardId: debit!.id,
+      providerTransactionId: 'txn-1',
+      amountCents: '-1250',
+      currency: 'USD',
+      description: 'Coffee Shop',
+      normalizedDescription: 'coffee shop',
+      postedOn: '2026-12-28',
+      pending: true,
+      status: 'LINKED',
+      expenseId: expense.id,
+      confirmedAmountCents: '-1250',
+    });
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        accounts: [
+          {
+            id: 'chk-1',
+            connectionId: 'conn-1',
+            name: 'Adv Plus Checking',
+            currency: 'USD',
+            balanceCents: 8800n,
+            balanceOn: '2026-12-30',
+            transactions: [movement('txn-1', 0n, 'Coffee Shop', false, '2026-12-28')],
+          },
+        ],
+      })
+    );
+
+    await sync.syncNow(now);
+    await expect(Expense.findByPk(expense.id)).resolves.toMatchObject({ total: 12.5 });
+    await expect(BankTransaction.findOne()).resolves.toMatchObject({
+      amountCents: 0,
+      status: 'TO_REVIEW',
+      expenseId: null,
+    });
+  });
+
+  it('rethrows a posted-amount failure that is not a validation error', async () => {
+    const { connected } = await connectAndMap();
+    const debit = await Card.findOne({ where: { userId: 'user-a' } });
+    const period = await Period.create({
+      userId: 'user-a',
+      type: 'FORTNIGHTLY',
+      startDate: new Date('2026-12-21T00:00:00Z'),
+      endDate: new Date('2027-01-03T00:00:00Z'),
+    });
+    const category = await Category.create({ name: 'Food' });
+    const subcategory = await SubCategory.create({ name: 'Out', categoryId: category.id });
+    const expense = await Expense.create({
+      userId: 'user-a',
+      cardId: debit!.id,
+      subCategoryId: subcategory.id,
+      periodId: period.id,
+      concept: 'Coffee Shop',
+      total: 12.5,
+      payBefore: new Date('2026-12-28T00:00:00Z'),
+    });
+    await BankTransaction.create({
+      userId: 'user-a',
+      accountId: connected.accounts[0].id,
+      cardId: debit!.id,
+      providerTransactionId: 'txn-1',
+      amountCents: '-1250',
+      currency: 'USD',
+      description: 'Coffee Shop',
+      normalizedDescription: 'coffee shop',
+      postedOn: '2026-12-28',
+      pending: true,
+      status: 'LINKED',
+      expenseId: expense.id,
+      confirmedAmountCents: '-1250',
+    });
+    provider.fetchAccounts.mockResolvedValue(
+      accountSet({
+        accounts: [
+          {
+            id: 'chk-1',
+            connectionId: 'conn-1',
+            name: 'Adv Plus Checking',
+            currency: 'USD',
+            balanceCents: 8800n,
+            balanceOn: '2026-12-30',
+            transactions: [movement('txn-1', -1300n, 'Coffee Shop', false, '2026-12-28')],
+          },
+        ],
+      })
+    );
+    vi.spyOn(ExpensesService.prototype, 'applyPostedBankAmount').mockRejectedValueOnce(
+      new Error('write failed')
+    );
+
+    await expect(sync.syncNow(now)).rejects.toThrow('write failed');
+    vi.mocked(ExpensesService.prototype.applyPostedBankAmount).mockRestore();
   });
 });

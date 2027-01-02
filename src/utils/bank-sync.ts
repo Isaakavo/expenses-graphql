@@ -107,6 +107,30 @@ export const outcomeForBankErrors = (errors: BankAccountError[]): BankRunErrorOu
     { status: null, messages: [], skipAccountIds: [], logApiError: false }
   );
 
+export const uniquePendingMatch = <
+  T extends {
+    providerTransactionId: string;
+    amountCents: string;
+    normalizedDescription: string;
+  },
+>(
+    pending: T[],
+    incomingIds: string[],
+    amountCents: string,
+    normalizedDescription: string
+  ): T | null => {
+  const open = pending.filter(
+    (row) =>
+      !incomingIds.includes(row.providerTransactionId) &&
+      row.normalizedDescription === normalizedDescription
+  );
+  const sameAmount = open.filter((row) => String(row.amountCents) === amountCents);
+  if (sameAmount.length === 1) {
+    return sameAmount[0];
+  }
+  return null;
+};
+
 export const restoredReviewStatus = (
   postedOn: string | null
 ): BankTransactionStatus => (postedOn == null ? 'NEEDS_DATE' : 'TO_REVIEW');
