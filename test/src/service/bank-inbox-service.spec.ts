@@ -9,6 +9,7 @@ import { Expense } from '../../../src/models/expense.js';
 import { Period } from '../../../src/models/periods.js';
 import { SubCategory } from '../../../src/models/sub-category.js';
 import { BankTransactionRepository } from '../../../src/repository/bank-transaction-repository.js';
+import { ExpenseRepository } from '../../../src/repository/expense-repository.js';
 import { PeriodRepository } from '../../../src/repository/period-repository.js';
 import { BankInboxService } from '../../../src/service/bank-inbox-service.js';
 import { normalizeConcept } from '../../../src/utils/concept-match.js';
@@ -208,11 +209,23 @@ describe('BankInboxService', () => {
     await row(checking.id, debit.id, 'exp-1', '-1250', 'Coffee Shop', '2026-12-10');
 
     await expect(service().list()).resolves.toEqual([
+      expect.objectContaining({ suggestedCategoryId: null, suggestedSubcategoryId: null }),
+    ]);
+    await service().persistSuggestions();
+    const [view] = await service().list();
+    expect(view).toEqual(
       expect.objectContaining({
         suggestedCategoryId: category.id,
         suggestedSubcategoryId: subcategory.id,
-      }),
-    ]);
+      })
+    );
+    await expect(service().transaction(view.id)).resolves.toEqual(view);
+    const concepts = vi.spyOn(ExpenseRepository.prototype, 'listConceptCategories');
+    await service().list();
+    await service().count();
+    await service().transaction(view.id);
+    expect(concepts).not.toHaveBeenCalled();
+    concepts.mockRestore();
   });
 
   it('pairs a debit outflow with a credit inflow and leaves a lone side in review', async () => {

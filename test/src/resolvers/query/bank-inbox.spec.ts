@@ -87,6 +87,48 @@ describe('bank inbox queries', () => {
     ]);
   });
 
+  it('reads one row of any status by id and rejects an unknown id', async () => {
+    const debit = await Card.create({ userId, bank: 'BofA', isDebit: true });
+    const connection = await BankConnection.create({
+      userId,
+      credentialCiphertext: 'cipher',
+      credentialIv: 'iv',
+      credentialAuthTag: 'tag',
+      keyVersion: 1,
+      importStartDate: '2026-12-01',
+      status: 'ACTIVE',
+    });
+    const account = await BankAccount.create({
+      userId,
+      connectionId: connection.id,
+      providerAccountId: 'chk-1',
+      name: 'Checking',
+      currency: 'USD',
+      cardId: debit.id,
+      importEnabled: true,
+    });
+    const ignored = await BankTransaction.create({
+      userId,
+      accountId: account.id,
+      cardId: debit.id,
+      providerTransactionId: 'txn-1',
+      amountCents: '-1250',
+      currency: 'USD',
+      description: 'Coffee Shop',
+      normalizedDescription: 'coffee shop',
+      postedOn: '2026-12-10',
+      status: 'IGNORED',
+    });
+    const query = 'query ($id: ID!) { bankTransaction(id: $id) { id status suggestedKind } }';
+
+    const found = await execute<{ bankTransaction: { id: string; status: string } }>(query, { id: ignored.id });
+    const missing = await execute(query, { id: '00000000-0000-0000-0000-000000000000' });
+
+    expect(found.errors).toBeUndefined();
+    expect(found.data?.bankTransaction).toEqual({ id: ignored.id, status: 'IGNORED', suggestedKind: 'EXPENSE' });
+    expect(missing.errors?.[0].extensions?.code).toBe('BANK_TRANSACTION_NOT_FOUND');
+  });
+
   it('serializes a kept row whose account and card ids are null', async () => {
     const schema = buildSchema(
       readFileSync(new URL('../../../../schema.graphql', import.meta.url), 'utf8')
