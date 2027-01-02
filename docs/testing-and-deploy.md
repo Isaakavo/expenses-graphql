@@ -28,7 +28,7 @@ pnpm vitest run --coverage   # What CI runs; writes coverage/ (gitignored)
 - Migrations run as the Fly `release_command` before the new version starts. Production never runs
   `sequelize.sync()`; the schema there changes only through `migrations/`.
 - Deploy the backend before releasing an app version that uses its new fields.
-- Bank sync needs the Fly secret `BANK_SECRET_KEY` (32 bytes, Base64) before a version that connects can seal the access URL.
+- Bank sync needs the Fly secret `BANK_SECRET_KEY` (32 bytes, Base64, e.g. `openssl rand -base64 32`) before a version that connects can seal the access URL. Keep it: a new key cannot open the stored credentials, so every connection would have to disconnect and connect again.
 - The server listens on port 3000 in production (Fly `internal_port`) and 4000 elsewhere.
 - **Docker dev**: `docker compose up` spins up both PostgreSQL and the API
 - **Dockerfile.dev**: Node slim image with pnpm, exposes port 4000
