@@ -51,11 +51,15 @@ others=$(query postgres "SELECT count(*) FROM pg_database WHERE NOT datistemplat
 query postgres "DROP DATABASE IF EXISTS $db"
 query postgres "CREATE DATABASE $db"
 
-if [[ $(head -c 5 "$dump") == PGDMP ]]; then
-  pg pg_restore --no-owner --no-privileges --exit-on-error -d "$server/$db" <"$dump"
-else
-  pg psql -X -q -v ON_ERROR_STOP=1 "$server/$db" <"$dump" >/dev/null
-fi
+as_sql() {
+  if [[ $(head -c 5 "$dump") == PGDMP ]]; then
+    pg pg_restore --no-owner --no-privileges -f - <"$dump"
+  else
+    cat "$dump"
+  fi
+}
+
+as_sql | grep -v '^SET transaction_timeout' | pg psql -X -q -v ON_ERROR_STOP=1 "$server/$db" >/dev/null
 
 failed=0
 check() {
@@ -148,7 +152,7 @@ status=0
 sequelize db:migrate >"$work/up.log" 2>&1 || { status=1; cat "$work/up.log"; }
 check $status "migrate again"
 
-if [[ -n ${REHEARSAL_KEEP_DB:-} && -z $container ]]; then
+if [[ -n ${REHEARSAL_KEEP_DB:-} && -z $server_container ]]; then
   echo "Migrated database kept at $server/$db"
 else
   query postgres "DROP DATABASE $db"
