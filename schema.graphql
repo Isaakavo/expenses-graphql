@@ -862,6 +862,8 @@ type Query {
   # Rows of the live connection on mapped accounts with import enabled. status omitted: TO_REVIEW and NEEDS_DATE
   bankInbox(status: BankTransactionStatus, periodId: ID, kind: BankInboxKind): [BankTransaction!]!
   bankInboxCount: Int!
+  # Any status, as long as the row's account is still mapped on the live connection
+  bankTransaction(id: ID!): BankTransaction!
 }
 
 type Mutation {

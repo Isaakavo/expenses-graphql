@@ -24,6 +24,8 @@ import {
   pairedMateCardId,
   pairedTransactionIdFor,
   periodView,
+  storedCategory,
+  suggestedCategoryFor,
   suggestedKindFor,
 } from '../utils/bank-inbox.js';
 import {
@@ -128,7 +130,9 @@ export class BankInboxService {
         accountId: item.account.id,
         isDebit: item.card.isDebit === true,
       }));
-      const classified = stored.flatMap((row) => classifyInboxRow(row, mapped, expenses));
+      const classified = stored.flatMap((row) =>
+        classifyInboxRow(row, mapped, (item) => suggestedCategoryFor(item.normalizedDescription, expenses))
+      );
       const pairIds = cardPaymentPairIds(classified.map((item) => item.candidate));
       const context = await this.matchContext();
       const periods = await this.periodDays();
@@ -461,6 +465,10 @@ export class BankInboxService {
     return mate?.cardId ?? null;
   }
 
+  async transaction(id: string): Promise<BankInboxView> {
+    return this.viewAfterChange(id);
+  }
+
   private async viewAfterChange(id: string): Promise<BankInboxView> {
     const prepared = await this.prepareInbox((row) => row.id === id);
     const view = prepared.views.find((item) => item.id === id);
@@ -506,13 +514,12 @@ export class BankInboxService {
       return { views: [] };
     }
     const stored = await this.transactions.listForAccounts(live.accountIds);
-    const expenses = await this.expenses.listConceptCategories();
     const periods = await this.periodDays();
     const mapped = live.mapped.map((item) => ({
       accountId: item.account.id,
       isDebit: item.card.isDebit === true,
     }));
-    const classified = stored.flatMap((row) => classifyInboxRow(row, mapped, expenses));
+    const classified = stored.flatMap((row) => classifyInboxRow(row, mapped, (item) => storedCategory(item)));
     const paired = classified.map((item) => ({
       id: item.row.id,
       pairId: item.row.pairId,
