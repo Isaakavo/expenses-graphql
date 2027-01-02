@@ -52,6 +52,9 @@ import {
   syncBankIfStale,
   ignoreBankTransaction,
   restoreBankTransaction,
+  confirmBankMatch,
+  dismissBankMatch,
+  unlinkBankTransaction,
 } from './mutation/index.js';
 
 //TODO add mutation for deletion
@@ -108,6 +111,9 @@ const mutations: MutationResolvers = {
   syncBankIfStale: withErrorHandling('syncBankIfStale', syncBankIfStale),
   ignoreBankTransaction: withErrorHandling('ignoreBankTransaction', ignoreBankTransaction),
   restoreBankTransaction: withErrorHandling('restoreBankTransaction', restoreBankTransaction),
+  confirmBankMatch: withErrorHandling('confirmBankMatch', confirmBankMatch),
+  dismissBankMatch: withErrorHandling('dismissBankMatch', dismissBankMatch),
+  unlinkBankTransaction: withErrorHandling('unlinkBankTransaction', unlinkBankTransaction),
 };
 
 export default mutations;

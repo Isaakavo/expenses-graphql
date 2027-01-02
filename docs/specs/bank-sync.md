@@ -1,6 +1,6 @@
 # Bank sync
 
-Status: design for bank import. Tables, connection GraphQL, the sync engine, `syncBankIfStale` and the review inbox ship in stacked PRs. Matching and confirmation stay in later PRs.
+Status: design for bank import. Tables, connection GraphQL, the sync engine, `syncBankIfStale`, the review inbox and match confirmation ship in stacked PRs. Create-from-inbox stays in a later PR.
 
 The backend talks to a bank provider interface. SimpleFIN Bridge is the first adapter. Later sync, inbox and connection code depend on the shared types and `getBankProvider()`, not on SimpleFIN request details. Adding another provider means a new adapter plus a factory registration.
 
@@ -84,9 +84,13 @@ Suggested kind uses the normalized description. Suggested category is the catego
 
 `ignoreBankTransaction` moves a `TO_REVIEW` or `NEEDS_DATE` row to `IGNORED`. `restoreBankTransaction` returns an ignored row to `TO_REVIEW` or `NEEDS_DATE` with the posted-date rule. Linked or imported rows are not changed by these mutations.
 
-Match suggestions, confirm, dismiss, unlink, create-from-inbox and the remaining mutations stay in later PRs.
+The match PR stores suggestions on `matchExpenseId`, `matchCardPaymentId` and `matchIncomeId`. A suggestion is not a confirmed link. The inbox does not expose match confidence. Matching is a pure function over cents in the bank row's currency: use `originalTotal` when `originalCurrency` matches that currency, otherwise use `total` only when the expense currency matches. An expense matches the same card, that amount, and a date from 3 days before to 5 days after the bank date, including installment rows, when no other live link exists. A recorded card payment matches the same card, the same amount and a date within 3 days. A debit card-payment row matches a payment on a credit card, and when that debit row has a credit mate the payment card is the mate's card. Payroll matches the income of the pay period for that date and does not compare amounts. A refund matches a credit-card expense whose bank-currency amount is at least the refund and whose date is on or before the refund, up to 60 days earlier; the closest date wins, including an expense already linked to its own bank row. A savings transfer matches a `SAVINGS` expense with the same bank-currency amount, including `originalTotal`, and a date within 3 days. Dismissed candidates in `dismissed_matches` are skipped. Sync, ignore, restore, confirm, dismiss and unlink persist the suggestion. Inbox reads return the stored suggestion and do not write.
 
-Additive mutations still to come: `confirmBankMatch`, `confirmBankIncome`, `confirmBankRefund`, `dismissBankMatch`, `unlinkBankTransaction`.
+`confirmBankMatch` takes exactly one of `expenseId` or `cardPaymentId`, links that existing record of the same user, and does not create another expense or payment. It rejects a refund row. A card-payment pair that still has only one live side, or whose two live sides no longer form the pair, cannot be confirmed as a payment. Confirming a complete pair links both sides to the same payment, and that payment belongs to the credit side's card. Confirm and unlink run in one transaction and lock the bank row, and the pair when there is one. `dismissBankMatch` appends the current suggestion to `dismissed_matches`, clears the match columns, and stores the next remaining candidate when one exists. `unlinkBankTransaction` removes a confirmed link, including the other side of a linked pair, and returns the row to review without deleting the expense, payment or income.
+
+Create-from-inbox and the remaining mutations stay in a later PR.
+
+Additive mutations still to come: `confirmBankIncome`, `confirmBankRefund`.
 
 `connectSimplefin` is the SimpleFIN connect edge. Sync and inbox call `getBankProvider()`.
 

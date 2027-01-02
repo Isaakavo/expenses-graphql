@@ -38,6 +38,8 @@ export type BankInboxView = {
   pairId: string | null;
   pairedTransactionId: string | null;
   matchExpenseId: string | null;
+  matchCardPaymentId: string | null;
+  matchIncomeId: string | null;
   periodId: string | null;
   periodLabel: string;
   periodWillBeCreated: boolean;
@@ -60,8 +62,8 @@ export const adaptBankTransaction = (row: BankInboxView): GraphqlBankTransaction
   pairId: row.pairId,
   pairedTransactionId: row.pairedTransactionId,
   matchExpenseId: row.matchExpenseId,
-  matchCardPaymentId: null,
-  matchIncomeId: null,
+  matchCardPaymentId: row.matchCardPaymentId,
+  matchIncomeId: row.matchIncomeId,
   periodId: row.periodId,
   periodLabel: row.periodLabel,
   periodWillBeCreated: row.periodWillBeCreated,

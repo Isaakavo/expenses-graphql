@@ -132,6 +132,16 @@ export const associateModels = () => {
     as: 'matchExpense',
     onDelete: 'SET NULL',
   });
+  BankTransaction.belongsTo(CardPayment, {
+    foreignKey: 'matchCardPaymentId',
+    as: 'matchCardPayment',
+    onDelete: 'SET NULL',
+  });
+  BankTransaction.belongsTo(Income, {
+    foreignKey: 'matchIncomeId',
+    as: 'matchIncome',
+    onDelete: 'SET NULL',
+  });
   BankTransaction.belongsTo(Category, {
     foreignKey: 'suggestedCategoryId',
     as: 'suggestedCategory',

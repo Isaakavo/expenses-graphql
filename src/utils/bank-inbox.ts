@@ -224,8 +224,11 @@ export const suggestedCategoryFor = (
   return { categoryId: winner.categoryId, subcategoryId: winner.subcategoryId };
 };
 
+export const daysApart = (left: string, right: string): number =>
+  Math.abs(differenceInCalendarDays(parseISO(left), parseISO(right)));
+
 export const datesWithinPairWindow = (left: string, right: string): boolean =>
-  Math.abs(differenceInCalendarDays(parseISO(left), parseISO(right))) <= PAIR_DAY_LIMIT;
+  daysApart(left, right) <= PAIR_DAY_LIMIT;
 
 export type PairCandidate = {
   id: string;
@@ -331,12 +334,7 @@ export const cardPaymentPairIds = (rows: PairCandidate[]): Map<string, string | 
         .map((credit) => ({
           debit,
           credit,
-          days: Math.abs(
-            differenceInCalendarDays(
-              parseISO(debit.postedOn as string),
-              parseISO(credit.postedOn as string)
-            )
-          ),
+          days: daysApart(debit.postedOn as string, credit.postedOn as string),
         }))
     )
     .sort((left, right) => {
@@ -372,6 +370,21 @@ export const cardPaymentPairIds = (rows: PairCandidate[]): Map<string, string | 
     map.set(row.id, pair?.pairId ?? null);
     return map;
   }, new Map<string, string | null>());
+};
+
+export const pairedMateCardId = (
+  row: { id: string; status: BankTransactionStatus },
+  pairId: string | null,
+  classified: { row: { id: string; cardId: string | null } }[],
+  pairIds: Map<string, string | null>
+): string | null => {
+  if (pairId == null || row.status !== 'TO_REVIEW') {
+    return null;
+  }
+  const mate = classified.find(
+    (item) => item.row.id !== row.id && pairIds.get(item.row.id) === pairId
+  );
+  return mate?.row.cardId ?? null;
 };
 
 export const pairedTransactionIdFor = (

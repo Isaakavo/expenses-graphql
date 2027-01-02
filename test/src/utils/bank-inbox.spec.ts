@@ -2,7 +2,9 @@ import {
   cardPaymentPairIds,
   classifyInboxRow,
   datesWithinPairWindow,
+  daysApart,
   firstTwoWords,
+  pairedMateCardId,
   pairedTransactionIdFor,
   periodLabelFor,
   periodView,
@@ -312,6 +314,7 @@ describe('cardPaymentPairIds', () => {
     expect(kept.get('d1')).toBe('pair-1');
     expect(cardPaymentPairIds([debit]).get('d1')).toBeNull();
     expect(datesWithinPairWindow('2026-12-10', '2026-12-13')).toBe(true);
+    expect(daysApart('2026-12-10', '2026-12-14')).toBe(4);
     expect(datesWithinPairWindow('2026-12-10', '2026-12-14')).toBe(false);
     expect(
       cardPaymentPairIds([debit, { ...credit, postedOn: '2026-12-13' }]).get('d1')
@@ -386,6 +389,23 @@ describe('cardPaymentPairIds', () => {
     ).toBeNull();
     expect(pairedTransactionIdFor('d1', null, [])).toBeNull();
     expect(pairedTransactionIdFor('d1', 'missing', [{ id: 'd1', pairId: 'missing' }])).toBeNull();
+  });
+
+  it('returns the mate card and null when the pair mate is missing or has no card', () => {
+    const pairIds = new Map<string, string | null>([
+      ['d1', 'pair-1'],
+      ['c1', 'pair-1'],
+    ]);
+    const debit = { id: 'd1', status: 'TO_REVIEW' as const };
+    expect(
+      pairedMateCardId(debit, 'pair-1', [{ row: { id: 'd1', cardId: 'debit' } }, { row: { id: 'c1', cardId: 'credit' } }], pairIds)
+    ).toBe('credit');
+    expect(pairedMateCardId(debit, 'pair-1', [{ row: { id: 'd1', cardId: 'debit' } }], pairIds)).toBeNull();
+    expect(
+      pairedMateCardId(debit, 'pair-1', [{ row: { id: 'd1', cardId: 'debit' } }, { row: { id: 'c1', cardId: null } }], pairIds)
+    ).toBeNull();
+    expect(pairedMateCardId(debit, null, [], pairIds)).toBeNull();
+    expect(pairedMateCardId({ id: 'd1', status: 'LINKED' }, 'pair-1', [], pairIds)).toBeNull();
   });
 });
 

@@ -25,6 +25,9 @@ export type BankTransactionCreate = Pick<
       | 'cardPaymentId'
       | 'incomeId'
       | 'matchExpenseId'
+      | 'matchCardPaymentId'
+      | 'matchIncomeId'
+      | 'dismissedMatches'
       | 'confirmedAmountCents'
     >
   >;
@@ -48,6 +51,9 @@ export type BankTransactionUpdate = Partial<
     | 'cardPaymentId'
     | 'incomeId'
     | 'matchExpenseId'
+    | 'matchCardPaymentId'
+    | 'matchIncomeId'
+    | 'dismissedMatches'
     | 'confirmedAmountCents'
     | 'cardId'
   >
@@ -56,8 +62,15 @@ export type BankTransactionUpdate = Partial<
 export class BankTransactionRepository {
   constructor(private userId: string) {}
 
-  async find(id: string): Promise<BankTransaction | null> {
-    return BankTransaction.findOne({ where: { id, userId: this.userId } });
+  async find(
+    id: string,
+    options: { transaction?: Transaction; lock?: boolean } = {}
+  ): Promise<BankTransaction | null> {
+    return BankTransaction.findOne({
+      where: { id, userId: this.userId },
+      transaction: options.transaction,
+      lock: options.lock ? Transaction.LOCK.UPDATE : undefined,
+    });
   }
 
   async findByProviderTransactionId(
@@ -97,6 +110,38 @@ export class BankTransactionRepository {
         ['postedOn', 'DESC NULLS LAST'],
         ['createdAt', 'DESC'],
       ],
+      transaction,
+    });
+  }
+
+  async listByPairId(
+    pairId: string,
+    options: { transaction?: Transaction; lock?: boolean } = {}
+  ): Promise<BankTransaction[]> {
+    return BankTransaction.findAll({
+      where: { userId: this.userId, pairId },
+      order: options.lock
+        ? [['id', 'ASC']]
+        : [
+          ['postedOn', 'ASC'],
+          ['createdAt', 'ASC'],
+        ],
+      transaction: options.transaction,
+      lock: options.lock ? Transaction.LOCK.UPDATE : undefined,
+    });
+  }
+
+  async listLiveLinks(transaction?: Transaction): Promise<BankTransaction[]> {
+    return BankTransaction.findAll({
+      where: {
+        userId: this.userId,
+        status: { [Op.ne]: 'IGNORED' },
+        [Op.or]: [
+          { expenseId: { [Op.ne]: null } },
+          { cardPaymentId: { [Op.ne]: null } },
+          { incomeId: { [Op.ne]: null } },
+        ],
+      },
       transaction,
     });
   }
