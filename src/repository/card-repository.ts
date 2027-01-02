@@ -1,4 +1,4 @@
-import { Op, Transaction } from 'sequelize';
+import { Op, Transaction, col, fn } from 'sequelize';
 import { Card } from '../models/card.js';
 import { Expense } from '../models/expense.js';
 import { Goal } from '../models/goal.js';
@@ -17,16 +17,36 @@ export type CardCharge = Pick<
   'cardId' | 'payBefore' | 'total' | 'currency' | 'originalTotal' | 'originalCurrency'
 >;
 
+const USAGE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
 export class CardRepository {
   constructor(private userId: string) {}
 
   async list(includeArchived = false): Promise<Card[]> {
+    const usageCount = fn('COUNT', col('expenses.id'));
+    const now = new Date();
     return Card.findAll({
       where: { userId: this.userId, ...(!includeArchived && { archivedAt: null }) },
+      attributes: { include: [[usageCount, 'usageCount']] },
+      include: [
+        {
+          model: Expense,
+          as: 'expenses',
+          attributes: [],
+          required: false,
+          where: {
+            userId: this.userId,
+            payBefore: { [Op.between]: [new Date(now.getTime() - USAGE_WINDOW_MS), now] },
+          },
+        },
+      ],
+      group: ['Card.id'],
       order: [
+        [usageCount, 'DESC'],
         ['createdAt', 'ASC'],
         ['id', 'ASC'],
       ],
+      subQuery: false,
     });
   }
 
