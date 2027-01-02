@@ -12,6 +12,7 @@ import {
 import { logger } from '../logger.js';
 import { BankAccount } from '../models/bank-account.js';
 import { BankConnection } from '../models/bank-connection.js';
+import { BankSyncRequestKind } from '../models/bank-sync-request.js';
 import { BankTransaction } from '../models/bank-transaction.js';
 import { BankAccountRepository } from '../repository/bank-account-repository.js';
 import { BankConnectionRepository } from '../repository/bank-connection-repository.js';
@@ -19,6 +20,7 @@ import { BankSyncRequestRepository } from '../repository/bank-sync-request-repos
 import { BankTransactionRepository } from '../repository/bank-transaction-repository.js';
 import { assertBankConnectAvailable } from '../utils/bank-access.js';
 import { bankAccountKind, isSupportedBankCurrency } from '../utils/bank-account-kind.js';
+import { LIVE_BANK_CONNECTION_STATUSES } from '../utils/bank-connection.js';
 import { bankFetchFailure } from '../utils/bank-fetch-failure.js';
 import {
   bankConnectionRevoked,
@@ -45,6 +47,7 @@ import {
   outcomeForBankErrors,
   pendingMatchSince,
   restoredReviewStatus,
+  skipsDailyBankSync,
   statusAfterBankRowUpdate,
 } from '../utils/bank-sync.js';
 import { normalizeConcept } from '../utils/concept-match.js';
@@ -73,7 +76,7 @@ export class BankSyncService {
     assertBankConnectAvailable();
     const connection = await this.requireSyncable();
     const continuation = continuationOpen(connection.syncContinuationUntil, now);
-    await this.assertBudget(now, continuation);
+    await this.assertBudget(now, continuation, true);
 
     const acquired = await this.connections.tryAcquireLease(
       connection.id,
@@ -85,9 +88,53 @@ export class BankSyncService {
     }
 
     try {
-      return await this.runSync(connection, continuation, now);
+      return await this.runSync(connection, continuation, now, 'MANUAL');
     } finally {
       await this.connections.clearLease(connection.id);
+    }
+  }
+
+  async syncIfStale(now: Date = new Date()): Promise<BankSyncOutcome> {
+    assertBankConnectAvailable();
+    const current = await this.connections.findCurrent();
+    if (!current) {
+      throw bankNotConnected();
+    }
+    const continuation = continuationOpen(current.syncContinuationUntil, now);
+    const lastDaily = await this.requests.lastOfKind('DAILY');
+    if (
+      skipsDailyBankSync(
+        current.status,
+        current.lastSyncedAt,
+        current.syncContinuationUntil,
+        now,
+        lastDaily?.requestedAt ?? null
+      )
+    ) {
+      return this.idleOutcome(current, false);
+    }
+
+    const acquired = await this.connections.tryAcquireLease(
+      current.id,
+      leaseUntil(now),
+      now
+    );
+    if (!acquired) {
+      const latest = await this.connections.find(current.id);
+      if (!latest) {
+        throw bankNotConnected();
+      }
+      return this.idleOutcome(
+        latest,
+        continuationOpen(latest.syncContinuationUntil, now)
+      );
+    }
+
+    try {
+      await this.assertBudget(now, continuation, false);
+      return await this.runSync(current, continuation, now, 'DAILY');
+    } finally {
+      await this.connections.clearLease(current.id);
     }
   }
 
@@ -103,12 +150,16 @@ export class BankSyncService {
     throw bankNotConnected();
   }
 
-  private async assertBudget(now: Date, continuation: boolean): Promise<void> {
+  private async assertBudget(
+    now: Date,
+    continuation: boolean,
+    manual: boolean
+  ): Promise<void> {
     const dayStart = bankDayStart(now);
     if ((await this.requests.countSince(dayStart)) >= DAILY_ACCOUNT_FETCH_LIMIT) {
       throw bankSyncRateLimited();
     }
-    if (continuation) {
+    if (continuation || !manual) {
       return;
     }
     if ((await this.requests.countKindSince('MANUAL', dayStart)) >= MANUAL_SYNC_LIMIT) {
@@ -123,7 +174,8 @@ export class BankSyncService {
   private async runSync(
     connection: BankConnection,
     continuation: boolean,
-    startedAt: Date
+    startedAt: Date,
+    startedKind: Extract<BankSyncRequestKind, 'MANUAL' | 'DAILY'>
   ): Promise<BankSyncOutcome> {
     const credential = this.openCredential(connection);
     const provider = getBankProvider();
@@ -144,7 +196,8 @@ export class BankSyncService {
       fetchLimit,
       continuation,
       startedAt,
-      Date.now()
+      Date.now(),
+      startedKind
     );
 
     const stored = await this.requireLiveConnection(connection.id);
@@ -173,11 +226,7 @@ export class BankSyncService {
   }
 
   private isLive(connection: BankConnection): boolean {
-    return (
-      connection.status === 'ACTIVE' ||
-      connection.status === 'NEEDS_ATTENTION' ||
-      connection.status === 'PAYMENT_REQUIRED'
-    );
+    return LIVE_BANK_CONNECTION_STATUSES.some((status) => status === connection.status);
   }
 
   private async fetchWindows(
@@ -188,7 +237,8 @@ export class BankSyncService {
     fetchesLeft: number,
     continuation: boolean,
     now: Date,
-    startedMs: number
+    startedMs: number,
+    startedKind: Extract<BankSyncRequestKind, 'MANUAL' | 'DAILY'>
   ): Promise<{
     moreRemaining: boolean;
     completed: boolean;
@@ -207,7 +257,7 @@ export class BankSyncService {
       connection,
       credential,
       window,
-      fetchKindForCall(continuation, index),
+      fetchKindForCall(continuation, index, startedKind),
       now
     );
     const outcome = outcomeForBankErrors(fetched.errors);
@@ -253,7 +303,8 @@ export class BankSyncService {
       fetchesLeft - 1,
       continuation,
       now,
-      startedMs
+      startedMs,
+      startedKind
     );
     return {
       moreRemaining: next.moreRemaining,
@@ -283,7 +334,7 @@ export class BankSyncService {
     kind: 'MANUAL' | 'BACKFILL' | 'DAILY',
     now: Date
   ): Promise<BankAccountSet> {
-    await this.connections.renewLease(connection.id, leaseUntil(now));
+    await this.connections.renewLease(connection.id, leaseUntil(new Date(Date.now())));
     const recorded = await this.requests.create({
       connectionId: connection.id,
       kind,
@@ -506,6 +557,17 @@ export class BankSyncService {
   ): Promise<BankSyncOutcome> {
     return {
       connection: await this.requireLiveConnection(connection.id),
+      accounts: await this.accounts.listForConnection(connection.id),
+      moreRemaining,
+    };
+  }
+
+  private async idleOutcome(
+    connection: BankConnection,
+    moreRemaining: boolean
+  ): Promise<BankSyncOutcome> {
+    return {
+      connection,
       accounts: await this.accounts.listForConnection(connection.id),
       moreRemaining,
     };
