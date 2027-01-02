@@ -119,7 +119,7 @@ src/
 │   │   ├── exchange-rate/      # latest-exchange-rate, exchange-rates
 │   │   ├── goal/               # goals-list, goal-by-id
 │   │   ├── savings/            # savings-funds, savings-ledger
-│   │   ├── bank/               # bank-connection, bank-inbox, bank-inbox-count
+│   │   ├── bank/               # bank-connection, bank-inbox, bank-inbox-count, bank-transaction
 │   │   └── login/              # login resolver (checks the JWT only)
 │   ├── mutation/               # One file per mutation, organized by feature
 │   │   └── bank/               # connect, map, import start, disconnect, sync, ignore, restore
@@ -150,6 +150,7 @@ src/
     ├── date-utils.ts           # Fortnight calculation, date helpers
     ├── decimal.ts              # BigInt fixed-point parse/round-half-up/convert for foreign amounts and rates
     ├── secret-box.ts           # AES-256-GCM seal/open for the bank provider credential
+    ├── bank-*.ts               # Bank inbox classification, pairs and periods, sync windows, errors, account kinds
     ├── validation-error.ts     # validationError(message, argumentName) -> VALIDATION_ERROR GraphQLError
     ├── conflict-error.ts       # conflictError(message) -> CONFLICT GraphQLError
     ├── split-expense.ts, split-installments.ts # Exact cent splits (split expenses, series totals)
